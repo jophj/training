@@ -53,7 +53,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 **Platform & data**
 - [ ] Local-first: all data on the device, fully usable offline in the gym.
 - [ ] Export and import all data (JSON/CSV) for backup.
-- [ ] A single web codebase, installable as a PWA and packaged as an Android app via a wrapper (Jellybeam is the tech reference).
+- [ ] A single web codebase, packaged as a signed, sideloaded Android APK with Capacitor (the device of record) and also installable as a PWA.
 
 ### Out of Scope
 
@@ -64,14 +64,15 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 - Automatic progression suggestions / programmed target sets — v1 shows last time + volume to beat only.
 - Importing history from another app — starting fresh.
 - lb units — kg only.
-- A separate native Kotlin/Compose app — one web codebase, wrapped.
+- A separate native Kotlin/Compose app (Jellybeam's actual stack) — one web codebase, wrapped with Capacitor.
 - RPE — replaced by RIR.
 
 ## Context
 
 - The design prototype is in `specs/app.html`: a bundled set of five 390px-wide mobile screens (Start, Live workout, Log a set, Swap exercise, Stats). Dark theme (#0E0F11 background, #17191C cards, #C6F432 lime accent), Space Grotesk for numbers and headings, Inter for body text, tabular numerals. Bottom nav: Train / Workouts / Stats.
 - The raw idea notes are in `specs/notes/training-app.md`.
-- Native Android reference: the open-source app Jellybeam (https://github.com/packetinspector/jellybeam). Copy its native-packaging approach. Research should confirm exactly what it uses.
+- Android reference: the open-source app Jellybeam (https://github.com/packetinspector/jellybeam). Research (2026-12-04) found it is a native Kotlin/Compose app over a Rust core, not a web wrapper. Decision: wrap the web codebase with Capacitor and copy only Jellybeam's release practices (signed APK sideloaded via GitHub Releases, keystore kept outside the repo in 1Password, versions injected at build, R8).
+- The Android app and the PWA have separate local databases that never sync. **The Android app is the device of record.** Export/import bridges the two.
 - Volume = weight × reps, summed (bodyweight + added load for bodyweight exercises).
 - e1RM = Epley, adjusted for RIR (effective reps = reps + RIR).
 - "Same session" = same session label.
@@ -91,7 +92,8 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
 | Single user, local-first, no backend | Personal tool, used offline in the gym | — Pending |
-| One web codebase, PWA + Android wrapper (Jellybeam as reference) | One codebase to maintain | — Pending |
+| One web codebase, Capacitor-wrapped APK (Jellybeam = release-hygiene reference only, since it is native Kotlin/Rust) | One codebase to maintain | — Pending |
+| Android app is the device of record | PWA and APK storage are separate silos | — Pending |
 | Prescriptive = last time + volume to beat (no auto-progression) | Keep v1 simple, user drives decisions | — Pending |
 | Session label chosen at start, even when improvising | Gives improvised sessions a baseline for the volume comparison | — Pending |
 | Mid-session template edits are session-only; offer to update the template at Finish | Flexibility without silently mutating templates | — Pending |
@@ -118,4 +120,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-04 after initialization*
+*Last updated: 2026-12-04 after research (platform decision)*
