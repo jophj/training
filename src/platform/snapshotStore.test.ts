@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakePort, type FakePort } from '../app/backup/fakePort';
 import { bootDatabase } from '../db/boot';
 import { createDb, type TrainingDb } from '../db/schema';
 
@@ -54,6 +55,25 @@ vi.mock('@capacitor/filesystem', () => ({
   Encoding: { UTF8: 'utf8' },
 }));
 vi.mock('@capacitor/share', () => ({ Share: { share: (options: unknown) => share(options) } }));
+// The backup folder port, delegated to a per-test in-memory fake (same pattern as BackupSection).
+const holder = vi.hoisted(() => ({ port: null as unknown as FakePort }));
+vi.mock('./backupFolder', () => {
+  const delegate =
+    (name: keyof FakePort) =>
+    (...args: unknown[]) =>
+      (holder.port[name] as (...a: unknown[]) => unknown)(...args);
+  return {
+    backupFolder: {
+      isSupported: delegate('isSupported'),
+      pick: delegate('pick'),
+      status: delegate('status'),
+      write: delegate('write'),
+      list: delegate('list'),
+      remove: delegate('remove'),
+      release: delegate('release'),
+    },
+  };
+});
 vi.mock('./fileExport', () => ({
   downloadText: (...args: unknown[]) => downloadText(...args),
 }));
@@ -75,6 +95,7 @@ async function freshDb(): Promise<TrainingDb> {
 }
 
 beforeEach(() => {
+  holder.port = createFakePort();
   files.clear();
   isNativePlatform.mockReturnValue(true);
   share.mockResolvedValue({ activityType: 'x' });
@@ -185,6 +206,109 @@ describe('writePreImportSnapshot on Android (no backup folder)', () => {
   });
 });
 
+const FOLDER = 'content://fake/tree/Training';
+
+async function chooseFolder(database: TrainingDb) {
+  await holder.port.pick();
+  await database.meta.bulkPut([
+    { key: 'backupFolderUri', value: FOLDER },
+    { key: 'backupFolderName', value: 'Training' },
+  ]);
+}
+
+describe('writePreImportSnapshot on Android with a backup folder (D-08)', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  it('writes the snapshot into the folder and records it there', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+
+    await writePreImportSnapshot(database, '{"a":1}\n', at(18, 42, 5));
+
+    expect(holder.port.read(FOLDER, nameAt(18, 42, 5))).toBe('{"a":1}\n');
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(await metaValue(database, 'lastSnapshotAt')).toBe(at(18, 42, 5).getTime());
+    expect(await metaValue(database, 'lastSnapshotRef')).toEqual({
+      location: 'folder',
+      fileName: nameAt(18, 42, 5),
+      folderName: 'Training',
+    });
+  });
+
+  it('keeps the newest 3 snapshots in the folder and never removes backups or other files', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+    holder.port.seed(FOLDER, nameAt(8), 'old1');
+    holder.port.seed(FOLDER, nameAt(9), 'old2');
+    holder.port.seed(FOLDER, nameAt(10), 'old3');
+    holder.port.seed(FOLDER, nameAt(11), 'old4');
+    holder.port.seed(FOLDER, 'training-backup-2026-11-01.json', 'rolling1');
+    holder.port.seed(FOLDER, 'training-backup-2026-12-03.json', 'rolling2');
+    holder.port.seed(FOLDER, 'notes.txt', 'other');
+
+    await writePreImportSnapshot(database, 'new', at(12));
+
+    expect(holder.port.names(FOLDER)).toEqual(
+      [
+        nameAt(10),
+        nameAt(11),
+        nameAt(12),
+        'notes.txt',
+        'training-backup-2026-11-01.json',
+        'training-backup-2026-12-03.json',
+      ].sort(),
+    );
+  });
+
+  it('falls back to app-private storage when the folder write fails, and still resolves', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+    holder.port.failNextWrite();
+
+    await expect(writePreImportSnapshot(database, 'data', at(18))).resolves.toBeUndefined();
+
+    expect(holder.port.names(FOLDER)).toEqual([]);
+    expect(files.get(privateFile(nameAt(18)))).toBe('data');
+    expect(await metaValue(database, 'lastSnapshotAt')).toBe(at(18).getTime());
+    expect(await metaValue(database, 'lastSnapshotRef')).toEqual({
+      location: 'private',
+      fileName: nameAt(18),
+      folderName: null,
+    });
+  });
+
+  it('uses app-private storage when the stored folder is unavailable', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+    holder.port.dropPermission();
+
+    await writePreImportSnapshot(database, 'data', at(18));
+
+    expect(files.get(privateFile(nameAt(18)))).toBe('data');
+    expect(await metaValue(database, 'lastSnapshotRef')).toEqual({
+      location: 'private',
+      fileName: nameAt(18),
+      folderName: null,
+    });
+  });
+
+  it('still resolves when pruning the folder fails after the snapshot was written', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+    holder.port.list = async () => {
+      throw new Error('listing failed');
+    };
+
+    await expect(writePreImportSnapshot(database, 'data', at(18))).resolves.toBeUndefined();
+
+    expect(holder.port.read(FOLDER, nameAt(18))).toBe('data');
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(await metaValue(database, 'lastSnapshotAt')).toBe(at(18).getTime());
+  });
+});
+
 describe('writePreImportSnapshot on the web (D-16)', () => {
   beforeEach(() => {
     isNativePlatform.mockReturnValue(false);
@@ -203,6 +327,16 @@ describe('writePreImportSnapshot on the web (D-16)', () => {
       fileName: nameAt(18, 42, 5),
       folderName: null,
     });
+  });
+
+  it('downloads even when a folder uri is stored (the folder exists only on Android)', async () => {
+    const database = await freshDb();
+    await chooseFolder(database);
+
+    await writePreImportSnapshot(database, 'data', at(18));
+
+    expect(downloadText).toHaveBeenCalledWith(nameAt(18), 'data');
+    expect(holder.port.names(FOLDER)).toEqual([]);
   });
 
   it('rejects and records nothing when the download cannot be started', async () => {

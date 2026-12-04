@@ -168,6 +168,34 @@ describe('Settings Automatic backup section', () => {
     await waitFor(() => expect(valueNextTo(backupCopy.folderLabel)).toBe('Training'));
   });
 
+  it('writes exactly once when a folder is chosen (the Settings-open check skips it)', async () => {
+    const write = vi.spyOn(holder.port, 'write');
+    const status = vi.spyOn(holder.port, 'status');
+    render(<BackupSection />);
+
+    await clickWhenEnabled(backupCopy.choose);
+    await screen.findByRole('button', { name: backupCopy.change });
+    await waitFor(async () => expect(await db.meta.get('lastBackupAt')).toBeDefined());
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(status).not.toHaveBeenCalled();
+    expect(await db.meta.get('backupDirtySince')).toBeUndefined();
+  });
+
+  it('flushes a backup left pending when Settings opens', async () => {
+    await holder.port.pick();
+    await db.meta.bulkPut([
+      { key: 'backupFolderUri', value: FOLDER },
+      { key: 'backupFolderName', value: 'Training' },
+      { key: 'backupDirtySince', value: 1 },
+    ]);
+    render(<BackupSection />);
+
+    await waitFor(() => expect(holder.port.names(FOLDER)).toEqual([backupName(new Date())]));
+    await waitFor(async () => expect(await db.meta.get('backupDirtySince')).toBeUndefined());
+    expect(valueNextTo(backupCopy.folderLabel)).toBe('Training');
+  });
+
   it('renders nothing on the web', () => {
     holder.port = createFakePort(false);
     render(<BackupSection />);

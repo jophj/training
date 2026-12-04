@@ -20,6 +20,13 @@ vi.mock('../../platform/snapshotStore', () => ({
   shareLastSnapshot: (...args: unknown[]) => shareLastSnapshot(...args),
 }));
 
+// The import trigger reaches the backup folder plugin; this file covers Export only.
+vi.mock('../../app/backup/scheduler', () => ({
+  requestBackup: vi.fn(async () => {}),
+  flushBackupNow: vi.fn(async () => {}),
+  reconcileBackup: vi.fn(async () => {}),
+}));
+
 import { DataSection } from './DataSection';
 
 describe('Settings Data section: Export', () => {

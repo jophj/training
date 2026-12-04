@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushBackupNow, reconcileBackup } from './app/backup/scheduler';
 import './ui/theme/global.css';
 import { App } from './ui/App';
 import { AppProvider } from './ui/AppProvider';
@@ -10,10 +11,22 @@ if (!rootElement) {
   throw new Error('Root element missing');
 }
 
+/**
+ * Runs once the database is open and the app has rendered (D-02, D-03): the start-up check of
+ * the backup folder (a lost folder turns the backup off, a dirty flag left by a killed process is
+ * flushed), and a flush whenever the app goes to the background. Neither blocks the UI.
+ */
+function onDatabaseReady() {
+  void reconcileBackup();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flushBackupNow();
+  });
+}
+
 createRoot(rootElement).render(
   <StrictMode>
     <AppProvider>
-      <BootGate>
+      <BootGate onReady={onDatabaseReady}>
         <App />
       </BootGate>
     </AppProvider>
