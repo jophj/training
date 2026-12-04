@@ -10,6 +10,15 @@ vi.mock('../../platform/fileExport', () => ({
   saveExport: (...args: unknown[]) => saveExport(...args),
 }));
 
+const isNativePlatform = vi.fn(() => false);
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => isNativePlatform() } }));
+
+const shareLastSnapshot = vi.fn();
+vi.mock('../../platform/snapshotStore', () => ({
+  writePreImportSnapshot: vi.fn(),
+  shareLastSnapshot: (...args: unknown[]) => shareLastSnapshot(...args),
+}));
+
 import { DataSection } from './DataSection';
 
 describe('Settings Data section: Export', () => {
@@ -20,6 +29,7 @@ describe('Settings Data section: Export', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    isNativePlatform.mockReturnValue(false);
   });
 
   it('exports once per tap while running, then names the file', async () => {
@@ -70,5 +80,79 @@ describe('Settings Data section: Export', () => {
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toMatch(/^Exported training-export-/),
     );
+  });
+});
+
+describe('Settings Data section: pre-import copy', () => {
+  const savedAt = new Date(2026, 11, 4, 18, 42).getTime();
+
+  beforeEach(async () => {
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 0).getTime());
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.clearAllMocks();
+    isNativePlatform.mockReturnValue(false);
+    await db.meta.bulkDelete(['lastSnapshotAt', 'lastSnapshotRef']);
+  });
+
+  async function recordPrivateSnapshot() {
+    await db.meta.bulkPut([
+      { key: 'lastSnapshotAt', value: savedAt },
+      {
+        key: 'lastSnapshotRef',
+        value: { location: 'private', fileName: 'training-pre-import-x.json', folderName: null },
+      },
+    ]);
+  }
+
+  it('shows the absolute time and a Share button on Android for a private copy', async () => {
+    isNativePlatform.mockReturnValue(true);
+    await recordPrivateSnapshot();
+    render(<DataSection />);
+
+    expect(await screen.findByText('Pre-import copy: 4 Dec 2026, 18:42')).toBeTruthy();
+    shareLastSnapshot.mockResolvedValue('shared');
+    fireEvent.click(screen.getByRole('button', { name: dataCopy.preImport.share }));
+
+    await waitFor(() => expect(shareLastSnapshot).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('pre-import-status')).toBeNull();
+  });
+
+  it('shows the neutral not-found line when the recorded file is gone', async () => {
+    isNativePlatform.mockReturnValue(true);
+    await recordPrivateSnapshot();
+    shareLastSnapshot.mockResolvedValue('missing');
+    render(<DataSection />);
+
+    fireEvent.click(await screen.findByRole('button', { name: dataCopy.preImport.share }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('pre-import-status').textContent).toBe(dataCopy.preImport.notFound),
+    );
+  });
+
+  it('shows no row on the web, where the snapshot is a download', async () => {
+    await recordPrivateSnapshot();
+    render(<DataSection />);
+    await screen.findByRole('button', { name: dataCopy.export.button });
+
+    expect(screen.queryByRole('button', { name: dataCopy.preImport.share })).toBeNull();
+  });
+
+  it('shows no row on Android when the last snapshot is not in app-private storage', async () => {
+    isNativePlatform.mockReturnValue(true);
+    await db.meta.bulkPut([
+      { key: 'lastSnapshotAt', value: savedAt },
+      {
+        key: 'lastSnapshotRef',
+        value: { location: 'folder', fileName: 'x.json', folderName: 'Training backups' },
+      },
+    ]);
+    render(<DataSection />);
+    await screen.findByRole('button', { name: dataCopy.export.button });
+
+    expect(screen.queryByRole('button', { name: dataCopy.preImport.share })).toBeNull();
   });
 });
