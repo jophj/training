@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Training Spike</title>
+    <style>
+      body { margin: 0; padding: 12px; background: #0e0f11; color: #f2f3f5; font-family: sans-serif; }
+      h1 { font-size: 18px; margin: 0 0 12px; }
+      button { display: block; width: 100%; min-height: 52px; margin: 0 0 8px; padding: 0 12px; border: 1px solid #2a2d32; border-radius: 12px; background: #17191c; color: #f2f3f5; font-size: 16px; text-align: left; }
+      #log { margin-top: 12px; padding: 8px; border: 1px solid #2a2d32; border-radius: 8px; background: #17191c; font: 12px/1.4 monospace; white-space: pre-wrap; min-height: 120px; }
+    </style>
+  </head>
+  <body>
+    <h1>Training Spike (S5, S6)</h1>
+    <button id="perm">Request notification permission</button>
+    <button id="exact-check">Exact-alarm setting: check</button>
+    <button id="exact-open">Exact-alarm setting: open</button>
+    <button id="sched-idle">Schedule in 60 s (allowWhileIdle)</button>
+    <button id="sched-plain">Schedule in 60 s (no allowWhileIdle)</button>
+    <button id="awake-on">Keep awake on</button>
+    <button id="awake-off">Allow sleep</button>
+    <button id="awake-state">Show isKeptAwake</button>
+    <div id="log"></div>
+    <script src="vendor/capacitor.js"></script>
+    <script src="spike.js"></script>
+  </body>
+</html>
