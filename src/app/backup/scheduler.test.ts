@@ -149,3 +149,119 @@ describe('backup scheduler: debounce and single flight', () => {
     expect(await database.meta.get('lastBackupAt')).toBeUndefined();
   });
 });
+
+describe('backup scheduler: failures, flushNow, reconcile, folder-chosen', () => {
+  it('keeps the dirty flag and records the error on a write failure, and the next request retries', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    port.failNextWrite();
+
+    await expect(scheduler.request('import')).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(3000);
+
+    await vi.waitFor(async () =>
+      expect(await metaValue(database, 'backupLastError')).toBe('write_failed'),
+    );
+    expect(await metaValue(database, 'backupDirtySince')).toBe(NOW.getTime());
+    expect(await database.meta.get('lastBackupAt')).toBeUndefined();
+    expect(port.names(FOLDER)).toEqual([]);
+
+    await scheduler.request('import');
+    await vi.advanceTimersByTimeAsync(3000);
+
+    await vi.waitFor(async () =>
+      expect(await metaValue(database, 'backupDirtySince')).toBeUndefined(),
+    );
+    expect(await metaValue(database, 'backupLastError')).toBeUndefined();
+    expect((await database.meta.get('lastBackupAt'))?.value).toBe(NOW.getTime());
+    expect(port.names(FOLDER)).toEqual(['training-backup-2026-12-04.json']);
+  });
+
+  it('flushNow writes at once while dirty, ignoring the debounce', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.request('import');
+    await scheduler.flushNow();
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(await metaValue(database, 'backupDirtySince')).toBeUndefined();
+    // The cancelled debounce does not write a second time.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushNow writes nothing when nothing is dirty', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.flushNow();
+
+    expect(write).not.toHaveBeenCalled();
+    expect(await database.meta.get('lastBackupAt')).toBeUndefined();
+  });
+
+  it('reconcile turns the backup off when the folder is unavailable, and writes nothing', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    await database.meta.put({ key: 'backupDirtySince', value: 1 });
+    port.dropPermission();
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.reconcile();
+
+    expect(await database.meta.get('backupFolderUri')).toBeUndefined();
+    expect(await database.meta.get('backupFolderName')).toBeUndefined();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('reconcile flushes once a dirty flag left by a killed process', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    await database.meta.put({ key: 'backupDirtySince', value: 1 });
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.reconcile();
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(await metaValue(database, 'backupDirtySince')).toBeUndefined();
+    expect((await database.meta.get('backupFolderUri'))?.value).toBe(FOLDER);
+  });
+
+  it('reconcile writes nothing when the folder is fine and nothing is dirty', async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.reconcile();
+
+    expect(write).not.toHaveBeenCalled();
+    expect((await database.meta.get('backupFolderUri'))?.value).toBe(FOLDER);
+  });
+
+  it('reconcile does nothing without a stored folder', async () => {
+    const { database, port, scheduler } = setup();
+    const status = vi.spyOn(port, 'status');
+
+    await scheduler.reconcile();
+
+    expect(status).not.toHaveBeenCalled();
+    expect(await database.meta.count()).toBe(0);
+  });
+
+  it("request('folder-chosen') writes at once, without waiting for the debounce", async () => {
+    const { database, port, scheduler } = setup();
+    await chooseFolder(database, port);
+    const write = vi.spyOn(port, 'write');
+
+    await scheduler.request('folder-chosen');
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(port.names(FOLDER)).toEqual(['training-backup-2026-12-04.json']);
+    expect(await metaValue(database, 'backupDirtySince')).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+});
