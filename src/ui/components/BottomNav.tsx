@@ -1,6 +1,9 @@
-import { Link, useLocation } from 'wouter';
+import { chakra, Grid } from '@chakra-ui/react';
+import { Link as RouterLink, useLocation } from 'wouter';
 import { shellCopy } from '../copy/shell';
-import styles from './Shell.module.css';
+
+// The wouter link keeps hash routing; chakra() lets it take style props.
+const TabLink = chakra(RouterLink);
 
 interface Tab {
   path: string;
@@ -32,15 +35,35 @@ export function BottomNav() {
   const [location] = useLocation();
 
   return (
-    <nav className={styles.nav} aria-label={shellCopy.nav.label}>
+    <Grid
+      as="nav"
+      aria-label={shellCopy.nav.label}
+      templateColumns="repeat(3, minmax(0, 1fr))"
+      h="84px"
+      pb="5"
+      borderTopWidth="1px"
+      borderColor="border"
+      bg="bg"
+    >
       {TABS.map((tab) => {
         const active = isActive(tab, location);
         return (
-          <Link
+          <TabLink
             key={tab.path}
             href={tab.path}
-            className={active ? `${styles.tab} ${styles.tabActive}` : styles.tab}
             aria-current={active ? 'page' : undefined}
+            display="flex"
+            flexDirection="column"
+            alignItems="center"
+            justifyContent="center"
+            gap="1"
+            minH="12"
+            fontSize="12px"
+            fontWeight="semibold"
+            color="fg.muted"
+            textDecoration="none"
+            _hover={{ textDecoration: 'none' }}
+            _currentPage={{ color: 'accent.fg' }}
           >
             <svg
               width="24"
@@ -55,9 +78,9 @@ export function BottomNav() {
               <path d={tab.icon} />
             </svg>
             {tab.label}
-          </Link>
+          </TabLink>
         );
       })}
-    </nav>
+    </Grid>
   );
 }

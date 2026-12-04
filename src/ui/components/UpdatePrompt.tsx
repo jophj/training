@@ -1,7 +1,7 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { Button, Card, HStack, Text } from '@chakra-ui/react';
 import { useState } from 'react';
 import { shellCopy } from '../copy/shell';
-import styles from './UpdatePrompt.module.css';
 
 interface UpdatePromptViewProps {
   needRefresh: boolean;
@@ -14,17 +14,30 @@ export function UpdatePromptView({ needRefresh, onReload, onDismiss }: UpdatePro
     return null;
   }
   return (
-    <div className={`card ${styles.update}`} role="status">
-      <span>{shellCopy.update.line}</span>
-      <div className={styles.actions}>
-        <button type="button" className="btn-primary" onClick={onReload}>
-          {shellCopy.update.reload}
-        </button>
-        <button type="button" className="btn-secondary" onClick={onDismiss}>
-          {shellCopy.update.later}
-        </button>
-      </div>
-    </div>
+    <Card.Root
+      variant="outline"
+      size="sm"
+      role="status"
+      bg="bg.panel"
+      borderRadius="2xl"
+      position="fixed"
+      left="5"
+      right="5"
+      bottom="104px"
+      zIndex="docked"
+    >
+      <Card.Body gap="3">
+        <Text>{shellCopy.update.line}</Text>
+        <HStack gap="3">
+          <Button colorPalette="accent" flex="1" onClick={onReload}>
+            {shellCopy.update.reload}
+          </Button>
+          <Button variant="subtle" colorPalette="gray" flex="1" onClick={onDismiss}>
+            {shellCopy.update.later}
+          </Button>
+        </HStack>
+      </Card.Body>
+    </Card.Root>
   );
 }
 

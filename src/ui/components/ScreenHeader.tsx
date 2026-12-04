@@ -1,6 +1,6 @@
+import { Flex, Heading, Stack, Text } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
 import { formatEyebrowDate } from '../../domain/time';
-import styles from './Shell.module.css';
 
 export interface ScreenHeaderProps {
   title: string;
@@ -9,12 +9,23 @@ export interface ScreenHeaderProps {
 
 export function ScreenHeader({ title, right }: ScreenHeaderProps) {
   return (
-    <header className={styles.header}>
-      <div className={styles.headerText}>
-        <div className={styles.eyebrow}>{formatEyebrowDate(Date.now())}</div>
-        <h1>{title}</h1>
-      </div>
+    <Flex as="header" align="center" justify="space-between">
+      <Stack gap="1">
+        <Text fontSize="13px" color="fg.muted" textTransform="uppercase" letterSpacing="0.08em">
+          {formatEyebrowDate(Date.now())}
+        </Text>
+        <Heading
+          as="h1"
+          fontFamily="heading"
+          fontSize="34px"
+          fontWeight="bold"
+          letterSpacing="-0.02em"
+          lineHeight="1.1"
+        >
+          {title}
+        </Heading>
+      </Stack>
       {right}
-    </header>
+    </Flex>
   );
 }

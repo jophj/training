@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shellCopy } from '../copy/shell';
+import { render } from '../test/render';
 import { UpdatePromptView } from './UpdatePrompt';
 
 afterEach(cleanup);
@@ -45,13 +46,19 @@ describe('UpdatePromptView', () => {
     expect(onReload).not.toHaveBeenCalled();
   });
 
-  it('gives both buttons the shared button classes that enforce the 48px tap minimum', () => {
+  it('uses the theme Button (48px default size) for both actions', () => {
     render(<UpdatePromptView needRefresh={true} onReload={vi.fn()} onDismiss={vi.fn()} />);
-    expect(screen.getByRole('button', { name: shellCopy.update.reload }).className).toBe(
-      'btn-primary',
-    );
-    expect(screen.getByRole('button', { name: shellCopy.update.later }).className).toBe(
-      'btn-secondary',
-    );
+    // The 48px tap minimum is enforced by the theme (button defaultVariants size xl = sizes.12 =
+    // 3rem) and asserted in src/ui/theme/system.test.ts; here we only check the recipe applies.
+    expect(
+      screen
+        .getByRole('button', { name: shellCopy.update.reload })
+        .classList.contains('chakra-button'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: shellCopy.update.later })
+        .classList.contains('chakra-button'),
+    ).toBe(true);
   });
 });

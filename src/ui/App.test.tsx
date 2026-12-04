@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
+import { render } from './test/render';
 
 function rowValue(label: string): string {
   const labelNode = screen.getByText(label);
