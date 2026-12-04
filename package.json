@@ -8,8 +8,9 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180 --strictPort",
-    "build": "vite build",
-    "build:android": "vite build --mode android",
+    "build": "vitest run src/ui/copy && vite build",
+    "build:android": "vitest run src/ui/copy && vite build --mode android",
+    "check:copy": "vitest run src/ui/copy",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
