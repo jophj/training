@@ -94,7 +94,8 @@ export type MetaKey =
   | 'backupDirtySince'
   | 'backupLastError'
   | 'lastSnapshotAt'
-  | 'lastSnapshotRef';
+  | 'lastSnapshotRef'
+  | 'bundledDatasetVersion';
 
 /** Device-local rows: never exported, never cleared by an import. */
 export interface MetaRow {

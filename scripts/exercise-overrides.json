@@ -1,1 +1,196 @@
-{}
+{
+  "Barbell_Bench_Press_-_Medium_Grip": {
+    "name": "Barbell Bench Press",
+    "aliases": ["bench press", "bench", "flat bench"],
+    "boost": 2
+  },
+  "Barbell_Incline_Bench_Press_-_Medium_Grip": {
+    "name": "Barbell Incline Bench Press",
+    "aliases": ["incline bench", "incline bench press", "incline press"],
+    "boost": 2
+  },
+  "Dumbbell_Bench_Press": {
+    "aliases": ["db bench", "dumbbell bench", "flat db press"],
+    "boost": 2
+  },
+  "Incline_Dumbbell_Press": {
+    "aliases": ["incline db press", "incline dumbbell bench press", "incline db bench"],
+    "boost": 1.5
+  },
+  "Close-Grip_Barbell_Bench_Press": {
+    "aliases": ["close grip bench", "close grip bench press", "cgbp"],
+    "boost": 1.5
+  },
+  "Dumbbell_Flyes": {
+    "name": "Dumbbell Fly",
+    "aliases": ["db fly", "dumbbell flyes", "chest fly"],
+    "boost": 1.5
+  },
+  "Butterfly": {
+    "aliases": ["pec deck", "machine fly", "pec fly"],
+    "boost": 1.5
+  },
+  "Pushups": {
+    "name": "Push-Up",
+    "aliases": ["pushup", "push up", "pushups", "push ups"],
+    "boost": 1.5
+  },
+  "Dips_-_Triceps_Version": {
+    "name": "Dips",
+    "aliases": ["dip", "parallel bar dips", "tricep dips", "triceps dips"],
+    "boost": 2
+  },
+  "Dips_-_Chest_Version": {
+    "aliases": ["chest dips", "chest dip"],
+    "boost": 1.5
+  },
+  "Barbell_Deadlift": {
+    "aliases": ["deadlift", "conventional deadlift", "dl"],
+    "boost": 2
+  },
+  "Romanian_Deadlift": {
+    "aliases": ["rdl", "romanian dl", "barbell rdl"],
+    "boost": 2
+  },
+  "Sumo_Deadlift": {
+    "aliases": ["sumo", "sumo dl"],
+    "boost": 1.5
+  },
+  "Stiff-Legged_Barbell_Deadlift": {
+    "aliases": ["stiff leg deadlift", "stiff legged deadlift", "sldl"],
+    "boost": 1.5
+  },
+  "Trap_Bar_Deadlift": {
+    "aliases": ["hex bar deadlift", "trap bar dl"],
+    "boost": 1.5
+  },
+  "Standing_Military_Press": {
+    "name": "Barbell Overhead Press",
+    "aliases": ["ohp", "overhead press", "military press", "standing press"],
+    "boost": 2
+  },
+  "Barbell_Shoulder_Press": {
+    "aliases": ["shoulder press", "seated barbell press", "ohp"],
+    "boost": 1.5
+  },
+  "Dumbbell_Shoulder_Press": {
+    "aliases": ["db shoulder press", "dumbbell ohp", "seated dumbbell press"],
+    "boost": 2
+  },
+  "Side_Lateral_Raise": {
+    "name": "Dumbbell Lateral Raise",
+    "aliases": ["lateral raise", "lateral raises", "side raise", "lat raise"],
+    "boost": 1.5
+  },
+  "Face_Pull": {
+    "aliases": ["face pulls", "facepull", "rope face pull"],
+    "boost": 1.5
+  },
+  "Upright_Barbell_Row": {
+    "aliases": ["upright row", "barbell upright row"],
+    "boost": 1.5
+  },
+  "Bent_Over_Barbell_Row": {
+    "name": "Barbell Row",
+    "aliases": ["bent over row", "bent over barbell row", "bb row"],
+    "boost": 2
+  },
+  "One-Arm_Dumbbell_Row": {
+    "aliases": ["db row", "single arm row", "one arm row", "single arm dumbbell row"],
+    "boost": 1.5
+  },
+  "Seated_Cable_Rows": {
+    "name": "Seated Cable Row",
+    "aliases": ["cable row", "seated row", "low row"],
+    "boost": 2
+  },
+  "Wide-Grip_Lat_Pulldown": {
+    "name": "Lat Pulldown",
+    "aliases": ["pulldown", "lat pull down", "wide grip pulldown"],
+    "boost": 2
+  },
+  "Pullups": {
+    "name": "Pull-Up",
+    "aliases": ["pullup", "pull up", "pullups", "pull ups"],
+    "boost": 2
+  },
+  "Chin-Up": {
+    "aliases": ["chin up", "chinup", "chin ups", "chinups"],
+    "boost": 2
+  },
+  "Barbell_Squat": {
+    "name": "Barbell Back Squat",
+    "aliases": ["squat", "back squat", "barbell squat"],
+    "boost": 2
+  },
+  "Front_Barbell_Squat": {
+    "name": "Barbell Front Squat",
+    "aliases": ["front squat", "front squats"],
+    "boost": 1.5
+  },
+  "Leg_Press": {
+    "aliases": ["leg press machine", "sled leg press"],
+    "boost": 2
+  },
+  "Barbell_Lunge": {
+    "aliases": ["lunge", "lunges", "barbell lunges"],
+    "boost": 1.5
+  },
+  "Dumbbell_Lunges": {
+    "name": "Dumbbell Lunge",
+    "aliases": ["lunge", "lunges", "db lunge", "dumbbell lunges"],
+    "boost": 1.5
+  },
+  "Barbell_Hip_Thrust": {
+    "aliases": ["hip thrust", "hip thrusts"],
+    "boost": 1.5
+  },
+  "Lying_Leg_Curls": {
+    "name": "Lying Leg Curl",
+    "aliases": ["leg curl", "leg curls", "hamstring curl"],
+    "boost": 1.5
+  },
+  "Seated_Leg_Curl": {
+    "aliases": ["leg curl", "leg curls", "seated hamstring curl"],
+    "boost": 1.5
+  },
+  "Leg_Extensions": {
+    "name": "Leg Extension",
+    "aliases": ["leg extensions", "quad extension"],
+    "boost": 1.5
+  },
+  "Standing_Calf_Raises": {
+    "name": "Standing Calf Raise",
+    "aliases": ["calf raise", "calf raises", "standing calf raises"],
+    "boost": 1.5
+  },
+  "Seated_Calf_Raise": {
+    "aliases": ["calf raise", "calf raises", "seated calf raises"],
+    "boost": 1.5
+  },
+  "Barbell_Curl": {
+    "aliases": ["bicep curl", "biceps curl", "curl", "barbell curls"],
+    "boost": 1.5
+  },
+  "Hammer_Curls": {
+    "name": "Hammer Curl",
+    "aliases": ["hammer curls", "db hammer curl", "dumbbell hammer curl"],
+    "boost": 1.5
+  },
+  "Triceps_Pushdown": {
+    "aliases": ["pushdown", "tricep pushdown", "push down", "cable pushdown"],
+    "boost": 2
+  },
+  "EZ-Bar_Skullcrusher": {
+    "aliases": ["skullcrusher", "skull crusher", "skull crushers", "lying triceps extension"],
+    "boost": 1.5
+  },
+  "Cable_Rope_Overhead_Triceps_Extension": {
+    "aliases": [
+      "overhead triceps extension",
+      "overhead tricep extension",
+      "rope overhead extension"
+    ],
+    "boost": 1.5
+  }
+}

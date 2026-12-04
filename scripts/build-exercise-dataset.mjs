@@ -57,6 +57,62 @@ if (!Array.isArray(upstream)) fail('exercises.json is not an array');
 const equipmentValues = new Set(EQUIPMENT_VALUES);
 const muscleValues = new Set(MUSCLE_VALUES);
 
+const overrides = JSON.parse(
+  readFileSync(join(root, 'scripts', 'exercise-overrides.json'), 'utf8'),
+);
+const OVERRIDE_KEYS = new Set(['name', 'aliases', 'boost']);
+// First-word short forms: "Barbell Curl" is also found as "bb curl".
+const SHORT_FORMS = [
+  [/^barbell\b[\s-]*/i, 'bb'],
+  [/^dumbbell\b[\s-]*/i, 'db'],
+  [/^kettlebell\b[\s-]*/i, 'kb'],
+  [/^e-?z\b[\s-]*/i, 'ez'],
+];
+
+function normalizeKey(value) {
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function cleanName(name) {
+  return name.replace(/\s+-\s+Medium Grip$/, '').trim();
+}
+
+// Search aliases derived from a display name: hyphens read as a space and as a joined word
+// ("Chin-Up" gives "chin up" and "chinup"), plus the bb/db/kb/ez short forms.
+function derivedAliases(name) {
+  const aliases = [];
+  const dashed = name.replace(/\s+-\s+/g, ' ');
+  if (dashed.includes('-')) {
+    aliases.push(dashed.replace(/-/g, ' '), dashed.replace(/-/g, ''));
+  } else if (dashed !== name) {
+    aliases.push(dashed);
+  }
+  for (const [pattern, short] of SHORT_FORMS) {
+    if (pattern.test(name)) {
+      const rest = name
+        .replace(pattern, '')
+        .replace(/\s+-\s+/g, ' ')
+        .replace(/-/g, ' ');
+      if (rest.trim() !== '') aliases.push(`${short} ${rest}`);
+      break;
+    }
+  }
+  return aliases;
+}
+
+function finalAliases(name, aliases) {
+  const own = normalizeKey(name);
+  const seen = new Set();
+  const result = [];
+  for (const alias of aliases) {
+    const key = normalizeKey(alias);
+    if (key === '' || key === own || seen.has(key)) continue;
+    seen.add(key);
+    result.push(key);
+  }
+  return result;
+}
+
 const rows = [];
 for (const record of upstream) {
   if (DROPPED_CATEGORIES.has(record.category)) continue;
@@ -68,18 +124,41 @@ for (const record of upstream) {
   if (!muscleValues.has(primaryMuscle)) {
     fail(`${record.id}: primary muscle ${JSON.stringify(primaryMuscle)} is outside the vocabulary`);
   }
+  const override = Object.hasOwn(overrides, record.id) ? overrides[record.id] : {};
+  const name = override.name ?? cleanName(record.name);
   rows.push({
     id: record.id,
-    name: record.name,
+    name,
     equipment,
     primaryMuscle,
     category: record.category,
-    aliases: [],
-    boost: 1,
+    aliases: finalAliases(name, [...(override.aliases ?? []), ...derivedAliases(name)]),
+    boost: override.boost ?? 1,
   });
 }
 
 if (rows.length === 0) fail('no rows left after filtering');
+
+const rowIds = new Set(rows.map((row) => row.id));
+for (const [id, override] of Object.entries(overrides)) {
+  if (!rowIds.has(id)) fail(`override id ${id} is not in the generated rows`);
+  for (const key of Object.keys(override)) {
+    if (!OVERRIDE_KEYS.has(key)) fail(`override ${id}: unknown key ${JSON.stringify(key)}`);
+  }
+  if (override.boost !== undefined && !(override.boost >= 1 && override.boost <= 2)) {
+    fail(`override ${id}: boost must be a number from 1 to 2`);
+  }
+}
+
+const idByNameKey = new Map();
+for (const row of rows) {
+  const key = normalizeKey(row.name);
+  const earlier = idByNameKey.get(key);
+  if (earlier !== undefined) {
+    fail(`display name collision on ${JSON.stringify(key)}: ${earlier} and ${row.id}`);
+  }
+  idByNameKey.set(key, row.id);
+}
 
 rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
