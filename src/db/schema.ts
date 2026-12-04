@@ -1,0 +1,146 @@
+import Dexie, { type EntityTable } from 'dexie';
+
+// One-way: the database name is the on-device identity of the data. Changing it orphans every
+// stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
+export const DB_NAME = 'training';
+
+export type LoadType = 'external' | 'bodyweight' | 'assisted';
+export type SetKind = 'normal' | 'warmup' | 'drop';
+
+export interface Exercise {
+  id: string;
+  name: string;
+  nameKey: string;
+  equipment: string | null;
+  primaryMuscle: string;
+  loadType: LoadType;
+  source: 'bundled' | 'custom';
+  sourceId: string | null;
+  datasetVersion: number | null;
+  archivedAt: number | null;
+}
+
+export interface TemplateSlot {
+  slotId: string;
+  exerciseId: string;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  label: string;
+  labelKey: string;
+  slots: TemplateSlot[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Session {
+  id: string;
+  label: string;
+  labelKey: string;
+  status: 'active' | 'finished';
+  startedAt: number;
+  endedAt: number | null;
+  /** YYYY-MM-DD in the device's local time, frozen when the session starts. */
+  localDate: string;
+  /** IANA time zone name, frozen when the session starts. */
+  timezone: string;
+  sourceTemplateId: string | null;
+  baseSlots: TemplateSlot[] | null;
+  baseTemplateUpdatedAt: number | null;
+}
+
+export interface SessionExercise {
+  id: string;
+  sessionId: string;
+  exerciseId: string;
+  order: number;
+  slotId: string | null;
+  swappedFromExerciseId: string | null;
+}
+
+export interface SetEntry {
+  id: string;
+  sessionId: string;
+  sessionExerciseId: string;
+  exerciseId: string;
+  index: number;
+  /** Centi-kg: 2.5 kg is stored as 250. */
+  weightCentikg: number;
+  reps: number;
+  /** Half-steps of reps in reserve, 0..10 (RIR 0 to 5). */
+  rirHalves: number;
+  kind: SetKind;
+  loggedAt: number;
+}
+
+export interface Bodyweight {
+  id: string;
+  measuredAt: number;
+  weightCentikg: number;
+}
+
+export interface SettingRow {
+  key: string;
+  value: unknown;
+}
+
+export type MetaKey =
+  | 'firstLaunchAt'
+  | 'backupFolderUri'
+  | 'backupFolderName'
+  | 'lastBackupAt'
+  | 'backupDirtySince'
+  | 'backupLastError'
+  | 'lastSnapshotAt'
+  | 'lastSnapshotRef';
+
+/** Device-local rows: never exported, never cleared by an import. */
+export interface MetaRow {
+  key: MetaKey;
+  value: unknown;
+}
+
+export type TrainingDb = Dexie & {
+  exercises: EntityTable<Exercise, 'id'>;
+  templates: EntityTable<Template, 'id'>;
+  sessions: EntityTable<Session, 'id'>;
+  sessionExercises: EntityTable<SessionExercise, 'id'>;
+  sets: EntityTable<SetEntry, 'id'>;
+  bodyweights: EntityTable<Bodyweight, 'id'>;
+  settings: EntityTable<SettingRow, 'key'>;
+  meta: EntityTable<MetaRow, 'key'>;
+};
+
+/** The seven non-meta tables, in export order. */
+export const DATA_TABLE_NAMES = [
+  'exercises',
+  'templates',
+  'sessions',
+  'sessionExercises',
+  'sets',
+  'bodyweights',
+  'settings',
+] as const;
+
+export function createDb(name: string = DB_NAME): TrainingDb {
+  const database = new Dexie(name) as TrainingDb;
+  // db.version(1) is the shipped block: never edit it. A later schema change adds db.version(2)
+  // with an upgrade.
+  // archivedAt is deliberately unindexed: IndexedDB cannot index null, so the roughly one thousand
+  // exercises are filtered in memory.
+  database.version(1).stores({
+    exercises: 'id, nameKey, primaryMuscle, source',
+    templates: 'id, updatedAt',
+    sessions: 'id, status, startedAt, localDate, [labelKey+startedAt], sourceTemplateId',
+    sessionExercises: 'id, sessionId, exerciseId',
+    sets: 'id, sessionId, sessionExerciseId, [exerciseId+loggedAt]',
+    bodyweights: 'id, measuredAt',
+    settings: 'key',
+    meta: 'key',
+  });
+  return database;
+}
+
+export const db: TrainingDb = createDb();

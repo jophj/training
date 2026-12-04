@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './ui/theme/tokens.css';
 import './ui/theme/global.css';
-import { Train } from './ui/screens/Train';
+import { App } from './ui/App';
+import { BootGate } from './ui/BootGate';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -11,6 +12,8 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <Train />
+    <BootGate>
+      <App />
+    </BootGate>
   </StrictMode>,
 );
