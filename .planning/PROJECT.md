@@ -101,6 +101,11 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 | RIR in 0.5 steps replaces RPE | Matches how the user rates effort in weight training | — Pending |
 | e1RM via Epley, RIR-adjusted | As in the prototype | — Pending |
 | No history import, kg only | Scope control | — Pending |
+| Set types: normal / warm-up / drop; warm-ups excluded from volume, hard sets, e1RM | Keep stats clean | — Pending |
+| RIR shown on the wheel when logging is recorded as entered (no "prefilled" flag) | User's choice: simpler; trusts the wheel | — Pending |
+| e1RM: Epley on reps + RIR, sets above 10 effective reps excluded | Epley unreliable at high reps | — Pending |
+| Attendance target counts sessions (not distinct days) | User's choice | — Pending |
+| Swap only before sets are logged; otherwise add a new exercise | Keeps logged history attached to the right exercise | — Pending |
 
 ## Evolution
 
@@ -120,4 +125,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-04 after research (platform decision)*
+*Last updated: 2026-12-04 after requirements definition*
