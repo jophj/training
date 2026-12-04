@@ -46,9 +46,16 @@ export function localDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** RED stub. */
-export function localDaysBetween(_thenMs: number, _nowMs: number): number {
-  return -1;
+function localDayNumber(ms: number): number {
+  const d = new Date(ms);
+  // Local calendar parts re-expressed as a UTC midnight: UTC has no DST, so the difference of two
+  // of these is an exact whole number of calendar days, whatever the local offset did in between.
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/** Whole local calendar days from `thenMs` to `nowMs`; 0 on the same local day. */
+export function localDaysBetween(thenMs: number, nowMs: number): number {
+  return Math.round((localDayNumber(nowMs) - localDayNumber(thenMs)) / 86_400_000);
 }
 
 /** Local day plus hour and minute, for file names: "2026-12-04-1842". */
