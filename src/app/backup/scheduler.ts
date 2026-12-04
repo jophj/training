@@ -34,6 +34,9 @@ export interface BackupScheduler {
   reconcile(): Promise<void>;
 }
 
+/** The neutral error class stored in meta.backupLastError (no payload, no path). */
+const WRITE_FAILED = 'write_failed';
+
 /**
  * Debounced, single-flight rolling backup (D-03). The dirty flag lives in meta.backupDirtySince,
  * so a request that the process did not live to flush is recovered by reconcile() at the next
@@ -59,6 +62,10 @@ export function createBackupScheduler({
     return typeof value === 'string' && value !== '' ? value : null;
   }
 
+  async function isDirty(): Promise<boolean> {
+    return (await database.meta.get('backupDirtySince')) !== undefined;
+  }
+
   function cancelTimer() {
     if (timer !== null) {
       clearTimer(timer);
@@ -72,7 +79,9 @@ export function createBackupScheduler({
     try {
       result = await flushBackup(database, port, now());
     } catch {
+      // Keep the dirty flag so the next request or start retries; record only the error class.
       console.warn('The rolling backup could not be written.');
+      await database.meta.put({ key: 'backupLastError', value: WRITE_FAILED }).catch(() => {});
       return;
     }
     // Null: no folder is stored, so there was nothing to do. Not a success, not a failure.
@@ -113,8 +122,11 @@ export function createBackupScheduler({
           await database.meta.put({ key: 'backupDirtySince', value: at });
         }
       });
-      void reason;
       cancelTimer();
+      if (reason === 'folder-chosen') {
+        await flush();
+        return;
+      }
       timer = setTimer(() => {
         timer = null;
         void flush();
@@ -124,9 +136,40 @@ export function createBackupScheduler({
     }
   }
 
-  async function flushNow(): Promise<void> {}
+  async function flushNow(): Promise<void> {
+    try {
+      cancelTimer();
+      if (!(await isDirty())) return;
+      await flush();
+    } catch {
+      console.warn('The rolling backup could not be written.');
+    }
+  }
 
-  async function reconcile(): Promise<void> {}
+  async function reconcile(): Promise<void> {
+    try {
+      const uri = await folderUri();
+      if (uri === null) return;
+      let status: 'ok' | 'unavailable';
+      try {
+        status = await port.status(uri);
+      } catch {
+        // The check itself failed: keep the setting, the next write decides.
+        return;
+      }
+      if (status === 'unavailable') {
+        cancelTimer();
+        await database.meta.bulkDelete(['backupFolderUri', 'backupFolderName']);
+        return;
+      }
+      if (await isDirty()) {
+        cancelTimer();
+        await flush();
+      }
+    } catch {
+      console.warn('The backup folder could not be checked.');
+    }
+  }
 
   return { request, flushNow, reconcile };
 }

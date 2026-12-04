@@ -1,7 +1,7 @@
 import { Button, DataList, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
-import { flushBackup } from '../../app/backup/flush';
+import { reconcileBackup, requestBackup } from '../../app/backup/scheduler';
 import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
 import { backupFolder } from '../../platform/backupFolder';
@@ -32,6 +32,9 @@ function BackupCard() {
   const [busy, setBusy] = useState(false);
   // The ref closes the gap between a tap and the disabled state reaching the DOM.
   const picking = useRef(false);
+  // A folder this card just picked needs no Settings-open check: its first write is already on
+  // its way through the scheduler, and a second check would write it twice.
+  const pickedUri = useRef<string | null>(null);
 
   const [uriRow, nameRow, lastRow, errorRow] = rows ?? [];
   const uri = typeof uriRow?.value === 'string' && uriRow.value !== '' ? uriRow.value : null;
@@ -44,20 +47,15 @@ function BackupCard() {
   // permission or a deleted folder turns the backup off; the section then offers Choose (D-02).
   useEffect(() => {
     if (uri === null) return;
+    if (pickedUri.current === uri) {
+      setCheckedUri(uri);
+      return;
+    }
+    // reconcileBackup never rejects: a failed check keeps the setting and the next write decides.
     let active = true;
-    backupFolder
-      .status(uri)
-      .then(async (status) => {
-        if (status === 'unavailable') {
-          await db.meta.bulkDelete(['backupFolderUri', 'backupFolderName']);
-        }
-      })
-      .catch(() => {
-        // The check itself failed: keep the setting, the next write decides.
-      })
-      .finally(() => {
-        if (active) setCheckedUri(uri);
-      });
+    reconcileBackup().finally(() => {
+      if (active) setCheckedUri(uri);
+    });
     return () => {
       active = false;
     };
@@ -75,15 +73,13 @@ function BackupCard() {
           // The old grant is already gone.
         });
       }
+      pickedUri.current = picked.uri;
       await db.meta.bulkPut([
         { key: 'backupFolderUri', value: picked.uri },
         { key: 'backupFolderName', value: picked.name },
       ]);
-      try {
-        await flushBackup(db, backupFolder, new Date());
-      } catch {
-        await db.meta.put({ key: 'backupLastError', value: 'write_failed' });
-      }
+      // The first write is immediate and runs in the background; a failure shows the caption.
+      void requestBackup('folder-chosen');
     } catch {
       // The picker failed to open; nothing changed.
     } finally {
