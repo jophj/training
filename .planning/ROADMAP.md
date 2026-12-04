@@ -1,0 +1,107 @@
+# Roadmap: Training
+
+## Overview
+
+Five vertical slices, each usable on the Android phone (the device of record). Phase 1 puts a signed, offline, data-safe app on the phone and fixes the decisions that are expensive to change once real data exists: storage schema, app identity, signing key and export format. Phase 2 makes the app usable in the gym for improvised workouts: find an exercise, log sets with the wheels, never lose a set. Phase 3 completes the core value on the live screen: what you did last time, the volume left to beat, and a rest timer that reaches a locked phone. Phase 4 adds single-day saved workouts and history editing. Phase 5 adds the technical stats and attendance views over the data collected by then. Design reference for every UI phase: `specs/app.html` (Start, Live workout, Log a set, Swap exercise, Stats).
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema
+- [ ] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills
+- [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, an auto rest timer with a locked-screen alert, screen kept awake
+- [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
+- [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
+
+## Phase Details
+
+### Phase 1: Installable Shell & Data Safety
+**Goal**: The app installs on the Android phone as a signed APK (and in the browser as a PWA), cold-starts offline, and can export, import and automatically back up all its data, with the storage schema, app identity and signing key fixed before any real data exists
+**Mode:** mvp
+**Depends on**: Nothing (first phase)
+**Requirements**: DATA-01, DATA-02, DATA-03, DATA-04, PLAT-01, PLAT-02, PLAT-04
+**Success Criteria** (what must be TRUE):
+  1. User downloads a signed APK from a GitHub Release, installs it on the phone, then installs a newer build over it, and data imported before the update is still there (no uninstall, no signature mismatch).
+  2. With the phone in airplane mode, the app cold-starts into the dark-themed shell with Train / Workouts / Stats navigation, both as the Android app and as a PWA installed from the browser.
+  3. User exports all data to a versioned JSON file through the Android share sheet or file system, imports it into a clean install and gets the same data back. A malformed or newer-format file is rejected and the current data is left untouched.
+  4. On Android, a rolling backup file is written to device storage automatically after data changes, and it can be imported like a manual export.
+  5. No UI copy contains exclamation marks, emoji, praise, or streak or badge language, and a copy check fails the build if any is added.
+**Plans**: TBD
+**UI hint**: yes
+**Notes**: Pin `server.androidScheme: 'https'` and `appId` in the first commit, with a guard test. Create the release keystore and store it in 1Password, never in the repo, before the first install. Schema v1 fixes: ULID keys, integer units (centi-kg, half-RIR), frozen `localDate` + timezone, set `kind`, `labelKey`, `baseSlots`, `loadType` (including assisted), `archivedAt`, dataset `sourceId`/`datasetVersion`, export `formatVersion`. No "prefilled RIR" flag (the RIR on the wheel is the recorded RIR).
+**Spikes**: On a physical phone, early: IndexedDB survives install-over-update; `persist()` behaviour in the WebView; export via Filesystem + Share (not Blob download); a local notification fires with the screen locked (de-risks LOG-06); Capacitor 9 plugin compatibility (fallback 8.x).
+
+### Phase 2: Improvised Workout Logging
+**Goal**: User can run a complete improvised workout on the phone: pick a session label, find or create exercises offline, log every set with thumb wheels and finish, without losing a set if the app is killed
+**Mode:** mvp
+**Depends on**: Phase 1
+**Requirements**: EXER-01, EXER-02, EXER-03, SESS-01, SESS-02, SESS-06, SESS-07, SESS-08, SESS-10, SESS-12, LOG-01, LOG-02, LOG-03, PLAT-03
+**Success Criteria** (what must be TRUE):
+  1. User starts a session by picking or typing a label (existing labels suggested, "push" and " Push " treated as the same label) and typing an exercise name. Offline, the autocomplete matches by prefix and fuzzily, lists exercises done before (with last numbers and when) above dataset results, and offers to create a custom exercise (name, equipment, primary muscle, load type) when nothing matches.
+  2. On a real phone, user logs sets with kg (2.5 steps), reps (1 step) and RIR (0.5 steps, 0-5) wheels and marks each set as normal, warm-up or drop. A flick followed immediately by Log never records a still-settling value. Wheels prefill from the same set number last time, else the previous set in this session, else defaults.
+  3. Mid-session, user adds an exercise, swaps one that has no logged sets (once sets exist, only adding a new exercise is offered), and removes one.
+  4. Force-stopping the app or restarting the phone mid-session and reopening returns to the same session with every logged set present. After Finish, the session is closed, its duration ends at the last logged set, and the next session prefills from it.
+  5. On Android, the back button closes an open sheet first and never silently leaves an active session, and the autocomplete, sheets and wheels stay clear of system bars, the notch and the on-screen keyboard.
+**Plans**: TBD
+**UI hint**: yes
+**Spikes**: Wheel picker first, on a physical Android phone, before the live-workout screen is built: flick-then-tap, scroll-snap and scroll-end behaviour in the WebView, minimum WebView version. Verify the free-exercise-db licence at the pinned commit and add THIRD_PARTY_NOTICES before the dataset enters the repo.
+
+### Phase 3: Volume to Beat & Rest Timer
+**Goal**: The live screen shows what to beat (last time's sets, per-exercise volume and e1RM, and session volume against the last session with the same label) and keeps time between sets, with a rest alert that reaches a locked phone
+**Mode:** mvp
+**Depends on**: Phase 2
+**Requirements**: SESS-05, SESS-11, LOG-04, LOG-05, LOG-06, EXER-04
+**Success Criteria** (what must be TRUE):
+  1. During a session, a volume bar shows current volume against the last finished session with the same label, with the kg remaining (e.g. "1,430 to go") and a marker at last session's total. The first session of a label shows a clear no-baseline state.
+  2. Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time and its top-set e1RM against last time. Warm-up sets count toward none of these.
+  3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (bodyweight on or before the session date + added load) × reps in every volume figure.
+  4. Logging a set starts a rest timer that shows the correct remaining time after the app is backgrounded or reopened. On Android, the phone notifies and vibrates when rest ends, even with the screen locked.
+  5. The screen stays awake during an active session, and a setting turns this off.
+**Plans**: TBD
+**UI hint**: yes
+**Spikes**: Android 14+ exact-alarm policy and a contextual POST_NOTIFICATIONS request for the rest alert (cancel the alert when the next set is logged early). Confirm keep-awake works with the Capacitor version chosen in Phase 1.
+
+### Phase 4: Saved Workouts & History
+**Goal**: User can train from simple single-day saved workouts, keep them matched to what they actually did, and browse and correct past sessions
+**Mode:** mvp
+**Depends on**: Phase 3
+**Requirements**: SESS-03, SESS-04, SESS-09, SESS-13, TMPL-01, TMPL-02, TMPL-03, HIST-01, HIST-02
+**Success Criteria** (what must be TRUE):
+  1. User creates a saved workout (a name plus an ordered list of exercises, single day only), renames it, adds, removes and reorders its exercises, and deletes it. A finished session can be saved as a new saved workout.
+  2. The start screen lists saved workouts with exercise count, last date and last volume, plus a summary of the last session (volume, sets, duration). Starting from a saved workout loads its exercises in the saved order, and the user can reorder exercises during the session.
+  3. When finishing a session started from a saved workout that was changed, user gets one toggle per change to update the saved workout. All toggles default to keeping the workout as it is, and only the toggled changes are applied.
+  4. User browses past sessions (date, label, volume, sets, duration), opens one, and edits or deletes its sets and exercises or deletes the whole session. "Last time", prefill and the volume baseline reflect the change immediately.
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 5: Stats & Attendance
+**Goal**: User sees neutral, technical stats derived from logged sets (weekly volume, e1RM per lift, hard sets and volume per muscle group, average RIR, attendance against a weekly target) and a per-exercise history
+**Mode:** mvp
+**Depends on**: Phase 4
+**Requirements**: STAT-01, STAT-02, STAT-03, STAT-04, STAT-05, STAT-06, STAT-07, STAT-08, HIST-03
+**Success Criteria** (what must be TRUE):
+  1. User sees weekly volume over 4w / 12w / 6m / 1y, with this week's change against the range average (the partial current week is left out of the average), and weekly volume per muscle group.
+  2. User sees e1RM per lift (Epley on reps + RIR; reps + RIR = 1 gives the weight itself; sets above 10 effective reps and warm-ups excluded) with best set, change and trend, and can open a per-exercise history with every past set, best sets and the e1RM trend.
+  3. User sees hard sets per week per muscle group and average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts.
+  4. User sees average sessions per week, weeks at target, longest gap (including the current open gap), a 12-week training-day calendar, and the current week against a weekly session target they can configure. Every finished session counts toward the target.
+  5. Weeks follow the local date frozen at session start (correct across midnight, DST changes and ISO week 53), weeks without sessions show as zero, and editing or deleting a past session updates every stat.
+**Plans**: TBD
+**UI hint**: yes
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Installable Shell & Data Safety | 0/TBD | Not started | - |
+| 2. Improvised Workout Logging | 0/TBD | Not started | - |
+| 3. Volume to Beat & Rest Timer | 0/TBD | Not started | - |
+| 4. Saved Workouts & History | 0/TBD | Not started | - |
+| 5. Stats & Attendance | 0/TBD | Not started | - |
