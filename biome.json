@@ -12,6 +12,7 @@
       "!**/.planning",
       "!**/.claude",
       "!**/.codex",
+      "!**/*.generated.ts",
       "!**/playwright-report",
       "!**/test-results"
     ]
