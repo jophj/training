@@ -75,3 +75,22 @@ export function findCopyViolations(text: string): string[] {
 
   return violations;
 }
+
+export type AttributeLiteral = { attribute: string; value: string };
+
+// Accessibility and label attributes whose text must come from the copy catalog,
+// not from a string literal in TSX. Biome's noJsxLiterals already blocks JSX text children.
+const LITERAL_ATTRIBUTE_PATTERN =
+  /(?<![\w-])(aria-label|title|alt|placeholder|label)\s*=\s*(?:\{\s*)?(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)/g;
+
+export function findAttributeLiterals(source: string): AttributeLiteral[] {
+  const found: AttributeLiteral[] = [];
+  for (const match of source.matchAll(LITERAL_ATTRIBUTE_PATTERN)) {
+    const [, attribute, doubleQuoted, singleQuoted, template] = match;
+    found.push({
+      attribute: attribute ?? '',
+      value: doubleQuoted ?? singleQuoted ?? template ?? '',
+    });
+  }
+  return found;
+}

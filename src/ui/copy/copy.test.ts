@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findAttributeLiterals, findCopyViolations } from './rules';
 
@@ -144,5 +145,134 @@ describe('copy catalog', () => {
       }
     }
     expect(failures).toEqual([]);
+  });
+});
+
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) =>
+      String.fromCodePoint(Number.parseInt(code, 16)),
+    )
+    .replace(/&amp;/g, '&');
+}
+
+function htmlCopy(html: string): string[] {
+  const texts: string[] = [];
+  for (const match of html.matchAll(/<title[^>]*>([\s\S]*?)<\/title>/gi)) {
+    texts.push(match[1] ?? '');
+  }
+  for (const match of html.matchAll(
+    /<meta\s[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/gi,
+  )) {
+    texts.push(match[1] ?? '');
+  }
+  for (const match of html.matchAll(/\s(?:aria-label|title|alt|placeholder)=["']([^"']*)["']/gi)) {
+    texts.push(match[1] ?? '');
+  }
+  const body = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<head[\s\S]*?<\/head>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]*>/g, '\n');
+  for (const line of body.split('\n')) {
+    if (line.trim() !== '') {
+      texts.push(line.trim());
+    }
+  }
+  return texts.map(decodeEntities);
+}
+
+function stringsXmlValues(xml: string): string[] {
+  const values: string[] = [];
+  for (const match of xml.matchAll(/<string\s[^>]*>([\s\S]*?)<\/string>/g)) {
+    values.push(decodeEntities((match[1] ?? '').replace(/\\'/g, "'").replace(/\\"/g, '"')));
+  }
+  return values;
+}
+
+function violationsIn(origin: string, texts: readonly string[]): string[] {
+  return texts.flatMap((text) =>
+    findCopyViolations(text).map(
+      (violation) => `${origin}: ${violation} in ${JSON.stringify(text)}`,
+    ),
+  );
+}
+
+describe('copy outside the catalog', () => {
+  it('index.html title and visible text pass', () => {
+    const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
+    const texts = htmlCopy(html);
+    expect(texts).toContain('Training');
+    expect(violationsIn('index.html', texts)).toEqual([]);
+  });
+
+  it('the HTML scanner rejects a praise title', () => {
+    const html = '<html><head><title>Crush your goals!</title></head><body><p>Hi</p></body></html>';
+    expect(violationsIn('sample.html', htmlCopy(html)).length).toBeGreaterThan(0);
+  });
+
+  it('the PWA manifest module (src/pwa/manifest.ts, once it exists) passes', () => {
+    const modules = import.meta.glob('/src/pwa/manifest.ts', { eager: true }) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    const texts: string[] = [];
+    for (const exports of Object.values(modules)) {
+      const leaves: Leaf[] = [];
+      for (const [name, value] of Object.entries(exports)) {
+        collectLeaves(value, name, leaves);
+      }
+      for (const leaf of leaves) {
+        const key = leaf.path.split('.').pop() ?? '';
+        if (['name', 'short_name', 'description'].includes(key)) {
+          texts.push(leaf.value);
+        }
+      }
+    }
+    expect(violationsIn('src/pwa/manifest.ts', texts)).toEqual([]);
+  });
+
+  it('Android strings.xml (once it exists) passes', () => {
+    const file = new URL('../../../android/app/src/main/res/values/strings.xml', import.meta.url);
+    const texts = existsSync(file) ? stringsXmlValues(readFileSync(file, 'utf8')) : [];
+    expect(violationsIn('android/app/src/main/res/values/strings.xml', texts)).toEqual([]);
+  });
+
+  it('the strings.xml scanner rejects a praise value', () => {
+    const xml =
+      '<resources><string name="app_name">Training</string><string name="x">Well done</string></resources>';
+    expect(stringsXmlValues(xml)).toEqual(['Training', 'Well done']);
+    expect(violationsIn('sample.xml', stringsXmlValues(xml)).length).toBeGreaterThan(0);
+  });
+
+  it('no TSX file uses a string literal for aria-label, title, alt, placeholder or label', () => {
+    const sources = import.meta.glob('/src/**/*.tsx', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+    const failures: string[] = [];
+    for (const [file, source] of Object.entries(sources)) {
+      if (/\.test\.tsx$/.test(file)) {
+        continue;
+      }
+      for (const literal of findAttributeLiterals(source)) {
+        failures.push(
+          `${file}: ${literal.attribute}=${JSON.stringify(literal.value)} must come from the copy catalog`,
+        );
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it('the TSX scan fails on an in-memory sample with a literal aria-label', () => {
+    const sample = 'export const X = () => <button aria-label="Close">{copy.x}</button>;';
+    expect(findAttributeLiterals(sample)).toEqual([{ attribute: 'aria-label', value: 'Close' }]);
   });
 });
