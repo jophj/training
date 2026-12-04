@@ -16,7 +16,9 @@
     "vite.config.ts",
     "capacitor.config.ts",
     "capacitor.config.test.ts",
-    "pwa-assets.config.ts"
+    "pwa-assets.config.ts",
+    "playwright.config.ts",
+    "e2e"
   ],
   "exclude": ["dist", "android", "spikes", "node_modules"]
 }
