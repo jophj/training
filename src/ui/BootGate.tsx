@@ -1,3 +1,4 @@
+import { Box, Button, Stack, Text } from '@chakra-ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { bootDatabase } from '../db/boot';
 import { db, type TrainingDb } from '../db/schema';
@@ -70,14 +71,14 @@ export function BootGate({ children, database, boot, onReady }: BootGateProps) {
     return <>{children}</>;
   }
   if (state === 'booting') {
-    return <main className="screen" />;
+    return <Box as="main" px="5" pt="14" pb="5" minH="100dvh" bg="bg" />;
   }
   return (
-    <main className="screen">
-      <p>{state === 'blocked' ? shellCopy.blocked : shellCopy.storageError}</p>
-      <button type="button" className="btn-primary" onClick={retry}>
+    <Stack as="main" gap="6" px="5" pt="14" pb="5" minH="100dvh" bg="bg">
+      <Text>{state === 'blocked' ? shellCopy.blocked : shellCopy.storageError}</Text>
+      <Button colorPalette="accent" alignSelf="flex-start" onClick={retry}>
         {shellCopy.retry}
-      </button>
-    </main>
+      </Button>
+    </Stack>
   );
 }

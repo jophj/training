@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type TrainingDb } from '../db/schema';
 import { BootGate } from './BootGate';
 import { shellCopy } from './copy/shell';
+import { render } from './test/render';
 
 const childText = 'child content';
 const opened: TrainingDb[] = [];

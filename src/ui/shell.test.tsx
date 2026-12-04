@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
+import { render } from './test/render';
 
 function navLink(name: string): HTMLElement {
   const nav = screen.getByRole('navigation');
@@ -74,10 +75,10 @@ describe('bottom-nav shell', () => {
       await waitFor(() => expect(screen.getByRole('heading', { name: tab })).toBeTruthy());
 
       const main = screen.getByRole('main');
-      const eyebrow = main.querySelector('header > div > div');
+      const eyebrow = within(main).getByRole('heading', { level: 1 }).previousElementSibling;
       expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
       expect(within(main).getAllByText(empty)).toHaveLength(1);
-      expect(main.querySelectorAll('.card')).toHaveLength(1);
+      expect(main.querySelectorAll('section')).toHaveLength(1);
     }
   });
 

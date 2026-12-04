@@ -1,19 +1,23 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
+import { render } from './test/render';
 
 function rowValue(label: string): string {
-  const labelNode = screen.getByText(label);
-  const row = labelNode.closest('.row');
-  if (!(row instanceof HTMLElement)) {
-    throw new Error(`No row for ${label}`);
+  const term = screen.getByText(label).closest('dt');
+  if (!term) {
+    throw new Error(`No term for ${label}`);
   }
-  return row.lastElementChild?.textContent ?? '';
+  const definition = term.nextElementSibling;
+  if (definition?.tagName !== 'DD') {
+    throw new Error(`No definition for ${label}`);
+  }
+  return definition.textContent ?? '';
 }
 
 describe('Train gear to Settings, end to end', () => {

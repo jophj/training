@@ -1,12 +1,14 @@
+import { Flex, Stack } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
 import { BottomNav } from './BottomNav';
-import styles from './Shell.module.css';
 
 export function TabLayout({ children }: { children: ReactNode }) {
   return (
-    <div className={styles.layout}>
-      <main className={styles.content}>{children}</main>
+    <Flex direction="column" h="100dvh">
+      <Stack as="main" flex="1" minH="0" overflowY="auto" gap="6" px="5" pt="14" pb="5">
+        {children}
+      </Stack>
       <BottomNav />
-    </div>
+    </Flex>
   );
 }

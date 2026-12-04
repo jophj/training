@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { Button, HStack, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { exportData } from '../../app/commands/exportData';
@@ -6,8 +7,8 @@ import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
 import { saveExport } from '../../platform/fileExport';
 import { shareLastSnapshot } from '../../platform/snapshotStore';
+import { SectionCard } from '../components/SectionCard';
 import { dataCopy } from '../copy/data';
-import styles from './DataSection.module.css';
 import { ImportFlow } from './ImportFlow';
 
 type Status =
@@ -61,16 +62,16 @@ function PreImportCopyRow() {
 
   return (
     <>
-      <div className="row">
-        <span>{dataCopy.preImport.label(formatDateTime(savedAt))}</span>
-        <button type="button" className="btn-secondary" onClick={onShare}>
+      <HStack justify="space-between" gap="3" minH="12">
+        <Text>{dataCopy.preImport.label(formatDateTime(savedAt))}</Text>
+        <Button variant="subtle" colorPalette="gray" onClick={onShare}>
           {dataCopy.preImport.share}
-        </button>
-      </div>
+        </Button>
+      </HStack>
       {line === 'none' ? null : (
-        <p className="muted" role="status" data-testid="pre-import-status">
+        <Text fontSize="13px" color="fg.muted" role="status" data-testid="pre-import-status">
           {line === 'missing' ? dataCopy.preImport.notFound : dataCopy.preImport.failed}
-        </p>
+        </Text>
       )}
     </>
   );
@@ -99,24 +100,17 @@ export function DataSection() {
   }
 
   return (
-    <section className="card">
-      <h2 className="muted">{dataCopy.heading}</h2>
-      <div className={styles.stack}>
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={onExport}
-        >
+    <SectionCard heading={dataCopy.heading}>
+      <Stack gap="3" align="stretch">
+        <Button colorPalette="accent" disabled={busy} aria-busy={busy} onClick={onExport}>
           {busy ? dataCopy.export.running : dataCopy.export.button}
-        </button>
-        <p className="muted" role="status">
+        </Button>
+        <Text fontSize="13px" color="fg.muted" role="status">
           {statusLine(status)}
-        </p>
+        </Text>
         <ImportFlow />
         <PreImportCopyRow />
-      </div>
-    </section>
+      </Stack>
+    </SectionCard>
   );
 }

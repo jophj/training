@@ -1,9 +1,11 @@
+import { Box, DataList, Flex, Heading, Link, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
 import { type AppInfo, getAppInfo } from '../../platform/appInfo';
 import { getStorageStatus, type StorageStatus } from '../../platform/storage';
+import { SectionCard } from '../components/SectionCard';
 import { settingsCopy } from '../copy/settings';
 import { DataSection } from '../settings/DataSection';
 
@@ -12,6 +14,17 @@ function persistedLabel(persisted: boolean | null): string {
     return settingsCopy.storage.unknown;
   }
   return persisted ? settingsCopy.storage.yes : settingsCopy.storage.no;
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <DataList.Item justifyContent="space-between" alignItems="center" minH="12">
+      <DataList.ItemLabel color="fg">{label}</DataList.ItemLabel>
+      <DataList.ItemValue justifyContent="flex-end" textAlign="end">
+        {children}
+      </DataList.ItemValue>
+    </DataList.Item>
+  );
 }
 
 export function Settings() {
@@ -38,9 +51,18 @@ export function Settings() {
   const firstLaunchAt = typeof firstLaunch?.value === 'number' ? firstLaunch.value : null;
 
   return (
-    <main className="screen">
-      <header className="screen-header">
-        <a className="icon-button" href="#/" aria-label={settingsCopy.backLabel}>
+    <Stack as="main" gap="6" px="5" pt="14" pb="5" minH="100dvh">
+      <Flex as="header" align="center" justify="space-between">
+        <Link
+          href="#/"
+          aria-label={settingsCopy.backLabel}
+          display="inline-flex"
+          alignItems="center"
+          justifyContent="center"
+          boxSize="12"
+          color="fg"
+          borderRadius="full"
+        >
           <svg
             role="img"
             aria-label={settingsCopy.backLabel}
@@ -55,58 +77,50 @@ export function Settings() {
           >
             <path d="M15 18l-6-6 6-6" />
           </svg>
-        </a>
-        <h1>{settingsCopy.title}</h1>
-        <span className="icon-button" aria-hidden="true" />
-      </header>
+        </Link>
+        <Heading
+          as="h1"
+          fontFamily="heading"
+          fontSize="34px"
+          fontWeight="bold"
+          letterSpacing="-0.02em"
+          lineHeight="1.1"
+        >
+          {settingsCopy.title}
+        </Heading>
+        <Box boxSize="12" aria-hidden="true" />
+      </Flex>
 
-      <section className="card">
-        <h2 className="muted">{settingsCopy.about.heading}</h2>
-        <div className="row">
-          <span>{settingsCopy.about.version}</span>
-          <span>{appInfo?.version ?? ''}</span>
-        </div>
-        <div className="row">
-          <span>{settingsCopy.about.build}</span>
-          <span>{appInfo?.build ?? ''}</span>
-        </div>
-      </section>
+      <SectionCard heading={settingsCopy.about.heading}>
+        <DataList.Root orientation="horizontal">
+          <Row label={settingsCopy.about.version}>{appInfo?.version ?? ''}</Row>
+          <Row label={settingsCopy.about.build}>{appInfo?.build ?? ''}</Row>
+        </DataList.Root>
+      </SectionCard>
 
-      <section className="card">
-        <h2 className="muted">{settingsCopy.storage.heading}</h2>
-        <div className="row">
-          <span>{settingsCopy.storage.persistent}</span>
-          <span>{persistedLabel(storage?.persisted ?? null)}</span>
-        </div>
-        <div className="row">
-          <span>{settingsCopy.storage.usage}</span>
-          <span>
+      <SectionCard heading={settingsCopy.storage.heading}>
+        <DataList.Root orientation="horizontal">
+          <Row label={settingsCopy.storage.persistent}>
+            {persistedLabel(storage?.persisted ?? null)}
+          </Row>
+          <Row label={settingsCopy.storage.usage}>
             {storage?.usageBytes == null ? '' : settingsCopy.storage.usageMb(storage.usageBytes)}
-          </span>
-        </div>
-      </section>
+          </Row>
+        </DataList.Root>
+      </SectionCard>
 
-      <section className="card">
-        <h2 className="muted">{settingsCopy.data.heading}</h2>
-        <div className="row">
-          <span>{settingsCopy.data.sessions}</span>
-          <span>{sessions}</span>
-        </div>
-        <div className="row">
-          <span>{settingsCopy.data.sets}</span>
-          <span>{sets}</span>
-        </div>
-        <div className="row">
-          <span>{settingsCopy.data.exercises}</span>
-          <span>{exercises}</span>
-        </div>
-        <div className="row">
-          <span>{settingsCopy.data.firstOpened}</span>
-          <span>{firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}</span>
-        </div>
-      </section>
+      <SectionCard heading={settingsCopy.data.heading}>
+        <DataList.Root orientation="horizontal">
+          <Row label={settingsCopy.data.sessions}>{sessions}</Row>
+          <Row label={settingsCopy.data.sets}>{sets}</Row>
+          <Row label={settingsCopy.data.exercises}>{exercises}</Row>
+          <Row label={settingsCopy.data.firstOpened}>
+            {firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}
+          </Row>
+        </DataList.Root>
+      </SectionCard>
 
       <DataSection />
-    </main>
+    </Stack>
   );
 }
