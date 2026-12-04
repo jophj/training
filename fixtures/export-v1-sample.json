@@ -1,0 +1,181 @@
+{
+  "app": "training",
+  "formatVersion": 1,
+  "exportedAt": 1796236800000,
+  "appVersion": "0.1.0",
+  "datasetVersion": null,
+  "timezone": "Europe/Amsterdam",
+  "settings": {
+    "restSeconds": 120
+  },
+  "exercises": [
+    {
+      "id": "01KGZ0000000000000000000A1",
+      "name": "Cable Row",
+      "nameKey": "cable row",
+      "equipment": "cable",
+      "primaryMuscle": "back",
+      "loadType": "external",
+      "source": "custom",
+      "sourceId": null,
+      "datasetVersion": null,
+      "archivedAt": null
+    }
+  ],
+  "templates": [
+    {
+      "id": "01KGZ0000000000000000000T1",
+      "name": "Pull day",
+      "label": "Pull",
+      "labelKey": "pull",
+      "slots": [
+        { "slotId": "01KGZ0000000000000000000L1", "exerciseId": "01KGZ0000000000000000000A1" },
+        { "slotId": "01KGZ0000000000000000000L2", "exerciseId": "bundled:Barbell_Curl" }
+      ],
+      "createdAt": 1795000000000,
+      "updatedAt": 1795000000000
+    }
+  ],
+  "sessions": [
+    {
+      "id": "01KGZ0000000000000000000S1",
+      "label": "Pull",
+      "labelKey": "pull",
+      "status": "finished",
+      "startedAt": 1796058000000,
+      "endedAt": 1796061600000,
+      "localDate": "2026-11-30",
+      "timezone": "Europe/Amsterdam",
+      "sourceTemplateId": "01KGZ0000000000000000000T1",
+      "baseSlots": [
+        { "slotId": "01KGZ0000000000000000000L1", "exerciseId": "01KGZ0000000000000000000A1" },
+        { "slotId": "01KGZ0000000000000000000L2", "exerciseId": "bundled:Barbell_Curl" }
+      ],
+      "baseTemplateUpdatedAt": 1795000000000,
+      "sessionExercises": [
+        {
+          "id": "01KGZ0000000000000000000E1",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "exerciseId": "01KGZ0000000000000000000A1",
+          "order": 0,
+          "slotId": "01KGZ0000000000000000000L1",
+          "swappedFromExerciseId": null
+        },
+        {
+          "id": "01KGZ0000000000000000000E2",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "exerciseId": "bundled:Barbell_Curl",
+          "order": 1,
+          "slotId": "01KGZ0000000000000000000L2",
+          "swappedFromExerciseId": null
+        }
+      ],
+      "sets": [
+        {
+          "id": "01KGZ0000000000000000000X1",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "sessionExerciseId": "01KGZ0000000000000000000E1",
+          "exerciseId": "01KGZ0000000000000000000A1",
+          "index": 0,
+          "weightCentikg": 4000,
+          "reps": 12,
+          "rirHalves": 6,
+          "kind": "warmup",
+          "loggedAt": 1796058300000
+        },
+        {
+          "id": "01KGZ0000000000000000000X2",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "sessionExerciseId": "01KGZ0000000000000000000E1",
+          "exerciseId": "01KGZ0000000000000000000A1",
+          "index": 1,
+          "weightCentikg": 6500,
+          "reps": 10,
+          "rirHalves": 3,
+          "kind": "normal",
+          "loggedAt": 1796058600000
+        },
+        {
+          "id": "01KGZ0000000000000000000X3",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "sessionExerciseId": "01KGZ0000000000000000000E1",
+          "exerciseId": "01KGZ0000000000000000000A1",
+          "index": 2,
+          "weightCentikg": 6500,
+          "reps": 9,
+          "rirHalves": 2,
+          "kind": "normal",
+          "loggedAt": 1796058900000
+        },
+        {
+          "id": "01KGZ0000000000000000000X4",
+          "sessionId": "01KGZ0000000000000000000S1",
+          "sessionExerciseId": "01KGZ0000000000000000000E2",
+          "exerciseId": "bundled:Barbell_Curl",
+          "index": 0,
+          "weightCentikg": 3000,
+          "reps": 10,
+          "rirHalves": 2,
+          "kind": "normal",
+          "loggedAt": 1796059500000
+        }
+      ]
+    },
+    {
+      "id": "01KGZ0000000000000000000S2",
+      "label": "Legs",
+      "labelKey": "legs",
+      "status": "finished",
+      "startedAt": 1796236200000,
+      "endedAt": 1796239800000,
+      "localDate": "2026-12-02",
+      "timezone": "Europe/Amsterdam",
+      "sourceTemplateId": null,
+      "baseSlots": null,
+      "baseTemplateUpdatedAt": null,
+      "sessionExercises": [
+        {
+          "id": "01KGZ0000000000000000000E3",
+          "sessionId": "01KGZ0000000000000000000S2",
+          "exerciseId": "bundled:Barbell_Squat",
+          "order": 0,
+          "slotId": null,
+          "swappedFromExerciseId": null
+        }
+      ],
+      "sets": [
+        {
+          "id": "01KGZ0000000000000000000X5",
+          "sessionId": "01KGZ0000000000000000000S2",
+          "sessionExerciseId": "01KGZ0000000000000000000E3",
+          "exerciseId": "bundled:Barbell_Squat",
+          "index": 0,
+          "weightCentikg": 10000,
+          "reps": 8,
+          "rirHalves": 4,
+          "kind": "normal",
+          "loggedAt": 1796236800000
+        },
+        {
+          "id": "01KGZ0000000000000000000X6",
+          "sessionId": "01KGZ0000000000000000000S2",
+          "sessionExerciseId": "01KGZ0000000000000000000E3",
+          "exerciseId": "bundled:Barbell_Squat",
+          "index": 1,
+          "weightCentikg": 10000,
+          "reps": 8,
+          "rirHalves": 2,
+          "kind": "normal",
+          "loggedAt": 1796237200000
+        }
+      ]
+    }
+  ],
+  "bodyweights": [
+    {
+      "id": "01KGZ0000000000000000000B1",
+      "measuredAt": 1796058000000,
+      "weightCentikg": 8250
+    }
+  ]
+}
