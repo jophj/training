@@ -1,7 +1,7 @@
 {
   "name": "training",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.1",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -15,6 +15,8 @@
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
     "check": "biome check . && tsc --noEmit && vitest run"
   },
   "dependencies": {
