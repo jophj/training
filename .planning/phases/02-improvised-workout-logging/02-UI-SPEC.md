@@ -1,7 +1,7 @@
 ---
 phase: "02"
 slug: improvised-workout-logging
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-12-04"
@@ -153,12 +153,12 @@ Neutral, descriptive, no motivational content (PLAT-04): no exclamation marks, e
 | Search error state (bundled catalogue empty because seeding failed) | `Exercise database not loaded. Restart the app to retry.` (custom exercises can still be created and searched) |
 | Search titles | `Start session`, `Add exercise`, `Swap exercise`; swap banner `Replacing` + bold `{name}` + `in this session only` |
 | Search field accessible names | clear `Clear search`; close `Close` |
-| Create sheet | Title `New exercise`; fields `Name`, `Equipment`, `Primary muscle`, `Load type`; segments `External load` / `Bodyweight`; helper under Bodyweight `Logged kg is the load added to body weight.`; buttons `Cancel` / `Create exercise` |
+| Create sheet | Title `New exercise`; fields `Name`, `Equipment`, `Primary muscle`, `Load type`; segments `External load` / `Bodyweight`; helper under Bodyweight `Logged kg is the load added to body weight.`; buttons `Back to search` / `Create exercise` |
 | Create errors | `Enter a name.`; `An exercise with this name already exists.`; save failure `Exercise could not be saved. Try again.` |
 | Equipment display labels (stored value is the raw dataset value) | barbell `Barbell`; dumbbell `Dumbbell`; cable `Cable`; machine `Machine`; kettlebells `Kettlebell`; bands `Bands`; e-z curl bar `EZ bar`; medicine ball `Medicine ball`; exercise ball `Exercise ball`; body only `Bodyweight`; other `Other`. Dataset null shows `Other` and the custom pick list omits null |
 | Muscle display labels | Sentence case of the 17 raw values: `Quadriceps`, `Shoulders`, `Abdominals`, `Chest`, `Triceps`, `Hamstrings`, `Biceps`, `Lats`, `Middle back`, `Forearms`, `Lower back`, `Glutes`, `Calves`, `Traps`, `Adductors`, `Neck`, `Abductors` |
 | Session header meta | `{min} min · {n} sets` (`1 set`, `0 sets`). Minutes since start, refreshed every 30 s |
-| Session header actions | `Finish`; menu button accessible name `Session menu`; menu item `Discard session` |
+| Session header actions | `Finish session`; menu button accessible name `Session menu`; menu item `Discard session` |
 | Card | Collapsed meta `{n} sets` / `1 set` / `No sets`; empty expanded body `No sets logged.`; column headers `SET`, `KG`, `REPS`, `RIR`; set tags `Warm-up`, `Drop`; check icon name `Logged`; buttons `Swap exercise`, `Remove exercise`, `Add exercise` |
 | Log sheet title | `{name} · Set {n}` |
 | Log sheet prefill source line | `Last time set {n}: {kg} kg × {reps} · RIR {rir}` or `Previous set: {kg} kg × {reps} · RIR {rir}` or `No history. Default values.` |
@@ -170,12 +170,21 @@ Neutral, descriptive, no motivational content (PLAT-04): no exclamation marks, e
 | Destructive confirmation: Remove exercise (only when it has sets; with no sets it is removed immediately, no dialog) | Title `Remove {name}?`; body `Its {n} logged sets in this session will be deleted.`; buttons `Keep exercise` / `Remove exercise` (danger) |
 | Finish confirmation (one, neutral) | Title `Finish session?`; body `{n} sets · {min} min, measured to the last set.`; buttons `Keep logging` / `Finish session` (accent) |
 | Finish with zero sets | Title `Discard session?`; body `No sets were logged, so this session will not be saved.`; buttons `Keep logging` / `Discard session` (danger) |
-| Stale session dialog (active session idle for about 6 hours) | Title `Session still open`; body `{label}, last activity {relative time}.`; buttons `Resume` (accent), `Finish at last set`, `Discard` (danger outline). With zero sets the `Finish at last set` button is omitted |
+| Stale session dialog (active session idle for about 6 hours) | Title `Session still open`; body `{label}, last activity {relative time}.`; buttons `Resume session` (accent), `Finish at last set`, `Discard session` (danger outline). With zero sets the `Finish at last set` button is omitted |
 | Import guard (existing, Phase 1) | `Finish or discard the active session before importing.` already in `src/ui/copy/data.ts`; Discard now exists so no change |
 
 ---
 
 ## Layout and Interaction Contract
+
+### Visual anchors
+
+One primary focal point per screen:
+- **/session:** the accent `Log set N` button at the bottom of the expanded exercise card. It is the only filled accent element on the screen while a card is expanded.
+- **Train:** the Improvise block (no active session) or the accent `Resume session` button (active session).
+- **Log-set sheet:** the accent Log button with its summary text. The wheels are the working area above it.
+
+The Log-sheet secondary button stays `Cancel`: CONTEXT D-01 locks the sheet as "Log plus Cancel", and that label is kept as locked.
 
 ### Screens and surfaces
 
@@ -184,12 +193,12 @@ Neutral, descriptive, no motivational content (PLAT-04): no exclamation marks, e
 | Train (extend) | Existing `TabLayout` | No active session: add the Improvise block under the header (label + 56px field-styled button, search icon, opens the Start sheet). The "No sessions yet." card from Phase 1 stays below it until sessions exist. Active session: the Improvise block is replaced by the Active session card (`SectionCard`, accent "Resume session" button 56px). The stale dialog (if due) opens over Train and never auto-redirects; otherwise boot navigates once to `/session` with `replace` |
 | Start sheet | `Drawer`, bottom, full height | Top to bottom: close icon button 48px + title (Heading); `Session label` field 56px (max 40 chars, whitespace collapsed on blur); one row of recent-label chips (48px high, horizontally scrollable, `touch-action: pan-x`, most recent first, up to 8, tap fills the field, selected chip uses selected style); the shared `ExerciseSearch` (input first, results scroll below). Picking an exercise (or Create) with a valid label writes the session and navigates to `/session`. Cancelling writes nothing |
 | `ExerciseSearch` (Start, Add, Swap) | inside a full-height `Drawer` | Input pinned at the top (56px, search icon left, 48px clear button right, accent focus ring), results scroll beneath, nothing fixed at the bottom (keyboard safety, PLAT-03). Sections in order: `Done before` (max 8 rows, min-height 64, name + meta left, top set + relative time right, prefix match in accent), `Exercise database` (max 30 rows, min-height 56, hairline between rows, name 16/600 + meta 13), then the Create row (dashed `border.emphasized`, 56px, plus icon, last in the list, shown whenever the query is non-empty and no result has the same `nameKey`). Empty query shows `Done before` (most recently done first) only. Tap anywhere on a row selects it. Debounce: none, search runs per keystroke (about 0.07 ms) |
-| Create exercise sheet | nested `Drawer`, bottom, content height | Name field prefilled from the query (56px, 60 chars max), `NativeSelect` Equipment (56px), `NativeSelect` Primary muscle (56px), `SegmentGroup` Load type (48px; default `Bodyweight` when equipment is Bodyweight, else `External load`; Assisted is not offered). Footer: `Cancel` outline + `Create exercise` accent, 56px. On success the new exercise is selected immediately (no second tap) and both sheets close. Back closes only this sheet |
-| /session | Full screen, outside `TabLayout`, no bottom nav | Flex column `h="100dvh"`. Header block (does not scroll): top padding `insetTop`, `px="4"`, Heading 20/600 label (1 line, truncated with ellipsis, full label in the Finish dialog) over Label meta line; right side `Finish` (outline pill, 48px, 16/600) and an overflow `IconButton` (48px, three-dot icon) opening a `Menu` with `Discard session` in danger text. Below it a scrolling `main` (`flex=1`, `minH=0`, `overflowY=auto`, `px="4"`, `pb` = `insetBottom` + 16px, `gap="2"` between cards). No back arrow: Android Back minimises the app (see matrix) and Finish or Discard returns to Train |
+| Create exercise sheet | nested `Drawer`, bottom, content height | Name field prefilled from the query (56px, 60 chars max), `NativeSelect` Equipment (56px), `NativeSelect` Primary muscle (56px), `SegmentGroup` Load type (48px; default `Bodyweight` when equipment is Bodyweight, else `External load`; Assisted is not offered). Footer: `Back to search` outline + `Create exercise` accent, 56px. On success the new exercise is selected immediately (no second tap) and both sheets close. Back closes only this sheet |
+| /session | Full screen, outside `TabLayout`, no bottom nav | Flex column `h="100dvh"`. Header block (does not scroll): top padding `insetTop`, `px="4"`, Heading 20/600 label (1 line, truncated with ellipsis, full label in the Finish dialog) over Label meta line; right side `Finish session` (outline pill, 48px, 16/600) and an overflow `IconButton` (48px, three-dot icon) opening a `Menu` with `Discard session` in danger text. Below it a scrolling `main` (`flex=1`, `minH=0`, `overflowY=auto`, `px="4"`, `pb` = `insetBottom` + 16px, `gap="2"` between cards). No back arrow: Android Back minimises the app (see matrix) and Finish or Discard returns to Train |
 | `ExerciseCard` expanded (one at a time) | `bg.panel`, 1px `accent` border, radius 16, padding 16, internal `gap="4"` | Row 1: exercise name (Heading, up to 2 lines then ellipsis, `flex=1`), `Swap` icon button (48px, only while the exercise has 0 sets, otherwise not rendered), `Remove` icon button (48px, `fg.muted`). Then a reserved Phase 3 slot (see below). Then the set grid. Then the `Log set N` button (56px, accent, full width) which is `position: sticky; bottom: calc(insetBottom + 16px)` inside the scroller so it stays reachable when the card is tall |
 | `ExerciseCard` collapsed | `bg.panel`, radius 16, padding 16, min-height 64, the whole card is a button (`aria-expanded="false"`) | Name 16/600 (1 line, ellipsis) on the left, set count Label on the right. Tap expands it, collapses the previously expanded card, and scrolls the expanded card to the top of the scroller (`scrollIntoView({ block: 'start' })`, instant) |
 | Add exercise row | Last child of the list | 56px, dashed 1px `border.emphasized`, radius 16, plus icon + `Add exercise` 16/600. Opens the Add sheet. Selecting an exercise already in the session expands its card instead of adding a duplicate (pending the one-line user confirm in RESEARCH Open Question 2) |
-| Set row grid | In the card | One shared constant `SET_ROW_COLUMNS = '28px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto'` (SET, KG, REPS, RIR, tag or check), `columnGap` 8, row min-height 40, header row in Label colour. Values 16/600 Space Grotesk. A non-normal set shows its tag (`Warm-up` or `Drop`, Label, `fg.muted`) in the last cell, a normal set shows the accent check icon (22px). Rows are not interactive: undo and edit of a logged set during the session is LOG-08 and v2, corrections happen in History (Phase 4) |
+| Set row grid | In the card | One shared constant `SET_ROW_COLUMNS = '28px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto'` (SET, KG, REPS, RIR, tag or check), `columnGap` 8, row min-height 40, header row in Label colour. Values 16/600 Space Grotesk. A non-normal set shows its tag (`Warm-up` or `Drop`, Label, `fg.muted`) in the last cell, a normal set shows the accent check icon (24px). Rows are not interactive: undo and edit of a logged set during the session is LOG-08 and v2, corrections happen in History (Phase 4) |
 | Log-set sheet | `Drawer`, bottom, content height, `bg.panel`, top radius 24, side padding 16, bottom padding `max(insetBottom, 24px)` (never below 24px), backdrop black at 60% | Order: title (Heading), prefill source line (Label), three-column wheel grid (`gap="2"`), set-type `SegmentGroup` (48px, full width, three equal segments), hint row (two Labels, wraps on narrow widths), optional inline error, footer row `Cancel` (outline, 56px) + Log button (accent, flex 1, 56px, summary text). No drag handle and no swipe to dismiss. Closes through Cancel, Android Back, or a backdrop tap, none of which log anything |
 
 ### Wheel component contract
@@ -280,12 +289,12 @@ Applicable state considerations resolved: 14 covered, 2 backstop, 2 unresolved.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-12-04 (checker BLOCK on Create-sheet `Cancel` fixed as `Back to search`; FLAGs fixed: visual anchors named, CTAs `Finish session` / `Resume session` / `Discard session`, check icon 24px)
