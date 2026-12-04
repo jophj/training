@@ -8,6 +8,12 @@ export const dataCopy = {
     cancelled: 'Export cancelled.',
     failed: 'Export failed. Your data is unchanged.',
   },
+  preImport: {
+    label: (time: string) => `Pre-import copy: ${time}`,
+    share: 'Share',
+    notFound: 'Pre-import copy not found.',
+    failed: 'Pre-import copy could not be shared.',
+  },
   import: {
     button: 'Import data',
     running: 'Importing',
