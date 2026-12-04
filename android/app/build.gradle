@@ -1,0 +1,96 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Release signing (D-14). The keystore and its passwords live outside the repo; the path is
+// taken from TRAINING_KEYSTORE_PROPERTIES, defaulting to ~/.training-signing/keystore.properties.
+def keystorePropertiesFile = new File(System.getenv('TRAINING_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/.training-signing/keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+// Version comes from -PtrainingVersionName / -PtrainingVersionCode (scripts/build-android.sh).
+def trainingVersionName = (project.findProperty('trainingVersionName') ?: '0.0.0').toString()
+def trainingVersionCode = (project.findProperty('trainingVersionCode') ?: '1').toString().toInteger()
+def hasReleaseSigning =keystoreProperties.getProperty('storeFile') != null
+
+android {
+    namespace = "com.jophj.training"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.jophj.training"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode trainingVersionCode
+        versionName trainingVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(keystoreProperties.getProperty('storeFile'))
+                storePassword keystoreProperties.getProperty('storePassword')
+                keyAlias keystoreProperties.getProperty('keyAlias')
+                keyPassword keystoreProperties.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // Never fall back to the debug key: without keystore properties the release build
+            // stays unsigned and the guard below stops the packaging and signing tasks.
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Fail-hard guard (D-14, T-01-09): attached to the release packaging and signing tasks
+// themselves, so assembleRelease, the aggregate assemble/build, bundleRelease and IDE aliases
+// all stop the same way. Compile and R8 tasks are left alone. The closure captures only a
+// boolean, so it stays configuration-cache safe. Do not widen the match to every name that
+// starts with "package": packageReleaseResources belongs to the resource pipeline.
+tasks.matching { task ->
+    task.name in ['packageRelease', 'packageReleaseBundle', 'packageReleaseUniversalApk'] ||
+        (task.name.startsWith('sign') && task.name.contains('Release'))
+}.configureEach {
+    doFirst {
+        if (!hasReleaseSigning) {
+            throw new GradleException('Release signing config missing; refusing to fall back to the debug key')
+        }
+    }
+}
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
