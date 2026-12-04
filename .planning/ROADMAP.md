@@ -31,7 +31,16 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. User exports all data to a versioned JSON file through the Android share sheet or file system, imports it into a clean install and gets the same data back. A malformed or newer-format file is rejected and the current data is left untouched.
   4. On Android, a rolling backup file is written to device storage automatically after data changes, and it can be imported like a manual export.
   5. No UI copy contains exclamation marks, emoji, praise, or streak or badge language, and a copy check fails the build if any is added.
-**Plans**: TBD
+**Plans:** 7 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Walking skeleton (web): package gate, scaffold, Dexie v1, boot, Train + Settings with live data, identity guard, copy guard (W1)
+- [ ] 01-02-PLAN.md — Design extract, three-tab shell, installable PWA with prompt-only update (W2)
+- [ ] 01-03-PLAN.md — Android project, fail-hard release signing, first signed APKs, install-over-update on the phone (W2)
+- [ ] 01-04-PLAN.md — Export, pre-import snapshot, validated import with one-transaction replace (W2)
+- [ ] 01-05-PLAN.md — Rolling backup to a user-chosen folder via a custom Capacitor plugin (W3)
+- [ ] 01-06-PLAN.md — Device spikes S5/S6: locked-screen notification, Capacitor 9 plugin compatibility (W3)
+- [ ] 01-07-PLAN.md — PWA e2e, GitHub Pages deploy, release APKs 0.2.x, RELEASING.md, publish (W4)
 **UI hint**: yes
 **Notes**: Pin `server.androidScheme: 'https'` and `appId` in the first commit, with a guard test. Create the release keystore and store it in 1Password, never in the repo, before the first install. Schema v1 fixes: ULID keys, integer units (centi-kg, half-RIR), frozen `localDate` + timezone, set `kind`, `labelKey`, `baseSlots`, `loadType` (including assisted), `archivedAt`, dataset `sourceId`/`datasetVersion`, export `formatVersion`. No "prefilled RIR" flag (the RIR on the wheel is the recorded RIR).
 **Spikes**: On a physical phone, early: IndexedDB survives install-over-update; `persist()` behaviour in the WebView; export via Filesystem + Share (not Blob download); a local notification fires with the screen locked (de-risks LOG-06); Capacitor 9 plugin compatibility (fallback 8.x).

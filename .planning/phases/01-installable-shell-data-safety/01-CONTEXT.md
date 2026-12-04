@@ -34,8 +34,14 @@ Not in this phase: any session/logging/workout/stats feature (tabs show empty st
 - **D-12:** Phase 1 Settings contains: Export, Import, backup folder (status + Choose/Change), last backup time (absolute timestamp, e.g. "Last backup: 4 Dec 2026, 18:42"; no "N days ago" wording, which is DATA-06 in v2), app version + build number, storage status (persisted or not, usage estimate), and data counts (sessions, sets, exercises).
 - **D-13:** App display name "Training", Android `appId` `com.jophj.training`, `server.androidScheme: 'https'`, both pinned in the first commit with a guard test. — **Reversibility:** one-way — changing `appId` installs a different app and changing the scheme/origin orphans the IndexedDB, so existing on-device data would be lost.
 
+### Signing key storage
+- **D-14:** 1Password is not used anywhere in this project (this supersedes the ROADMAP Phase 1 note "store it in 1Password"). The release keystore and its passwords live outside the repo (`keystore.properties` and the `.jks` stay gitignored); research proposes the storage and backup approach. No plan, script or doc may reference 1Password or the `op` CLI.
+
+### Repository
+- **D-15:** The GitHub repository is **public** and named `training`. Release assets download on the phone without auth; the PWA is served from GitHub Pages at the project-site base path `/training/` (hash routing). The owner account comes from the git remote the user adds; it is not hardcoded.
+
 ### Claude's Discretion
-- **Releases & PWA hosting** (the user didn't select this area): defaults are a public GitHub repo with signed APKs as GitHub Release assets, a local build script (no CI in Phase 1; keystore in 1Password, `keystore.properties` gitignored), semver `versionName` with a monotonically increasing `versionCode` injected at build, and the PWA hosted on GitHub Pages with hash routing. If the repo is private, the planner must flag that downloading release assets on the phone needs auth and propose an alternative.
+- **Releases & PWA hosting** (the user didn't select this area): defaults are a public GitHub repo with signed APKs as GitHub Release assets, a local build script (no CI in Phase 1; keystore outside the repo per D-14, `keystore.properties` gitignored), semver `versionName` with a monotonically increasing `versionCode` injected at build, and the PWA hosted on GitHub Pages with hash routing. If the repo is private, the planner must flag that downloading release assets on the phone needs auth and propose an alternative.
 - Rolling-backup UI in the PWA: DATA-04 is Android-only, so the backup-folder controls can be hidden or shown as unavailable on web.
 - Exact copy of empty states, Settings labels and import summary, within the no-motivational-copy rule (PLAT-04).
 - How the copy check is implemented (lint script over UI strings that fails the build).
