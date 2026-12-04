@@ -1,6 +1,7 @@
 import { chakra, Grid } from '@chakra-ui/react';
 import { Link as RouterLink, useLocation } from 'wouter';
 import { shellCopy } from '../copy/shell';
+import { insetBottom } from '../theme/insets';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
 const TabLink = chakra(RouterLink);
@@ -39,8 +40,8 @@ export function BottomNav() {
       as="nav"
       aria-label={shellCopy.nav.label}
       templateColumns="repeat(3, minmax(0, 1fr))"
-      h="84px"
-      pb="5"
+      h={`calc(64px + ${insetBottom})`}
+      pb={insetBottom}
       borderTopWidth="1px"
       borderColor="border"
       bg="bg"

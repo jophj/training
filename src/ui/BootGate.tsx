@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { bootDatabase } from '../db/boot';
 import { db, type TrainingDb } from '../db/schema';
 import { shellCopy } from './copy/shell';
+import { insetTop } from './theme/insets';
 
 type BootState = 'booting' | 'blocked' | 'error' | 'ready';
 
@@ -71,10 +72,10 @@ export function BootGate({ children, database, boot, onReady }: BootGateProps) {
     return <>{children}</>;
   }
   if (state === 'booting') {
-    return <Box as="main" px="5" pt="14" pb="5" minH="100dvh" bg="bg" />;
+    return <Box as="main" px="5" pt={insetTop} pb="5" minH="100dvh" bg="bg" />;
   }
   return (
-    <Stack as="main" gap="6" px="5" pt="14" pb="5" minH="100dvh" bg="bg">
+    <Stack as="main" gap="6" px="5" pt={insetTop} pb="5" minH="100dvh" bg="bg">
       <Text>{state === 'blocked' ? shellCopy.blocked : shellCopy.storageError}</Text>
       <Button colorPalette="accent" alignSelf="flex-start" onClick={retry}>
         {shellCopy.retry}
