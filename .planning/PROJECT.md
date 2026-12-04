@@ -71,7 +71,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 - The design prototype is in `specs/app.html`: a bundled set of five 390px-wide mobile screens (Start, Live workout, Log a set, Swap exercise, Stats). Dark theme (#0E0F11 background, #17191C cards, #C6F432 lime accent), Space Grotesk for numbers and headings, Inter for body text, tabular numerals. Bottom nav: Train / Workouts / Stats.
 - The raw idea notes are in `specs/notes/training-app.md`.
-- Android reference: the open-source app Jellybeam (https://github.com/packetinspector/jellybeam). Research (2026-12-04) found it is a native Kotlin/Compose app over a Rust core, not a web wrapper. Decision: wrap the web codebase with Capacitor and copy only Jellybeam's release practices (signed APK sideloaded via GitHub Releases, keystore kept outside the repo in 1Password, versions injected at build, R8).
+- Android reference: the open-source app Jellybeam (https://github.com/packetinspector/jellybeam). Research (2026-12-04) found it is a native Kotlin/Compose app over a Rust core, not a web wrapper. Decision: wrap the web codebase with Capacitor and copy only Jellybeam's release practices (signed APK sideloaded via GitHub Releases, keystore kept outside the repo (no 1Password; see Phase 1 D-14), versions injected at build, R8).
 - The Android app and the PWA have separate local databases that never sync. **The Android app is the device of record.** Export/import bridges the two.
 - Volume = weight × reps, summed (bodyweight + added load for bodyweight exercises).
 - e1RM = Epley, adjusted for RIR (effective reps = reps + RIR).

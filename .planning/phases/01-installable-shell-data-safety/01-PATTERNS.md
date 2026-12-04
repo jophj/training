@@ -29,18 +29,18 @@
 | `src/ui/theme/tokens.css` (+ global CSS) | config (design tokens) | n/a | `specs/app.html` Start screen inline styles | exact (values) |
 | `src/ui/components/BottomNav.tsx` | component | request-response | `specs/app.html` `<nav>` | exact |
 | `src/ui/components/ScreenHeader.tsx` | component | request-response | `specs/app.html` date eyebrow + `h1` | exact |
-| `src/ui/components/Card.tsx` (surface) | component | n/a | `specs/app.html` list-card divs | role-match |
+| `.card` / `.row` / `.btn-primary` / `.btn-secondary` / `.muted` / `.icon-button` global primitives in `src/ui/theme/global.css` (no separate Card component) | config (shared styles) | n/a | `specs/app.html` list-card divs and buttons | role-match |
 | `src/ui/screens/{Train,Workouts,Stats}.tsx` | component | request-response | `specs/app.html` Start screen (Train); Stats/Workouts pages in manifest | role-match |
 | `src/ui/screens/Settings.tsx` | component | CRUD (live queries) | `specs/app.html` card/row styles + RESEARCH Pattern 1 step 2 | partial |
-| `src/ui/copy.ts` | utility (string catalog) | transform | RESEARCH Pattern 8 | spec-only |
-| `src/ui/UpdatePrompt.tsx` | component | event-driven | RESEARCH Pattern 6 `useRegisterSW` | spec-only |
+| `src/ui/copy/<area>.ts` (one catalog module per area: `shell.ts`, `settings.ts`, `data.ts`, `backup.ts`; rule set in `rules.ts`) | utility (string catalog) | transform | RESEARCH Pattern 8 | spec-only |
+| `src/ui/components/UpdatePrompt.tsx` | component | event-driven | RESEARCH Pattern 6 `useRegisterSW` | spec-only |
 | Tests: `capacitor.config.test.ts`, `copy.test.ts`, backup/migration/import-rollback tests, `fixtures/export-v1-*.json` | test | n/a | RESEARCH Pattern 5, 8, Pitfall 4 | spec-only |
 
 ## Pattern Assignments
 
 ### Design tokens (`src/ui/theme/tokens.css`) and screens
 
-**Analog:** `specs/app.html` Start screen (decoded). Values below are verbatim from the prototype; convert inline styles to CSS custom properties and CSS Modules (CLAUDE.md: plain CSS, no Tailwind or component libs).
+**Analog:** `specs/app.html` Start screen (decoded). Values below are verbatim from the prototype; convert inline styles to CSS custom properties, shared global primitives in `src/ui/theme/global.css` (card, row, buttons, muted text, icon button) and a CSS Module only where a component has layout of its own, such as the shell (CLAUDE.md: plain CSS, no Tailwind or component libs).
 
 Tokens observed:
 
@@ -87,7 +87,7 @@ Implement with wouter `Link` and `useHashLocation` (active = accent color). Add 
 
 **Button pattern:** primary pill `height:48px;padding:0 20px;border-radius:24px;background:#C6F432;color:#0E0F11;font-weight:700;font-size:15px`; secondary same shape with `background:#2A2D32;color:#F2F3F5`. Use for Export / Import / Choose / Change.
 
-**Empty state:** the prototype has no empty-state markup (it shows sample data). Use muted text `font-size:13px;color:#9BA1A9` inside a card, one neutral line from `copy.ts` (D-11). Do not copy any sample data (Push/Pull/Legs, kg volumes) into the app.
+**Empty state:** the prototype has no empty-state markup (it shows sample data). Use muted text `font-size:13px;color:#9BA1A9` inside a card, one neutral line from the `src/ui/copy/` catalog (D-11). Do not copy any sample data (Push/Pull/Legs, kg volumes) into the app.
 
 **Workouts and Stats headers:** the Stats and other screens are in the same manifest (entries `8dea2de2...` Stats, others). Planner: have the executor decode them with a one-off script (gunzip the base64 `data`, then read the nested `__bundler/template` last `<script>`). Phase 1 needs only each screen's title/header, so reuse the Train header pattern above if not decoded.
 
@@ -160,15 +160,15 @@ Order inside the command: active-session guard (D-09) -> parse/validate (never t
 
 ---
 
-### `src/ui/copy.ts` and copy guard
+### `src/ui/copy/<area>.ts` catalogs and copy guard
 
-**Analog:** RESEARCH Pattern 8 (lines 382-386). All UI strings live in the catalog; Vitest walks it and fails on `!`, `/\p{Extended_Pictographic}/u`, and the banned-word list; Biome `style/noJsxLiterals` as `error` (not `noStrings`); also scan `index.html`, manifest and `strings.xml`. Hook into `npm run build`.
+**Analog:** RESEARCH Pattern 8 (lines 382-386). All UI strings live in the per-area catalog modules under `src/ui/copy/`; Vitest (`src/ui/copy/copy.test.ts`) walks every exported catalog and fails on `!`, `/\p{Extended_Pictographic}/u`, and the banned-word list; Biome `style/noJsxLiterals` as `error` (not `noStrings`); also scan `index.html`, manifest and `strings.xml`. Hook into `npm run build`.
 
 Note for planner: the prototype has copy ("Improvise — start with any exercise", "Saved workouts") that is acceptable, but Phase 1 empty-state/Settings text is new and must be neutral (D-11, D-12, absolute timestamps only).
 
 ---
 
-### PWA (`vite.config.ts`, `UpdatePrompt.tsx`)
+### PWA (`vite.config.ts`, `src/ui/components/UpdatePrompt.tsx`)
 
 **Analog:** RESEARCH Pattern 6 (lines 366-372). `registerType: 'prompt'`, `VitePWA({ disable: true })` in `--mode android`, dynamic import of `virtual:pwa-register/react` behind `__PWA_ENABLED__` plus `Capacitor.isNativePlatform()`, `useRegisterSW` shows neutral Reload prompt only. Verify the `wouter/use-hash-location` import path at install (A11).
 
@@ -177,7 +177,7 @@ Note for planner: the prototype has copy ("Improvise — start with any exercise
 ## Shared Patterns
 
 ### No motivational copy (PLAT-04)
-**Source:** `src/ui/copy.ts` (new, RESEARCH Pattern 8). **Apply to:** every screen and component. Components must not contain JSX text literals.
+**Source:** the `src/ui/copy/` directory, one module per area (new, RESEARCH Pattern 8). **Apply to:** every screen and component. Components must not contain JSX text literals.
 
 ### Neutral error/status handling
 **Source:** RESEARCH Pattern 3 scheduler and Pitfall 2/3. **Apply to:** scheduler, import command, Settings. Failures never throw into the UI; they set a neutral status and keep the dirty flag.

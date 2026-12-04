@@ -39,6 +39,9 @@ Not in this phase: any session/logging/workout/stats feature (tabs show empty st
 
 ### Repository
 - **D-15:** The GitHub repository is **public** and named `training`. Release assets download on the phone without auth; the PWA is served from GitHub Pages at the project-site base path `/training/` (hash routing). The owner account comes from the git remote the user adds; it is not hardcoded.
+- **D-16:** In the PWA (web), the pre-import snapshot from D-08 is a browser file download made before the replace. On Android with no backup folder it stays in app-private storage as D-08 says.
+- **D-17:** A GitHub Actions workflow that only builds the PWA and deploys it to GitHub Pages is allowed in Phase 1. APKs remain a local build; no keystore, signing secret or APK build ever runs in CI.
+- **D-18:** No app icon exists yet. PWA and Android icons use a plain placeholder (solid #0E0F11 square with a simple lime #C6F432 mark, generated from one source image), replaceable later without touching app identity.
 
 ### Claude's Discretion
 - **Releases & PWA hosting** (the user didn't select this area): defaults are a public GitHub repo with signed APKs as GitHub Release assets, a local build script (no CI in Phase 1; keystore outside the repo per D-14, `keystore.properties` gitignored), semver `versionName` with a monotonically increasing `versionCode` injected at build, and the PWA hosted on GitHub Pages with hash routing. If the repo is private, the planner must flag that downloading release assets on the phone needs auth and propose an alternative.
