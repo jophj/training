@@ -71,7 +71,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **PLAT-01**: The app ships as a signed Android APK (Capacitor) sideloaded from GitHub Releases. Updates install over the previous version without data loss.
 - [ ] **PLAT-02**: The same codebase is installable as a PWA from the browser
 - [ ] **PLAT-03**: On Android, the back button closes sheets first and never silently exits an active session, and the layout respects safe areas and the on-screen keyboard
-- [ ] **PLAT-04**: UI copy contains no motivational content: no streaks, badges, praise, exclamation marks or emoji
+- [x] **PLAT-04**: UI copy contains no motivational content: no streaks, badges, praise, exclamation marks or emoji
 
 ## v2 Requirements
 
@@ -169,7 +169,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PLAT-01 | Phase 1 | Pending |
 | PLAT-02 | Phase 1 | Pending |
 | PLAT-03 | Phase 2 | Pending |
-| PLAT-04 | Phase 1 | Pending |
+| PLAT-04 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 45 total
