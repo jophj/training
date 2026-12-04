@@ -1,0 +1,20 @@
+node_modules/
+dist/
+dist-release/
+coverage/
+playwright-report/
+test-results/
+.DS_Store
+
+# Signing material must never be tracked (D-14)
+*.jks
+*.keystore
+keystore.properties
+
+android/local.properties
+android/.gradle/
+android/**/build/
+
+spikes/*/android/
+spikes/*/node_modules/
+spikes/*/dist-spike/
