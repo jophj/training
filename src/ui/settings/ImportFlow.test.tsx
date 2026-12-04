@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { DATA_TABLE_NAMES, db } from '../../db/schema';
 import { formatDate } from '../../domain/time';
 import { dataCopy } from '../copy/data';
+import { render } from '../test/render';
 
 const writePreImportSnapshot = vi.fn();
 vi.mock('../../platform/snapshotStore', () => ({
@@ -27,8 +28,15 @@ function chooseFile(text: string, name = 'backup.json') {
 }
 
 function settingsCount(label: string): string {
-  const row = screen.getByText(label).closest('.row');
-  return row?.lastElementChild?.textContent ?? '';
+  const term = screen.getByText(label).closest('dt');
+  if (!term) {
+    throw new Error(`No term for ${label}`);
+  }
+  const definition = term.nextElementSibling;
+  if (definition?.tagName !== 'DD') {
+    throw new Error(`No definition for ${label}`);
+  }
+  return definition.textContent ?? '';
 }
 
 describe('Settings Data section: Import', () => {

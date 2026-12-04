@@ -1,3 +1,4 @@
+import { Button, Text } from '@chakra-ui/react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { type ImportOutcome, importBackup } from '../../app/commands/importBackup';
 import { db } from '../../db/schema';
@@ -117,39 +118,35 @@ export function ImportFlow() {
         data-testid="import-file-input"
         onChange={onFileChosen}
       />
-      <button
-        type="button"
-        className="btn-secondary"
+      <Button
+        variant="subtle"
+        colorPalette="gray"
         disabled={busy}
         onClick={() => fileInput.current?.click()}
       >
         {dataCopy.import.button}
-      </button>
+      </Button>
       {state.kind === 'idle' ? null : (
-        <p className="muted" role="status" data-testid="import-status">
+        <Text fontSize="13px" color="fg.muted" role="status" data-testid="import-status">
           {statusLine(state)}
-        </p>
+        </Text>
       )}
       {confirming ? (
         <>
-          <p className="muted">{dataCopy.import.snapshotNote}</p>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={busy}
-            aria-busy={busy}
-            onClick={onConfirm}
-          >
+          <Text fontSize="13px" color="fg.muted">
+            {dataCopy.import.snapshotNote}
+          </Text>
+          <Button colorPalette="accent" disabled={busy} aria-busy={busy} onClick={onConfirm}>
             {busy ? dataCopy.import.running : dataCopy.import.confirm}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
+          </Button>
+          <Button
+            variant="subtle"
+            colorPalette="gray"
             disabled={busy}
             onClick={() => setState({ kind: 'idle' })}
           >
             {dataCopy.import.cancel}
-          </button>
+          </Button>
         </>
       ) : null}
     </>
