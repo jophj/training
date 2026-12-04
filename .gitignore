@@ -18,3 +18,6 @@ android/**/build/
 spikes/*/android/
 spikes/*/node_modules/
 spikes/*/dist-spike/
+
+# GSD review run diagnostics (local only)
+.planning/**/.review-diagnostics/
