@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import config from './capacitor.config';
 
@@ -31,5 +33,30 @@ describe('capacitor identity', () => {
 
   it('does not enable WebView debugging', () => {
     expect(config.android?.webContentsDebuggingEnabled).not.toBe(true);
+  });
+});
+
+// The generated Android project carries the same identity. These checks run once android/ exists.
+const gradlePath = resolve('android/app/build.gradle');
+const manifestPath = resolve('android/app/src/main/AndroidManifest.xml');
+const nativeConfigPath = resolve('android/app/src/main/assets/capacitor.config.json');
+
+describe('android project identity', () => {
+  it.skipIf(!existsSync(gradlePath))('pins applicationId and keeps the signing guard', () => {
+    const gradle = readFileSync(gradlePath, 'utf8');
+    expect(gradle).toContain('applicationId "com.jophj.training"');
+    expect(gradle).toContain('refusing to fall back to the debug key');
+  });
+
+  it.skipIf(!existsSync(manifestPath))('keeps Android system backup enabled', () => {
+    // User decision (review round 1): device-owner OS backup is an allowed off-device channel.
+    const manifest = readFileSync(manifestPath, 'utf8');
+    expect(manifest).toContain('android:allowBackup="true"');
+  });
+
+  it.skipIf(!existsSync(nativeConfigPath))('matches the synced native capacitor config', () => {
+    const native = JSON.parse(readFileSync(nativeConfigPath, 'utf8'));
+    expect(native.appId).toBe(config.appId);
+    expect(native.server?.androidScheme).toBe(config.server?.androidScheme);
   });
 });
