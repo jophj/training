@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './ui/theme/tokens.css';
 import './ui/theme/global.css';
 import { App } from './ui/App';
+import { AppProvider } from './ui/AppProvider';
 import { BootGate } from './ui/BootGate';
 
 const rootElement = document.getElementById('root');
@@ -12,8 +13,10 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <BootGate>
-      <App />
-    </BootGate>
+    <AppProvider>
+      <BootGate>
+        <App />
+      </BootGate>
+    </AppProvider>
   </StrictMode>,
 );
