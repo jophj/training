@@ -94,3 +94,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 Last session: 2026-12-04T21:59:18.330Z
 Stopped at: Phase 2 context gathered
 Resume file: .planning/phases/02-improvised-workout-logging/02-CONTEXT.md
+
+## Deferred Verification
+
+| Phase | State | Resume |
+|-------|-------|--------|
+| 01 | verification_deferred_human | /gsd-verify-work 01 |
