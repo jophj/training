@@ -1,0 +1,8 @@
+{
+  "appId": "com.jophj.training.spike",
+  "appName": "Training Spike",
+  "webDir": "dist-spike/www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
