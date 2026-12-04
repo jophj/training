@@ -31,7 +31,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. User exports all data to a versioned JSON file through the Android share sheet or file system, imports it into a clean install and gets the same data back. A malformed or newer-format file is rejected and the current data is left untouched.
   4. On Android, a rolling backup file is written to device storage automatically after data changes, and it can be imported like a manual export.
   5. No UI copy contains exclamation marks, emoji, praise, or streak or badge language, and a copy check fails the build if any is added.
-**Plans:** 8/15 plans executed
+**Plans:** 9/15 plans executed
 
 Plans:
 **Wave 1**
@@ -54,7 +54,7 @@ Plans:
 - [ ] 01-11-PLAN.md — Device spike: locked-screen notification, keep-awake on Capacitor 9 (W4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 01-12-PLAN.md — Import with one-transaction replace and pre-import snapshot (D-16 web download, D-08 app-private) (W5)
+- [x] 01-12-PLAN.md — Import with one-transaction replace and pre-import snapshot (D-16 web download, D-08 app-private) (W5)
 - [ ] 01-13-PLAN.md — Backup folder Capacitor plugin, flush, Settings backup section, R8 keep rules (W5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
@@ -130,7 +130,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Installable Shell & Data Safety | 8/15 | In Progress | - |
+| 1. Installable Shell & Data Safety | 9/15 | In Progress | - |
 | 2. Improvised Workout Logging | 0/TBD | Not started | - |
 | 3. Volume to Beat & Rest Timer | 0/TBD | Not started | - |
 | 4. Saved Workouts & History | 0/TBD | Not started | - |
