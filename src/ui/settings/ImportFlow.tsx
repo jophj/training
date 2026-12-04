@@ -1,5 +1,6 @@
 import { Button, Text } from '@chakra-ui/react';
 import { type ChangeEvent, useRef, useState } from 'react';
+import { requestBackup } from '../../app/backup/scheduler';
 import { type ImportOutcome, importBackup } from '../../app/commands/importBackup';
 import { db } from '../../db/schema';
 import type { BackupV1 } from '../../domain/backup/format';
@@ -95,6 +96,10 @@ export function ImportFlow() {
     try {
       const outcome = await importBackup(db, state.pending.backup, {
         writeSnapshot: (json, at) => writePreImportSnapshot(db, json, at),
+        // An import is a data change outside a live session (D-03): the rolling backup follows.
+        afterImport: () => {
+          void requestBackup('import');
+        },
       });
       setState({ kind: 'outcome', outcome });
     } catch {
@@ -145,7 +150,7 @@ export function ImportFlow() {
             disabled={busy}
             onClick={() => setState({ kind: 'idle' })}
           >
-            {dataCopy.import.cancel}
+            {dataCopy.import.keep}
           </Button>
         </>
       ) : null}

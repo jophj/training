@@ -23,7 +23,7 @@ export const dataCopy = {
         : `This file: ${sessions} sessions, last ${lastDate}. Current data: ${current} sessions.`,
     snapshotNote: 'A copy of the current data is saved first.',
     confirm: 'Replace current data',
-    cancel: 'Cancel',
+    keep: 'Keep current data',
     done: (sessions: number) => `Import complete. ${sessions} sessions.`,
     activeSession: 'Finish or discard the active session before importing.',
     stopped: 'Import stopped. Current data was not changed.',
