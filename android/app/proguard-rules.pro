@@ -19,3 +19,13 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# BackupFolder plugin (rolling backup, D-01). The Capacitor bridge finds the plugin class and
+# calls its methods by name, and finds activity result callbacks by reflection, so R8 must not
+# rename or remove them (T-01-22).
+-keep class com.jophj.training.BackupFolderPlugin { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod <methods>;
+    @com.getcapacitor.annotation.ActivityCallback <methods>;
+}

@@ -1,12 +1,14 @@
 import { Box, DataList, Flex, Heading, Link, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
 import { type AppInfo, getAppInfo } from '../../platform/appInfo';
 import { getStorageStatus, type StorageStatus } from '../../platform/storage';
 import { SectionCard } from '../components/SectionCard';
+import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
+import { BackupSection } from '../settings/BackupSection';
 import { DataSection } from '../settings/DataSection';
 
 function persistedLabel(persisted: boolean | null): string {
@@ -14,17 +16,6 @@ function persistedLabel(persisted: boolean | null): string {
     return settingsCopy.storage.unknown;
   }
   return persisted ? settingsCopy.storage.yes : settingsCopy.storage.no;
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <DataList.Item justifyContent="space-between" alignItems="center" minH="12">
-      <DataList.ItemLabel color="fg">{label}</DataList.ItemLabel>
-      <DataList.ItemValue justifyContent="flex-end" textAlign="end">
-        {children}
-      </DataList.ItemValue>
-    </DataList.Item>
-  );
 }
 
 export function Settings() {
@@ -93,34 +84,36 @@ export function Settings() {
 
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">
-          <Row label={settingsCopy.about.version}>{appInfo?.version ?? ''}</Row>
-          <Row label={settingsCopy.about.build}>{appInfo?.build ?? ''}</Row>
+          <SettingsRow label={settingsCopy.about.version}>{appInfo?.version ?? ''}</SettingsRow>
+          <SettingsRow label={settingsCopy.about.build}>{appInfo?.build ?? ''}</SettingsRow>
         </DataList.Root>
       </SectionCard>
 
       <SectionCard heading={settingsCopy.storage.heading}>
         <DataList.Root orientation="horizontal">
-          <Row label={settingsCopy.storage.persistent}>
+          <SettingsRow label={settingsCopy.storage.persistent}>
             {persistedLabel(storage?.persisted ?? null)}
-          </Row>
-          <Row label={settingsCopy.storage.usage}>
+          </SettingsRow>
+          <SettingsRow label={settingsCopy.storage.usage}>
             {storage?.usageBytes == null ? '' : settingsCopy.storage.usageMb(storage.usageBytes)}
-          </Row>
+          </SettingsRow>
         </DataList.Root>
       </SectionCard>
 
       <SectionCard heading={settingsCopy.data.heading}>
         <DataList.Root orientation="horizontal">
-          <Row label={settingsCopy.data.sessions}>{sessions}</Row>
-          <Row label={settingsCopy.data.sets}>{sets}</Row>
-          <Row label={settingsCopy.data.exercises}>{exercises}</Row>
-          <Row label={settingsCopy.data.firstOpened}>
+          <SettingsRow label={settingsCopy.data.sessions}>{sessions}</SettingsRow>
+          <SettingsRow label={settingsCopy.data.sets}>{sets}</SettingsRow>
+          <SettingsRow label={settingsCopy.data.exercises}>{exercises}</SettingsRow>
+          <SettingsRow label={settingsCopy.data.firstOpened}>
             {firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}
-          </Row>
+          </SettingsRow>
         </DataList.Root>
       </SectionCard>
 
       <DataSection />
+
+      <BackupSection />
     </Stack>
   );
 }
