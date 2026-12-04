@@ -3,6 +3,7 @@ import { exportData } from '../../app/commands/exportData';
 import { db } from '../../db/schema';
 import { saveExport } from '../../platform/fileExport';
 import { dataCopy } from '../copy/data';
+import { ImportFlow } from './ImportFlow';
 
 type Status =
   | { kind: 'idle' }
@@ -60,6 +61,7 @@ export function DataSection() {
       <p className="muted" role="status">
         {statusLine(status)}
       </p>
+      <ImportFlow />
     </section>
   );
 }
