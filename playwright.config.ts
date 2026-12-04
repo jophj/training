@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 // The PWA build is served by `vite preview` under the GitHub Pages project base /training/ (D-15).
 // Port 4173 with --strictPort, so a collision fails loudly. Never port 4410 (used by another
-// project on this machine).
-const baseURL = 'http://127.0.0.1:4173/training/';
+// project on this machine). E2E_PORT overrides the port (the preview script reads it too).
+const port = process.env.E2E_PORT ?? '4173';
+const baseURL = `http://127.0.0.1:${port}/training/`;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -24,13 +25,15 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-mobile',
-      use: { browserName: 'chromium' },
+      // The full Chromium build (new headless mode), not the default headless shell: the shell
+      // never fires requestAnimationFrame in some sandboxed shells, which hangs every click.
+      use: { browserName: 'chromium', channel: 'chromium' },
     },
   ],
   webServer: {
     command: 'npm run build && npm run preview',
     url: baseURL,
-    env: { PWA_BASE: '/training/' },
+    env: { PWA_BASE: '/training/', E2E_PORT: port, E2E_HARNESS: '1' },
     reuseExistingServer: false,
     timeout: 180_000,
   },
