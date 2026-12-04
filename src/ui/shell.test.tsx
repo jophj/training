@@ -61,6 +61,26 @@ describe('bottom-nav shell', () => {
     expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBe('page');
   });
 
+  it('shows a date eyebrow and exactly one empty-state line on every tab', async () => {
+    render(<App />);
+    const tabs = [
+      { tab: shellCopy.nav.train, empty: shellCopy.train.empty },
+      { tab: shellCopy.nav.workouts, empty: shellCopy.workouts.empty },
+      { tab: shellCopy.nav.stats, empty: shellCopy.stats.empty },
+    ];
+
+    for (const { tab, empty } of tabs) {
+      fireEvent.click(navLink(tab));
+      await waitFor(() => expect(screen.getByRole('heading', { name: tab })).toBeTruthy());
+
+      const main = screen.getByRole('main');
+      const eyebrow = main.querySelector('header > div > div');
+      expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
+      expect(within(main).getAllByText(empty)).toHaveLength(1);
+      expect(main.querySelectorAll('.card')).toHaveLength(1);
+    }
+  });
+
   it('opens Settings from the Train gear without the bottom nav', async () => {
     render(<App />);
     const gear = screen.getAllByLabelText(shellCopy.train.settingsLabel)[0];
