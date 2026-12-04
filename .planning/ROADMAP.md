@@ -77,7 +77,24 @@ Plans:
   3. Mid-session, user adds an exercise, swaps one that has no logged sets (once sets exist, only adding a new exercise is offered), and removes one.
   4. Force-stopping the app or restarting the phone mid-session and reopening returns to the same session with every logged set present. After Finish, the session is closed, its duration ends at the last logged set, and the next session prefills from it.
   5. On Android, the back button closes an open sheet first and never silently leaves an active session, and the autocomplete, sheets and wheels stay clear of system bars, the notch and the on-screen keyboard.
-**Plans**: TBD
+**Plans:** 8 plans
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Start an improvised session (label rules, recent labels), live screen accordion, Android Back handler stack, insets, danger palette (W1)
+- [ ] 02-02-PLAN.md — Exercise catalogue: pinned free-exercise-db fetch with SHA-256 and licence check, THIRD_PARTY_NOTICES first, generated module, curated names and aliases, relative-day copy (W1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-03-PLAN.md — Log sets: wheels with settle-safe Log, logSet, LOG-02 prefill, D-03 defaults, sticky set type, haptics port, browser flick proof (W2)
+- [ ] 02-04-PLAN.md — Find or create exercises: seed at boot and after import, MiniSearch ranking, Done before, Create custom exercise (W2)
+- [ ] 02-05-PLAN.md — Finish, discard, boot resume, 6-hour stale guard, Train Active session card, strict durability (W2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-06-PLAN.md — Add, swap (before sets only) and remove exercises mid-session (W3)
+- [ ] 02-07-PLAN.md — Shell on safe-area insets, offline session e2e, phone checklist, full regression (W3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-08-PLAN.md — Native haptics plugin after a blocking legitimacy check (not autonomous) (W4)
 **UI hint**: yes
 **Spikes**: Wheel picker first, on a physical Android phone, before the live-workout screen is built: flick-then-tap, scroll-snap and scroll-end behaviour in the WebView, minimum WebView version. Verify the free-exercise-db licence at the pinned commit and add THIRD_PARTY_NOTICES before the dataset enters the repo.
 
