@@ -5,6 +5,7 @@ import { formatDateTime } from '../../domain/time';
 import { type AppInfo, getAppInfo } from '../../platform/appInfo';
 import { getStorageStatus, type StorageStatus } from '../../platform/storage';
 import { settingsCopy } from '../copy/settings';
+import { DataSection } from '../settings/DataSection';
 
 function persistedLabel(persisted: boolean | null): string {
   if (persisted === null) {
@@ -104,6 +105,8 @@ export function Settings() {
           <span>{firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}</span>
         </div>
       </section>
+
+      <DataSection />
     </main>
   );
 }
