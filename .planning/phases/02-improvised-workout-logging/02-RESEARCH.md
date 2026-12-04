@@ -568,22 +568,28 @@ const database = new Dexie(name, { chromeTransactionDurability: 'strict' }) as T
 | A9 | Which haptic call feels like a "tick" (`selectionChanged` vs `impact` Light) on the OnePlus 7 Pro | Pattern 5 | Cosmetic; decide in spike |
 | A10 | Synthesized CDP touch in desktop Chrome reproduces finger flick behaviour closely enough for a Playwright regression test | Pattern 5 | Test passes while the phone fails; the phone spike is authoritative |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Warm-up first, then working sets: same-set-number prefill**
    - What we know: LOG-02 says prefill from "the same set number of that exercise last time"; `index` counts every set including warm-ups.
    - What's unclear: if last time set 1 was a 20 kg warm-up and this time the user starts at Normal, set 1 prefills 20 kg.
    - Recommendation: implement LOG-02 literally (match by index, any kind) and the sticky kind from D-02; the user can flick one wheel. Flag for user confirmation; do not add logic that deviates from the requirement.
+   - RESOLVED: literal index match in 02-06; listed for user confirmation in 02-MANUAL-TESTS.md (02-11).
 2. **Same exercise added twice in one session**
    - Recommendation: expanding the existing card instead of duplicating (keeps set numbers and "last time" coherent). Needs a one-line confirm.
+   - RESOLVED: expand the existing card (02-04, 02-10); listed for user confirmation in 02-MANUAL-TESTS.md.
 3. **Curated names and aliases**
    - The override file needs the user's real lifts. Recommendation: the plan seeds ~40 common lifts (list above), the user edits the JSON before shipping.
+   - RESOLVED: 02-02 seeds about 40 curated lifts in scripts/exercise-overrides.json; the user reviews the list (02-MANUAL-TESTS.md).
 4. **Reps range lower bound**
    - Prototype is 1 to 50; a failed attempt (0 reps) is not loggable, and `SetRow` allows 0. Keep 1 to 50 per the prototype and CONTEXT; revisit with LOG-07.
+   - RESOLVED: reps wheel 1 to 50 (02-01 units); revisit with LOG-07.
 5. **`android.minWebViewVersion`**
    - Raise to about 114 in `capacitor.config.ts`? It is in the identity-pinned config file but is not part of the identity (appId/scheme). Recommend yes, with a guard-test update if the existing config test enumerates keys.
+   - RESOLVED (orchestrator, unattended run 2026-12-05): do NOT raise `android.minWebViewVersion`. The user's phone runs WebView 157 (see Environment Availability), well above 114, and the wheel falls back to a 100 ms debounced `scroll` settle where `scrollend` is missing (02-01). Leaving the identity-pinned config untouched avoids a guard-test change. Revisit if an older device must be supported.
 6. **Dumbbell weight convention (required by CONTEXT)**
    - The plan must state explicitly: wheel value recorded as entered (one dumbbell), volume uses it as recorded. Ask the user to confirm in the plan.
+   - RESOLVED: stated in 02-02 and 02-06; listed for user confirmation in 02-MANUAL-TESTS.md.
 
 ## Environment Availability
 
