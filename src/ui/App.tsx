@@ -1,7 +1,8 @@
 import { Capacitor } from '@capacitor/core';
-import { lazy, Suspense } from 'react';
-import { Route, Router, Switch } from 'wouter';
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { Route, Router, Switch, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
+import { installBackButton } from '../platform/backButton';
 import { TabLayout } from './components/TabLayout';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
@@ -16,9 +17,33 @@ const UpdatePrompt =
     ? lazy(() => import('./components/UpdatePrompt'))
     : null;
 
+// Installs the one hardware-Back listener for the lifetime of the app (PLAT-03). The current route
+// is read through a ref, so route changes do not reinstall the native listener.
+function BackButtonBridge() {
+  const [path] = useLocation();
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  useEffect(() => {
+    let cancelled = false;
+    let remove: (() => void) | undefined;
+    void installBackButton(() => pathRef.current).then((remover) => {
+      if (cancelled) remover();
+      else remove = remover;
+    });
+    return () => {
+      cancelled = true;
+      remove?.();
+    };
+  }, []);
+
+  return null;
+}
+
 export function App() {
   return (
     <Router hook={useHashLocation}>
+      <BackButtonBridge />
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route>
