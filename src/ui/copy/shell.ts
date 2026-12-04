@@ -21,4 +21,9 @@ export const shellCopy = {
   blocked: 'Another tab is open. Close it to continue.',
   storageError: 'Storage could not be opened. Your data was not changed.',
   retry: 'Retry',
+  update: {
+    line: 'Update available.',
+    reload: 'Reload',
+    later: 'Later',
+  },
 } as const;
