@@ -51,6 +51,7 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 | **React** + **react-dom** | 19.3.1 | UI | Largest ecosystem, best hook support for Dexie live queries (`dexie-react-hooks`), and the hand-rolled wheel/chart components are plain components. Prototype is static HTML with inline SVG, so any framework works; React is the lowest-risk choice for AI-assisted development and long-term maintenance. | HIGH |
 | **Vite** | 8.4.1 | Dev server + bundler | Current `latest`. Node `^20.19 \|\| >=22.12`. First-class support from vite-plugin-pwa 2.0, Vitest 5, `@vitejs/plugin-react` 6. | HIGH |
 | **@vitejs/plugin-react** | 6.3.1 | JSX/Fast Refresh | Requires `vite ^8`. (The `-swc` variant is also current at 4.3.3; no reason to use it.) | HIGH |
+| **Chakra UI** (`@chakra-ui/react`) + **@emotion/react** | 3.38.0 / 11.14.0 | Component library and styling system | User decision 2026-12-04: the UI is built with Chakra UI v3 components. One dark-only system (`src/ui/theme/system.ts`, `createSystem(defaultConfig, …)`) carries the design tokens from `specs/design/README.md` (bg `#0E0F11`, surface `#17191C`, border `#2A2D32`, lime `accent` palette `#C6F432`/hover `#E3FF8A`/ink `#0E0F11`, Space Grotesk headings/numbers, Inter body, 16px card radius, pill buttons, 48px tap targets via Button size `xl`). Use Chakra components and style props, not hand-written CSS classes or CSS modules; approximate the prototype, pixel fidelity is not required. Wrap trees in the app provider (tests use the shared render helper). `class="dark"` on `<html>`, no color-mode toggle. Fonts stay self-hosted. Docs: https://chakra-ui.com/llms.txt. | HIGH |
 | **Dexie** | 4.4.7 (Apache-2.0) | IndexedDB wrapper + reactive queries | See Section 3. `liveQuery()` re-runs queries when affected key ranges change, including across tabs/workers; typed schema + versioned migrations. | HIGH |
 | **dexie-react-hooks** | 4.4.0 | `useLiveQuery()` | Idiomatic live UI. Returns `undefined` on first render (handle loading state). | HIGH |
 | **vite-plugin-pwa** | 2.0.0 | Manifest + Workbox service worker | v2.0.0 (2026-10-03) peer-supports `vite ^8` and `workbox ^7.4.1`; node `>=20.19`. | HIGH |
@@ -207,7 +208,7 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 | Hand-rolled wheel | `@ncdai/react-wheel-picker` 1.2.3 | If the custom component eats more than ~1 day. |
 | Hand-rolled SVG | uPlot / Chart.js | If you later add dense per-set time series with zoom/pan (not in scope). |
 | MiniSearch | uFuzzy / Fuse.js | Bundle-size obsession (uFuzzy) or you already know Fuse. |
-| Plain CSS (CSS Modules + custom properties) | Tailwind 4.3.5 / component libs | The prototype is hand-styled with a small token set; plain CSS keeps it 1:1 with `specs/app.html` and avoids a UI-kit. Tailwind is fine if preferred, but not needed. |
+| Chakra UI v3 (themed with the design tokens) | Plain CSS Modules / Tailwind 4.3.5 | Chosen by the user (2026-12-04) over the original plain-CSS plan. Only revisit if Chakra blocks something (TS 7 types, React 19, bundle size); ask the user before switching. |
 | Biome | ESLint 10 + typescript-eslint 8.74 | When typescript-eslint supports TS 7 (currently `<6.1.0`). |
 | wouter (hash) | react-router 8.5.3 / TanStack Router 1.170 | If you need loaders/nested data routes; here it is three tabs. |
 
@@ -222,7 +223,7 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 | A service worker inside the Capacitor app | Redundant (assets are in the APK); stale-cache risk. | Guard registration with `Capacitor.isNativePlatform()`. |
 | Silent SW auto-update (`registerType: 'autoUpdate'` with reload) | Can reload the page mid-workout. | `registerType: 'prompt'`, apply on user action/next launch. |
 | Chart.js/Recharts/Nivo | Heavy and restyled anyway. | Hand-rolled SVG. |
-| Component libraries (MUI, Mantine, shadcn) | Fight the prototype's custom dark design; add bundle weight. | Plain CSS + small primitives. |
+| Other component libraries (MUI, Mantine, shadcn) or hand-written CSS classes/CSS modules alongside Chakra | Two styling systems; the UI is standardized on Chakra. | Chakra components, style props, recipes and theme tokens. Custom widgets (wheel picker, SVG charts) are built from Chakra primitives (`Box`, `chakra` factory) using theme tokens. |
 | `setInterval` for the rest timer | Throttled/paused when backgrounded; drifts. | Store `endsAt` timestamp, derive remaining time with `requestAnimationFrame`/`setTimeout` on each visible tick, optional local notification at `endsAt`. |
 | Changing `androidScheme` / app origin / `appId` after first install | New origin = new empty IndexedDB; new appId = different app. | Pin `androidScheme: 'https'` and `appId` now. |
 | Bundling wger data or ExerciseDB | Share-alike/per-entry licensing; unverified license. | free-exercise-db (Unlicense). |

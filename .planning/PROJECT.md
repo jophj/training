@@ -103,6 +103,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 | No history import, kg only | Scope control | — Pending |
 | Set types: normal / warm-up / drop; warm-ups excluded from volume, hard sets, e1RM | Keep stats clean | — Pending |
 | RIR shown on the wheel when logging is recorded as entered (no "prefilled" flag) | User's choice: simpler; trusts the wheel | — Pending |
+| UI built with Chakra UI v3, themed from the prototype tokens (approximate, not pixel-exact) | User's choice (2026-12-04): standard accessible components instead of hand-written CSS | — Pending |
 | e1RM: Epley on reps + RIR, sets above 10 effective reps excluded | Epley unreliable at high reps | — Pending |
 | Attendance target counts sessions (not distinct days) | User's choice | — Pending |
 | Swap only before sets are logged; otherwise add a new exercise | Keeps logged history attached to the right exercise | — Pending |

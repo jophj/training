@@ -4,10 +4,10 @@ current_phase: 01
 current_phase_name: Installable Shell & Data Safety
 status: executing
 stopped_at: Phase 1 context gathered
-last_updated: "2026-12-04T17:49:01.564Z"
+last_updated: "2026-12-04T19:55:00.350Z"
 last_activity: 2026-12-04
 last_activity_desc: Phase 01 execution started
-state_head: f215289a9908de6af4d27499e99f1d9f9b4a8c9e
+state_head: a52fd40bb71b774ab738bd4f8b3281b7c5068830
 progress:
   total_phases: 5
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04)
 Phase: 01 (Installable Shell & Data Safety) — EXECUTING
 Plan: 1 of 15
 Status: Executing Phase 01
-Last activity: 2026-12-04 — Phase 01 execution started
+Last activity: 2026-12-04 - Completed quick task 261204-skj: Rewrite the UI layer with Chakra UI v3
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -73,6 +73,13 @@ None yet.
 - [Phase 1]: Capacitor 9.0.0 is days old. Fall back to 8.x if needed plugins (local-notifications, keep-awake, filesystem, share) are not compatible.
 - [Phase 2]: The wheel picker is the highest UX risk. Spike on a physical phone before building the live-workout screen.
 - [Phase 3]: Android 14+ exact-alarm rules may affect rest-end notification timing.
+- [Phase 1]: Plans 01-13 and 01-14 still reference the removed global CSS classes; revise them with the Chakra mapping in quick task 261204-skj SUMMARY before running.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261204-skj | Rewrite the UI layer with Chakra UI v3 (dark-only system from design tokens), same behaviour, copy, routing and tests | 2026-12-04 | a52fd40 | [261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d](./quick/261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d/) |
 
 ## Deferred Items
 
