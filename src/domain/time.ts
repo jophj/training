@@ -46,6 +46,11 @@ export function localDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** RED stub. */
+export function localDaysBetween(_thenMs: number, _nowMs: number): number {
+  return -1;
+}
+
 /** Local day plus hour and minute, for file names: "2026-12-04-1842". */
 export function localStamp(d: Date): string {
   return `${localDay(d)}-${pad(d.getHours())}${pad(d.getMinutes())}`;
