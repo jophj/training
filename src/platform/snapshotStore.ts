@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import type { TrainingDb } from '../db/schema';
-import { snapshotName } from '../domain/backup/names';
+import { snapshotName, toPruneSnapshots } from '../domain/backup/names';
 import { downloadText } from './fileExport';
 
 export const SNAPSHOT_DIR = 'snapshots';
@@ -51,4 +51,75 @@ export async function writePreImportSnapshot(
     recursive: true,
   });
   await recordSnapshot(database, at, { location: 'private', fileName, folderName: null });
+
+  // Retention is best effort: the snapshot is already written and recorded, so a listing or
+  // delete failure must not stop the import. The file just written is never a deletion target.
+  try {
+    const { files } = await Filesystem.readdir({ path: SNAPSHOT_DIR, directory: Directory.Data });
+    const stale = toPruneSnapshots(files.map((file) => file.name)).filter(
+      (name) => name !== fileName,
+    );
+    for (const name of stale) {
+      await Filesystem.deleteFile({ path: `${SNAPSHOT_DIR}/${name}`, directory: Directory.Data });
+    }
+  } catch {
+    console.warn('Old pre-import copies could not be pruned.');
+  }
+}
+
+export type ShareSnapshotResult = 'shared' | 'cancelled' | 'none' | 'missing' | 'in_folder';
+
+function isShareCancelled(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /cancel/i.test(message);
+}
+
+function isSnapshotRef(value: unknown): value is SnapshotRef {
+  if (typeof value !== 'object' || value === null) return false;
+  const ref = value as Record<string, unknown>;
+  return (
+    (ref.location === 'private' || ref.location === 'folder' || ref.location === 'download') &&
+    typeof ref.fileName === 'string'
+  );
+}
+
+/**
+ * Opens the share sheet for the pre-import copy recorded in meta.lastSnapshotRef, and only for
+ * that exact file: it never lists the directory to find a newest file. A recorded file that is
+ * gone returns 'missing'; a copy in the user's backup folder returns 'in_folder' (the user
+ * already has it there); no record, or a web download, returns 'none'.
+ */
+export async function shareLastSnapshot(database: TrainingDb): Promise<ShareSnapshotResult> {
+  if (!Capacitor.isNativePlatform()) return 'none';
+
+  const ref = (await database.meta.get('lastSnapshotRef'))?.value;
+  if (!isSnapshotRef(ref)) return 'none';
+  if (ref.location === 'folder') return 'in_folder';
+  if (ref.location !== 'private') return 'none';
+
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+    import('@capacitor/filesystem'),
+    import('@capacitor/share'),
+  ]);
+  const path = `${SNAPSHOT_DIR}/${ref.fileName}`;
+  try {
+    await Filesystem.stat({ path, directory: Directory.Data });
+  } catch {
+    return 'missing';
+  }
+
+  // Share only reads files from the cache folder, so the exact file is copied there first.
+  const { uri } = await Filesystem.copy({
+    from: path,
+    directory: Directory.Data,
+    to: ref.fileName,
+    toDirectory: Directory.Cache,
+  });
+  try {
+    await Share.share({ files: [uri] });
+    return 'shared';
+  } catch (error) {
+    if (isShareCancelled(error)) return 'cancelled';
+    throw error;
+  }
 }
