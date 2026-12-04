@@ -1,14 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 import type { TrainingDb } from '../db/schema';
 import { snapshotName, toPruneSnapshots } from '../domain/backup/names';
+import { backupFolder } from './backupFolder';
 import { downloadText } from './fileExport';
 
 export const SNAPSHOT_DIR = 'snapshots';
 
-/**
- * Stored as meta.lastSnapshotRef: names the exact file the last snapshot wrote. The 'folder'
- * location is written by 01-14 when a backup folder is set.
- */
+/** Stored as meta.lastSnapshotRef: names the exact file the last snapshot wrote. */
 export type SnapshotRef = {
   location: 'private' | 'folder' | 'download';
   fileName: string;
@@ -24,10 +22,64 @@ async function recordSnapshot(database: TrainingDb, at: Date, ref: SnapshotRef):
   });
 }
 
+/** Newest pre-import snapshots kept, in the backup folder and in app-private storage (D-08). */
+const KEEP_SNAPSHOTS = 3;
+
+function metaText(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/**
+ * Writes the snapshot into the user's backup folder when one is set and reachable (D-08).
+ * Returns false when there is no usable folder or the write fails, so the caller falls back to
+ * app-private storage. Only snapshot names are pruned here (toPruneSnapshots), so the rolling
+ * backups beside them are never removed (T-01-30).
+ */
+async function writeToBackupFolder(
+  database: TrainingDb,
+  fileName: string,
+  json: string,
+  at: Date,
+): Promise<boolean> {
+  if (!backupFolder.isSupported()) return false;
+  const [uriRow, nameRow] = await database.meta.bulkGet(['backupFolderUri', 'backupFolderName']);
+  const uri = metaText(uriRow?.value);
+  if (uri === null) return false;
+
+  try {
+    if ((await backupFolder.status(uri)) !== 'ok') return false;
+    await backupFolder.write(uri, fileName, json);
+  } catch {
+    console.warn('The pre-import copy could not be written to the backup folder.');
+    return false;
+  }
+  await recordSnapshot(database, at, {
+    location: 'folder',
+    fileName,
+    folderName: metaText(nameRow?.value),
+  });
+
+  try {
+    const listed = await backupFolder.list(uri);
+    const stale = toPruneSnapshots(
+      listed.map((file) => file.name),
+      KEEP_SNAPSHOTS,
+    ).filter((name) => name !== fileName);
+    for (const name of stale) {
+      await backupFolder.remove(uri, name);
+    }
+  } catch {
+    console.warn('Old pre-import copies could not be pruned.');
+  }
+  return true;
+}
+
 /**
  * Saves the current data before an import replaces it. Web (D-16): a browser download made
- * before the replace. Android with no backup folder (D-08): app-private storage. A native
- * failure rejects and leaves both meta rows unchanged, which stops the import.
+ * before the replace. Android with a reachable backup folder (D-08): the folder, falling back to
+ * app-private storage if that write fails, so a snapshot always exists before the replace.
+ * Android with no backup folder: app-private storage. A failure of the last resort rejects and
+ * leaves both meta rows unchanged, which stops the import.
  */
 export async function writePreImportSnapshot(
   database: TrainingDb,
@@ -41,6 +93,8 @@ export async function writePreImportSnapshot(
     await recordSnapshot(database, at, { location: 'download', fileName, folderName: null });
     return;
   }
+
+  if (await writeToBackupFolder(database, fileName, json, at)) return;
 
   const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
   await Filesystem.writeFile({
@@ -56,9 +110,10 @@ export async function writePreImportSnapshot(
   // delete failure must not stop the import. The file just written is never a deletion target.
   try {
     const { files } = await Filesystem.readdir({ path: SNAPSHOT_DIR, directory: Directory.Data });
-    const stale = toPruneSnapshots(files.map((file) => file.name)).filter(
-      (name) => name !== fileName,
-    );
+    const stale = toPruneSnapshots(
+      files.map((file) => file.name),
+      KEEP_SNAPSHOTS,
+    ).filter((name) => name !== fileName);
     for (const name of stale) {
       await Filesystem.deleteFile({ path: `${SNAPSHOT_DIR}/${name}`, directory: Directory.Data });
     }
