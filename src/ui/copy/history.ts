@@ -1,4 +1,5 @@
 import { sessionCopy } from './session';
+import { exerciseCount } from './workouts';
 
 // History copy: session figures, the Train last-session card and the history list (04-UI-SPEC
 // Copywriting Contract, D-28). Neutral and descriptive: no praise, no exclamation marks, no record
@@ -101,7 +102,34 @@ export const historyCopy = {
       updated: (n: number) => `Set ${n} updated.`,
       added: (n: number) => `Set ${n} added.`,
       deleted: 'Set deleted. Later sets renumbered.',
+      exerciseDeleted: (name: string) => `${name} deleted.`,
     },
+  },
+  menu: {
+    renameLabel: 'Rename label',
+    saveAsWorkout: 'Save as workout',
+    changeExercise: 'Change exercise',
+    deleteExercise: 'Delete exercise',
+  },
+  rename: {
+    title: 'Rename label',
+    save: 'Save label',
+    failed: 'Label not saved. Try again.',
+    announced: (label: string) => `Label changed to ${label}.`,
+  },
+  saveAs: {
+    title: 'Save as workout',
+    helper: (n: number, label: string) =>
+      `${exerciseCount(n)} in this session's order, label ${label}.`,
+  },
+  change: {
+    title: 'Change exercise',
+    bannerLead: 'Changing',
+    bannerTail: (n: number) => `for ${sessionCopy.setCount(n)} in this session`,
+    refused: (name: string) =>
+      `${name} is already in this session. Edit or delete its sets instead.`,
+    failed: 'Exercise could not be changed. Try again.',
+    announced: (name: string) => `Sets moved to ${name}.`,
   },
   editSet: {
     deleteLabel: (n: number) => `Delete set ${n}`,
@@ -133,6 +161,21 @@ export const historyCopy = {
       keep: 'Keep session',
       confirm: 'Delete session',
       failed: 'Session not deleted. Try again.',
+    },
+    deleteExercise: {
+      title: (name: string) => `Delete ${name}?`,
+      body: (n: number) =>
+        `Its ${sessionCopy.setCount(n)} in this session will be deleted. This cannot be undone.`,
+      keep: 'Keep exercise',
+      confirm: 'Delete exercise',
+      failed: 'Exercise not deleted. Try again.',
+    },
+    deleteExerciseSession: {
+      title: 'Delete session?',
+      body: (name: string) =>
+        `${name} has every set in this session, so the whole session will be deleted. This cannot be undone.`,
+      keep: 'Keep session',
+      confirm: 'Delete session',
     },
   },
 } as const;
