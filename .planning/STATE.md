@@ -87,6 +87,9 @@ None yet.
 | 261205-f5n | Edit or delete a logged set by tapping its row on the session screen | 2026-12-05 | f1bc7a5 | [261205-f5n-allow-editing-a-logged-set-from-the-active-session-screen-ta](./quick/261205-f5n-allow-editing-a-logged-set-from-the-active-session-screen-ta/) |
 | 261205-f5m | Session duration timer on the right of the bottom bar; duration stored on finished sessions (Dexie v2, backup v2) | 2026-12-05 | 9bb94de | [261205-f5m-add-a-session-duration-timer-to-the-active-session-screen-a](./quick/261205-f5m-add-a-session-duration-timer-to-the-active-session-screen-a/) |
 | 261205-fi7 | Kg wheel steps 0.25 kg; weights show up to two decimals | 2026-12-05 | 1f7359c | [261205-fi7-the-weight-increment-for-the-spinner-sho](./quick/261205-fi7-the-weight-increment-for-the-spinner-sho/) |
+| 261205-gnq | Dev-only seed data for local development | 2026-12-05 | 5a83fef | .planning/quick-batches/261205-gnp |
+| 261205-gnr | README screenshots from seed data plus screenshots script | 2026-12-05 | 6941d4c | .planning/quick-batches/261205-gnp |
+| 261205-gns | Create GitHub repo, push, deploy PWA to GitHub Pages | 2026-12-05 | 46eafc7 | .planning/quick-batches/261205-gnp |
 
 ## Deferred Items
 

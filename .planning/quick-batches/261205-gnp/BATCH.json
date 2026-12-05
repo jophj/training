@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "batch_id": "261205-gnp",
+  "created_at": "2026-12-05T10:59:39.199Z",
+  "options": {},
+  "base_revision": "08348fe074fcc97153a31b756ffb78969774e806",
+  "head_revision": null,
+  "items": [
+    {
+      "quick_id": "261205-gnq",
+      "client_id": null,
+      "description": "Generate a data seed for the local development environment: when the app is started for local testing (dev server only, never in production builds), realistic workout data (exercises, templates, sessions, sets with kg/reps/RIR across several weeks) is seeded into Dexie automatically if the database is empty.",
+      "status": "complete",
+      "depends_on": [],
+      "planned_files": [
+        "src/db/devSeed.ts",
+        "src/main.tsx"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": "5a83fef",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261205-gnr",
+      "client_id": null,
+      "description": "Take a few screenshots of the application running with the dev seed data and add them to the README; make the screenshots reproducible via a script/npm command so the README screenshots can always be regenerated and kept up to date (document this in the README and in project conventions).",
+      "status": "complete",
+      "depends_on": [
+        "261205-gnq"
+      ],
+      "planned_files": [
+        "README.md",
+        "scripts/screenshots.ts",
+        "docs/screenshots"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 1,
+      "commit": "6941d4c",
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261205-gns",
+      "client_id": null,
+      "description": "Create the GitHub repository for the application under the jophj account, push the repository to GitHub, and deploy the progressive web app to GitHub Pages for production (build workflow, correct Vite base path, hash routing, service worker scope), adding the live link to the README.",
+      "status": "complete",
+      "depends_on": [
+        "261205-gnr"
+      ],
+      "planned_files": [
+        ".github/workflows/deploy.yml",
+        "vite.config.ts",
+        "README.md"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 2,
+      "commit": "46eafc7",
+      "failure_reason": null
+    }
+  ]
+}
