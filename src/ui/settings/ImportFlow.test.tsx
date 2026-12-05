@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { seedBundledExercises as SeedFn } from '../../app/commands/seedExercises';
 import { bootDatabase } from '../../db/boot';
 import { DATA_TABLE_NAMES, db } from '../../db/schema';
 import { formatDate } from '../../domain/time';
@@ -21,6 +22,17 @@ vi.mock('../../app/backup/scheduler', () => ({
   reconcileBackup: vi.fn(async () => {}),
 }));
 
+// The real seed runs, behind a spy so a test can hold it open and see what the UI shows meanwhile.
+const seedSpy = vi.fn();
+vi.mock('../../app/commands/seedExercises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../app/commands/seedExercises')>();
+  return {
+    ...actual,
+    seedBundledExercises: (...args: Parameters<typeof SeedFn>) => seedSpy(...args),
+  };
+});
+
+import * as seedModule from '../../app/commands/seedExercises';
 import { Settings } from '../screens/Settings';
 
 // happy-dom makes import.meta.url an http URL, so the fixture is read relative to the repo root.
@@ -48,6 +60,12 @@ function settingsCount(label: string): string {
 
 describe('Settings Data section: Import', () => {
   beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('../../app/commands/seedExercises')>(
+      '../../app/commands/seedExercises',
+    );
+    seedSpy.mockImplementation((database: Parameters<typeof SeedFn>[0]) =>
+      actual.seedBundledExercises(database),
+    );
     writePreImportSnapshot.mockResolvedValue(undefined);
     requestBackup.mockResolvedValue(undefined);
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
@@ -134,5 +152,106 @@ describe('Settings Data section: Import', () => {
     );
     expect(await db.sessions.count()).toBe(0);
     expect(requestBackup).not.toHaveBeenCalled();
+  });
+});
+
+describe('Settings Data section: Import and the bundled catalogue (EXER-01)', () => {
+  async function bundledCount(): Promise<number> {
+    return db.exercises.where('source').equals('bundled').count();
+  }
+
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('../../app/commands/seedExercises')>(
+      '../../app/commands/seedExercises',
+    );
+    seedSpy.mockImplementation((database: Parameters<typeof SeedFn>[0]) =>
+      actual.seedBundledExercises(database),
+    );
+    writePreImportSnapshot.mockResolvedValue(undefined);
+    requestBackup.mockResolvedValue(undefined);
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.clearAllMocks();
+    await db.transaction(
+      'rw',
+      DATA_TABLE_NAMES.map((name) => db[name]),
+      async () => {
+        for (const name of DATA_TABLE_NAMES) {
+          await db[name].clear();
+        }
+      },
+    );
+  });
+
+  it('reseeds the bundled rows before the done line shows', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const actual = await vi.importActual<typeof import('../../app/commands/seedExercises')>(
+      '../../app/commands/seedExercises',
+    );
+    seedSpy.mockImplementation(async (database: Parameters<typeof SeedFn>[0]) => {
+      await gate;
+      return actual.seedBundledExercises(database);
+    });
+    render(<Settings />);
+    chooseFile(sampleText);
+    fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
+
+    // The data is replaced, the seed is waiting: no done line yet, no bundled rows yet.
+    await waitFor(async () => expect(await db.sessions.count()).toBe(2));
+    await expect.poll(() => seedSpy.mock.calls.length).toBe(1);
+    expect(screen.getByTestId('import-status').textContent).not.toBe(dataCopy.import.done(2));
+    expect(await bundledCount()).toBe(0);
+
+    release();
+    await waitFor(() =>
+      expect(screen.getByTestId('import-status').textContent).toBe(dataCopy.import.done(2)),
+    );
+    expect(await bundledCount()).toBe(739);
+  });
+
+  it('does not reseed after a rejected file', async () => {
+    render(<Settings />);
+    chooseFile(sampleText.replace('"app": "training"', '"app": "other"'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('import-status').textContent).toBe(
+        dataCopy.import.rejected.wrong_app,
+      ),
+    );
+    expect(seedSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not reseed after a failed import', async () => {
+    writePreImportSnapshot.mockRejectedValue(new Error('disk full'));
+    render(<Settings />);
+    chooseFile(sampleText);
+    fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('import-status').textContent).toBe(dataCopy.import.stopped),
+    );
+    expect(seedSpy).not.toHaveBeenCalled();
+  });
+
+  it("counts only custom exercises under 'Custom exercises': 0 when fresh, 1 after the sample import", async () => {
+    await seedModule.seedBundledExercises(db);
+    seedSpy.mockClear();
+    expect(await db.exercises.count()).toBe(739);
+
+    render(<Settings />);
+    await expect.poll(() => screen.queryAllByText('Custom exercises').length).toBe(1);
+    expect(settingsCount('Custom exercises')).toBe('0');
+
+    chooseFile(sampleText);
+    fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
+
+    await waitFor(() => expect(settingsCount('Custom exercises')).toBe('1'));
+    await waitFor(async () => expect(await bundledCount()).toBe(739));
   });
 });
