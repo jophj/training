@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseHistoryInput } from '../../db/exerciseHistoryRepo';
 import type { Bodyweight, Session, SetEntry } from '../../db/schema';
-import { exerciseSessions } from './exerciseHistory';
+import { exerciseBests, exerciseSessions, exerciseTrend } from './exerciseHistory';
 
 function session(id: string, patch: Partial<Session> = {}): Session {
   return {
@@ -139,5 +139,169 @@ describe('exerciseSessions', () => {
 
   it('returns nothing for no sessions', () => {
     expect(exerciseSessions(input([]), 'external')).toEqual([]);
+  });
+});
+
+function views(
+  rows: { session: Session; sets: SetEntry[] }[],
+  loadType: 'external' | 'bodyweight' = 'external',
+  bodyweights: Bodyweight[] = [],
+) {
+  return exerciseSessions(input(rows, bodyweights), loadType);
+}
+
+describe('exerciseTrend', () => {
+  it('has no points, latest, first or best when no set is eligible', () => {
+    const trend = exerciseTrend(
+      views([{ session: session('s'), sets: [entry('s', 0, { reps: 12, rirHalves: 0 })] }]),
+      'external',
+    );
+    expect(trend).toEqual({ points: [], latest: null, first: null, best: null });
+  });
+
+  it('runs oldest to newest with the first and latest ends', () => {
+    const trend = exerciseTrend(
+      views([
+        {
+          session: session('mid', { localDate: '2026-12-02', startedAt: 2 }),
+          sets: [entry('mid', 0)],
+        },
+        {
+          session: session('new', { localDate: '2026-12-03', startedAt: 3 }),
+          sets: [entry('new', 0)],
+        },
+        {
+          session: session('old', { localDate: '2026-12-01', startedAt: 1 }),
+          sets: [entry('old', 0)],
+        },
+      ]),
+      'external',
+    );
+    expect(trend.points.map((point) => point.session.id)).toEqual(['old', 'mid', 'new']);
+    expect(trend.first?.session.id).toBe('old');
+    expect(trend.latest?.session.id).toBe('new');
+  });
+
+  it('keeps the earlier session when two sessions share the best e1RM', () => {
+    const trend = exerciseTrend(
+      views([
+        {
+          session: session('a', { localDate: '2026-12-01' }),
+          sets: [entry('a', 0, { weightCentikg: 9000 })],
+        },
+        {
+          session: session('b', { localDate: '2026-12-02' }),
+          sets: [entry('b', 0, { weightCentikg: 8000 })],
+        },
+        {
+          session: session('c', { localDate: '2026-12-03' }),
+          sets: [entry('c', 0, { weightCentikg: 9000 })],
+        },
+      ]),
+      'external',
+    );
+    expect(trend.best?.session.id).toBe('a');
+  });
+});
+
+describe('exerciseBests', () => {
+  it('is empty when there are no sessions', () => {
+    expect(exerciseBests([], 'external')).toEqual({ heaviest: null, bestVolume: null });
+  });
+
+  it('prefers the heavier set, then more reps, then the earlier set', () => {
+    const rows = [
+      {
+        session: session('s1', { localDate: '2026-12-01', startedAt: 1 }),
+        sets: [
+          entry('s1', 0, { weightCentikg: 10000, reps: 5 }),
+          entry('s1', 1, { weightCentikg: 10000, reps: 6 }),
+          entry('s1', 2, { weightCentikg: 10000, reps: 6 }),
+          entry('s1', 3, { weightCentikg: 12000, reps: 1, kind: 'warmup' }),
+        ],
+      },
+      {
+        session: session('s2', { localDate: '2026-12-02', startedAt: 2 }),
+        sets: [entry('s2', 0, { weightCentikg: 10000, reps: 6 })],
+      },
+    ];
+    const { heaviest } = exerciseBests(views(rows), 'external');
+    expect(heaviest?.view.session.id).toBe('s1');
+    expect(heaviest?.set.index).toBe(1);
+    expect(heaviest?.loadCentikg).toBe(10000);
+  });
+
+  it('ignores a heavier warm-up and a 0-rep set', () => {
+    const { heaviest } = exerciseBests(
+      views([
+        {
+          session: session('s'),
+          sets: [
+            entry('s', 0, { weightCentikg: 12000, reps: 1, kind: 'warmup' }),
+            entry('s', 1, { weightCentikg: 13000, reps: 0 }),
+            entry('s', 2, { weightCentikg: 8000, reps: 5 }),
+          ],
+        },
+      ]),
+      'external',
+    );
+    expect(heaviest?.set.index).toBe(2);
+  });
+
+  it('ranks a bodyweight lift by bodyweight plus added load, not by the added load', () => {
+    const bodyweights: Bodyweight[] = [
+      { id: 'b1', measuredAt: Date.UTC(2026, 10, 1, 8), weightCentikg: 8000 },
+      { id: 'b2', measuredAt: Date.UTC(2026, 11, 1, 8), weightCentikg: 9000 },
+    ];
+    const { heaviest } = exerciseBests(
+      views(
+        [
+          {
+            session: session('light', { localDate: '2026-11-20', startedAt: 1 }),
+            sets: [entry('light', 0, { weightCentikg: 2000, reps: 5 })],
+          },
+          {
+            session: session('heavy', { localDate: '2026-12-02', startedAt: 2 }),
+            sets: [entry('heavy', 0, { weightCentikg: 1500, reps: 5 })],
+          },
+        ],
+        'bodyweight',
+        bodyweights,
+      ),
+      'bodyweight',
+    );
+    // 80 + 20 = 100 kg loses to 90 + 15 = 105 kg.
+    expect(heaviest?.view.session.id).toBe('heavy');
+    expect(heaviest?.set.weightCentikg).toBe(1500);
+    expect(heaviest?.loadCentikg).toBe(10500);
+  });
+
+  it('takes the session of the largest working volume and the earlier one on a tie', () => {
+    const { bestVolume } = exerciseBests(
+      views([
+        {
+          session: session('a', { localDate: '2026-12-01' }),
+          sets: [entry('a', 0, { weightCentikg: 8000, reps: 5 })],
+        },
+        {
+          session: session('b', { localDate: '2026-12-02' }),
+          sets: [entry('b', 0, { weightCentikg: 8000, reps: 6 })],
+        },
+        {
+          session: session('c', { localDate: '2026-12-03' }),
+          sets: [entry('c', 0, { weightCentikg: 8000, reps: 6 })],
+        },
+      ]),
+      'external',
+    );
+    expect(bestVolume?.session.id).toBe('b');
+  });
+
+  it('is null for volume and heaviest when only warm-ups were logged', () => {
+    const bests = exerciseBests(
+      views([{ session: session('s'), sets: [entry('s', 0, { kind: 'warmup' })] }]),
+      'external',
+    );
+    expect(bests).toEqual({ heaviest: null, bestVolume: null });
   });
 });
