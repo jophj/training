@@ -19,7 +19,7 @@ import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
 import { FinishSheet, useOfferedChanges } from './FinishSheet';
 
-type Dialog = 'none' | 'finish' | 'discard';
+type Dialog = 'none' | 'finish' | 'sheet' | 'discard';
 
 /**
  * The live header: the session label, "{min} min · {n} sets", Finish session and the session
@@ -125,7 +125,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
           colorPalette="gray"
           size="xl"
           flexShrink="0"
-          onClick={() => setDialog('finish')}
+          onClick={() => setDialog(offered === 'none' ? 'finish' : 'sheet')}
         >
           {sessionCopy.header.finish}
         </Button>
@@ -187,7 +187,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
       </Flex>
       {offered === 'none' ? null : (
         <FinishSheet
-          open={dialog === 'finish'}
+          open={dialog === 'sheet'}
           workoutName={offered.template.name}
           changes={offered.changes}
           names={offered.names}
@@ -203,7 +203,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
         />
       )}
       <ConfirmDialog
-        open={dialog === 'finish' && offered === 'none'}
+        open={dialog === 'finish' || (dialog === 'sheet' && offered === 'none')}
         title={finishCopy.title}
         body={
           noSets
