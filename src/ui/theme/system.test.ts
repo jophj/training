@@ -14,6 +14,18 @@ describe('Chakra system', () => {
     expect(system.token('sizes.12')).toBe('3rem');
   });
 
+  it('has a danger palette for destructive actions, the same in light and dark', () => {
+    const layer = system.getTokenCss()['@layer tokens'] as Record<string, Record<string, string>>;
+    const selectors = Object.keys(layer).filter((selector) => selector.includes('&,'));
+    expect(selectors.length).toBe(2);
+    for (const selector of selectors) {
+      const vars = layer[selector] ?? {};
+      expect(vars['--chakra-colors-danger-solid']).toBe('#E5484D');
+      expect(vars['--chakra-colors-danger-contrast']).toBe('#0E0F11');
+      expect(vars['--chakra-colors-danger-fg']).toBe('#FF7B7F');
+    }
+  });
+
   it('carries the design colours and fonts', () => {
     const css = JSON.stringify(system.getTokenCss()).toLowerCase();
     for (const value of [
