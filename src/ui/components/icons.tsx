@@ -62,6 +62,14 @@ export function PlusIcon(props: GlyphProps) {
   );
 }
 
+export function MinusIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M5 12h14" />
+    </Glyph>
+  );
+}
+
 export function CheckIcon(props: GlyphProps) {
   return (
     <Glyph {...props}>
