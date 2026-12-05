@@ -33,6 +33,17 @@ export const sessionCopy = {
     discard: 'Discard session',
   },
   setCount: setCountText,
+  /** The live-session reorder sheet; `moveUp`, `moveDown` and `moved` are shared with the editor. */
+  reorder: {
+    menuItem: 'Reorder exercises',
+    title: 'Reorder exercises',
+    moveUp: (name: string) => `Move ${name} up`,
+    moveDown: (name: string) => `Move ${name} down`,
+    done: 'Done',
+    failed: 'Order not saved. Try again.',
+    moved: (name: string, n: number, total: number) =>
+      `${name} moved to position ${n} of ${total}.`,
+  },
   card: {
     collapsedMeta: (n: number) => (n === 0 ? 'No sets' : setCountText(n)),
     empty: 'No sets logged.',
