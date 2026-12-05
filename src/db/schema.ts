@@ -5,6 +5,10 @@ import { sessionDurationSeconds } from '../domain/session/sessionClock';
 // stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
 export const DB_NAME = 'training';
 
+// The demo build (/training/demo/) shares the github.io origin, and so the IndexedDB namespace,
+// with the live app. Its own database name keeps sample data out of the live database.
+export const DEMO_DB_NAME = 'training-demo';
+
 export type LoadType = 'external' | 'bodyweight' | 'assisted';
 export type SetKind = 'normal' | 'warmup' | 'drop';
 
@@ -171,4 +175,4 @@ export function createDb(name: string = DB_NAME): TrainingDb {
   return database;
 }
 
-export const db: TrainingDb = createDb();
+export const db: TrainingDb = createDb(__DEMO__ ? DEMO_DB_NAME : DB_NAME);

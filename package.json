@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180 --strictPort",
     "build": "vitest run src/ui/copy && vite build",
+    "build:demo": "vite build --mode demo",
+    "build:pages": "npm run build && npm run build:demo && node scripts/check-pages-build.mjs",
     "build:android": "vitest run src/ui/copy && vite build --mode android",
     "check:copy": "vitest run src/ui/copy",
     "preview": "vite preview --host 127.0.0.1 --port ${E2E_PORT:-4173} --strictPort",

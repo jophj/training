@@ -21,9 +21,11 @@ if (!rootElement) {
 function onDatabaseReady() {
   // The bundled catalogue is put into the exercises table on every boot (cheap skip when present).
   void seedBundledExercises(db).then(async () => {
-    // Dev server only: import.meta.env.DEV is false in production and Android builds, so the
-    // dynamic import and the sample data are tree-shaken out of them.
-    if (import.meta.env.DEV && !location.search.includes('noseed')) {
+    // Sample data loads on the dev server and in the demo build. Both flags are build-time
+    // constants that are false in the standard and Android builds, so the dynamic import and the
+    // module are not emitted there (scripts/check-pages-build.mjs asserts this). seedDevData
+    // skips any non-empty database, so the demo seeds once per browser.
+    if ((import.meta.env.DEV || __DEMO__) && !location.search.includes('noseed')) {
       const { seedDevData } = await import('./db/devSeed');
       await seedDevData(db);
     }
