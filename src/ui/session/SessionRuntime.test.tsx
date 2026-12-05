@@ -76,4 +76,38 @@ describe('SessionRuntime keep awake (SESS-11)', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(acquire).not.toHaveBeenCalled();
   });
+
+  it('releases when the page is hidden and acquires again when it returns', async () => {
+    await db.sessions.put(ACTIVE);
+    render(<SessionRuntime />);
+    await waitFor(() => expect(acquire).toHaveBeenCalled());
+    release.mockClear();
+    acquire.mockClear();
+
+    setVisibility('hidden');
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(acquire).not.toHaveBeenCalled();
+
+    setVisibility('visible');
+    expect(acquire).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases when the setting is turned off while the session stays active', async () => {
+    await db.sessions.put(ACTIVE);
+    render(<SessionRuntime />);
+    await waitFor(() => expect(acquire).toHaveBeenCalled());
+    release.mockClear();
+
+    await db.settings.put({ key: 'keepAwake', value: false });
+    await waitFor(() => expect(release).toHaveBeenCalled());
+    expect(await db.sessions.get('live')).toBeTruthy();
+  });
+
+  it('holds nothing when the stored setting is off from the start', async () => {
+    await db.sessions.put(ACTIVE);
+    await db.settings.put({ key: 'keepAwake', value: false });
+    render(<SessionRuntime />);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(acquire).not.toHaveBeenCalled();
+  });
 });
