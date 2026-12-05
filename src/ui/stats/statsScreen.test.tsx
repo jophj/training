@@ -1,11 +1,25 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Session, type SetEntry } from '../../db/schema';
+import { App } from '../App';
+import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { Stats } from '../screens/Stats';
 import { render } from '../test/render';
+
+// The loader is the real one unless a case sets `override`, so a pending or failing query can be
+// simulated while every other case reads the fake-indexeddb database.
+const mocks = vi.hoisted(() => ({ override: null as null | (() => Promise<unknown>) }));
+vi.mock('../../db/statsRepo', async (importActual) => {
+  const actual = await importActual<typeof import('../../db/statsRepo')>();
+  return {
+    ...actual,
+    loadStatsInput: (...args: Parameters<typeof actual.loadStatsInput>) =>
+      mocks.override ? mocks.override() : actual.loadStatsInput(...args),
+  };
+});
 
 const EXERCISE_ID = 'test:stats-bench';
 
@@ -64,8 +78,9 @@ async function clearTrainingRows() {
   );
 }
 
-describe('Stats screen: weekly volume', () => {
+describe('Stats screen', () => {
   beforeEach(async () => {
+    mocks.override = null;
     window.location.hash = '#/stats';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
     await clearTrainingRows();
@@ -75,6 +90,7 @@ describe('Stats screen: weekly volume', () => {
 
   afterEach(async () => {
     cleanup();
+    mocks.override = null;
     vi.useRealTimers();
     window.location.hash = '#/';
     await clearTrainingRows();
@@ -120,5 +136,88 @@ describe('Stats screen: weekly volume', () => {
 
     await waitFor(() => expect(screen.getByText('800')).toBeTruthy());
     expect(screen.getByText('−47%')).toBeTruthy();
+  });
+  async function seedExercise() {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+  }
+
+  it('shows only the empty line for an empty database, with no card', async () => {
+    render(<App />);
+
+    await screen.findByText(shellCopy.stats.empty);
+    const main = screen.getByRole('main');
+    expect(within(main).getAllByText(shellCopy.stats.empty)).toHaveLength(1);
+    expect(main.querySelectorAll('section')).toHaveLength(1);
+    expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
+  });
+
+  it('renders nothing below the header before the first live answer', async () => {
+    mocks.override = () => new Promise(() => {});
+
+    render(<Stats />);
+
+    expect(screen.getByRole('heading', { level: 1, name: shellCopy.stats.title })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
+    expect(screen.queryByText(statsCopy.error)).toBeNull();
+    expect(document.querySelectorAll('section')).toHaveLength(0);
+  });
+
+  it('shows the error line and no card when the loader rejects', async () => {
+    mocks.override = () => Promise.reject(new Error('read failed'));
+
+    render(<Stats />);
+
+    expect(await screen.findByText(statsCopy.error)).toBeTruthy();
+    expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
+    expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
+  });
+
+  it('keeps showing the empty line when the only session is still active', async () => {
+    await seedExercise();
+    await db.sessions.put({ ...finished('act', '2026-12-09'), status: 'active', endedAt: null });
+    await db.sets.put(setRow('act-0', 'act', 0, 200, 10));
+
+    render(<Stats />);
+
+    expect(await screen.findByText(shellCopy.stats.empty)).toBeTruthy();
+    expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
+  });
+
+  it('shows the header and the empty-range line when every session is before the range', async () => {
+    await seedExercise();
+    await db.sessions.put(finished('old', '2026-07-20'));
+    await db.sets.put(setRow('old-0', 'old', 0, 100, 10));
+
+    render(<Stats />);
+
+    expect(await screen.findByRole('heading', { name: statsCopy.weeklyVolume.title })).toBeTruthy();
+    expect(screen.getByText(statsCopy.noSessionsInRange)).toBeTruthy();
+    expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
+    expect(screen.queryByText(statsCopy.weeklyVolume.thisWeekSoFar)).toBeNull();
+  });
+
+  it('reads the change as a dash and states there is no complete week in the first week', async () => {
+    await seedExercise();
+    await db.sessions.put(finished('first', '2026-12-07'));
+    await db.sets.put(setRow('first-0', 'first', 0, 100, 8));
+
+    render(<Stats />);
+
+    expect(await screen.findByText('800')).toBeTruthy();
+    expect(screen.getByText('\u2014')).toBeTruthy();
+    expect(screen.getByText(statsCopy.noCompleteWeek)).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.changeNone)).toBeTruthy();
   });
 });
