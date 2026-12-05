@@ -1,25 +1,54 @@
 import { Stack, Text } from '@chakra-ui/react';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { weeklyVolume } from '../../domain/stats/weeklyVolume';
-import { localDay } from '../../domain/time';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { useStats } from '../hooks/useStats';
+import { useToday } from '../hooks/useToday';
+import { RangeChips } from '../stats/RangeChips';
+import { readStatsScroll, saveStatsScroll, setStatsRange, useStatsView } from '../stats/viewState';
 import { WeeklyVolumeCard } from '../stats/WeeklyVolumeCard';
 
 export function Stats() {
-  // 05-04 swaps in the useToday hook (day rollover) and the range store.
-  const state = useStats('12w', localDay(new Date()));
+  const { range } = useStatsView();
+  const today = useToday();
+  const state = useStats(range, today);
   const figures = useMemo(
     () => (typeof state === 'object' && state.kind === 'ready' ? weeklyVolume(state.base) : null),
     [state],
   );
 
+  // The scroller is the tab layout's `main`; the view store remembers its offset (D-29).
+  const contentRef = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  const answered = state !== 'loading';
+
+  useLayoutEffect(() => {
+    const scroller = contentRef.current?.closest('main');
+    if (!scroller) return;
+    const onScroll = () => saveStatsScroll(scroller.scrollTop);
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      const top = scroller.scrollTop;
+      scroller.removeEventListener('scroll', onScroll);
+      saveStatsScroll(top);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (restored.current || !answered) return;
+    restored.current = true;
+    const scroller = contentRef.current?.closest('main');
+    if (scroller) scroller.scrollTop = readStatsScroll();
+  }, [answered]);
+
+  let chips = false;
   let body = null;
   if (typeof state === 'object') {
     if (state.kind === 'error') {
+      chips = true;
       body = (
         <SectionCard>
           <Text fontSize="14px" color="fg.muted">
@@ -36,18 +65,24 @@ export function Stats() {
         </SectionCard>
       );
     } else if (figures !== null) {
+      chips = true;
       body = (
         <Stack gap="4">
-          <WeeklyVolumeCard figures={figures} range="12w" today={state.base.today} />
+          <WeeklyVolumeCard
+            figures={figures}
+            range={state.base.range.id}
+            today={state.base.today}
+          />
         </Stack>
       );
     }
   }
 
   return (
-    <>
+    <Stack ref={contentRef} gap="6">
       <ScreenHeader title={shellCopy.stats.title} />
+      {chips ? <RangeChips value={range} onChange={setStatsRange} /> : null}
       {body}
-    </>
+    </Stack>
   );
 }
