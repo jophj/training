@@ -1,11 +1,12 @@
-import { Box, Flex, Heading, Stack } from '@chakra-ui/react';
+import { Box, Flex, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionCard, type SessionView } from '../../db/sessionRepo';
 import { ExerciseCard } from '../session/ExerciseCard';
-import { insetBottom, insetTop } from '../theme/insets';
+import { SessionHeader } from '../session/SessionHeader';
+import { insetBottom } from '../theme/insets';
 
 const LOADING = 'loading' as const;
 
@@ -47,21 +48,7 @@ function SessionBody({ view }: { view: SessionView }) {
 
   return (
     <Flex direction="column" h="100dvh">
-      <Flex as="header" align="center" gap="3" px="4" pt={insetTop} pb="2">
-        <Heading
-          as="h1"
-          fontFamily="heading"
-          fontSize="20px"
-          fontWeight="semibold"
-          lineHeight="1.2"
-          lineClamp="1"
-          flex="1"
-          minW="0"
-        >
-          {view.session.label}
-        </Heading>
-        {/* Right-side slot: 02-07 adds Finish session and the session menu. */}
-      </Flex>
+      <SessionHeader view={view} />
       {/* Reserved 16px slot for the Phase 3 session volume bar (SESS-05). */}
       <Box h="4" flexShrink="0" aria-hidden="true" />
       <Stack

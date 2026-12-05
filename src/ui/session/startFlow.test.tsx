@@ -185,6 +185,13 @@ async function seedActiveSession(exerciseIds: readonly string[]) {
   );
 }
 
+/** The collapsed exercise cards: the header's Session menu button is also aria-expanded=false. */
+function collapsedCards(): HTMLElement[] {
+  return screen
+    .getAllByRole('button', { expanded: false })
+    .filter((button) => button.getAttribute('aria-haspopup') === null);
+}
+
 describe('Live screen layout (D-04, PLAT-03)', () => {
   beforeEach(async () => {
     window.location.hash = '#/session';
@@ -204,7 +211,7 @@ describe('Live screen layout (D-04, PLAT-03)', () => {
 
     // Neither card has a set yet, so the highest order opens.
     expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
-    const collapsed = screen.getAllByRole('button', { expanded: false });
+    const collapsed = collapsedCards();
     expect(collapsed).toHaveLength(1);
     expect(collapsed[0]?.textContent).toContain('Test Press');
     expect(screen.queryByRole('heading', { name: 'Test Press' })).toBeNull();
@@ -213,7 +220,7 @@ describe('Live screen layout (D-04, PLAT-03)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Test Row' })).toBeNull();
-    const nowCollapsed = screen.getAllByRole('button', { expanded: false });
+    const nowCollapsed = collapsedCards();
     expect(nowCollapsed).toHaveLength(1);
     expect(nowCollapsed[0]?.textContent).toContain('Test Row');
   });
