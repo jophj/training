@@ -3,14 +3,17 @@ import { ExerciseSearch } from '../components/ExerciseSearch';
 import { CloseIcon } from '../components/icons';
 import { exercisesCopy } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
+import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom, insetTop } from '../theme/insets';
 
 export interface ExerciseSearchSheetProps {
   open: boolean;
-  mode: 'add' | 'swap';
+  /** 'workout' is the saved-workout editor: titled Add exercise, listed ones tagged In workout. */
+  mode: 'add' | 'swap' | 'workout';
   /** The exercise being replaced; shown in the swap banner. */
   replacingName?: string;
+  /** Exercises already listed (in the session, or in the workout in 'workout' mode). */
   sessionExerciseIds: readonly string[];
   /** Failure text shown under the search field. */
   error: string | null;
@@ -34,6 +37,7 @@ export function ExerciseSearchSheet({
   useBackClose(open, onClose);
   const title =
     mode === 'swap' ? exercisesCopy.search.titles.swap : exercisesCopy.search.titles.add;
+  const tagLabel = mode === 'workout' ? workoutsCopy.editor.inWorkout : undefined;
 
   return (
     <Drawer.Root
@@ -89,6 +93,7 @@ export function ExerciseSearchSheet({
                 <ExerciseSearch
                   onSelect={onSelect}
                   sessionExerciseIds={sessionExerciseIds}
+                  tagLabel={tagLabel}
                   error={error}
                 />
               </Flex>

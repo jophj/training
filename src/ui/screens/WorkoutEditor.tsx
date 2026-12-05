@@ -14,7 +14,7 @@ import {
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import {
@@ -40,8 +40,13 @@ import { insetBottom, insetTop } from '../theme/insets';
 import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
 
 const NO_LABELS: string[] = [];
-const NO_IDS: readonly string[] = [];
 const ADD_ROW = 'add-row';
+const FOCUS_SETTLE_MS = 400;
+
+/** After a pick: the row's Move up, else Move down or Remove when Move up is disabled (a lone row). */
+function rowFocusOrder(slotKey: string): readonly string[] {
+  return [`${slotKey}:up`, `${slotKey}:down`, `${slotKey}:remove`];
+}
 
 interface DraftSlot {
   /** React key: survives moves; a client id for a row that has no stored slot yet. */
@@ -129,6 +134,10 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const addRow = useRef<HTMLButtonElement>(null);
   // Every row button by `${slot.key}:${button}`; focus is placed here after a move or remove.
   const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+  const rowElements = useRef(new Map<string, HTMLDivElement>());
+  const refocusTimer = useRef<number | undefined>(undefined);
+  // The row a duplicate pick points at, outlined until the next edit.
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
   // Candidates for the next focus, in order of preference (a disabled button cannot take focus).
   const [focusOrder, setFocusOrder] = useState<readonly string[] | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
@@ -136,6 +145,7 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
 
   const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
   const currentKey = normalizeKey(draft.label);
+  const draftExerciseIds = useMemo(() => draft.slots.map((slot) => slot.exerciseId), [draft.slots]);
 
   // Dirty: name, label or the ordered exercise ids differ from what was loaded; on a new workout,
   // anything entered at all.
@@ -174,7 +184,14 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
     navigate('/workouts', { replace: true });
   }
 
+  /** Any edit clears the duplicate outline and its note. */
+  function clearHint() {
+    setHighlightedKey(null);
+    setDuplicateName(null);
+  }
+
   function setName(name: string) {
+    clearHint();
     setDraft((current) => ({
       ...current,
       name,
@@ -184,6 +201,7 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   }
 
   function setLabel(label: string) {
+    clearHint();
     setDraft((current) => ({ ...current, label, labelTouched: true }));
     setErrors((current) => ({ ...current, label: false }));
   }
@@ -196,6 +214,13 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
     };
   }
 
+  function registerRow(slotKey: string) {
+    return (element: HTMLDivElement | null) => {
+      if (element) rowElements.current.set(slotKey, element);
+      else rowElements.current.delete(slotKey);
+    };
+  }
+
   // Focus follows the edit once the new rows are rendered.
   useEffect(() => {
     if (focusOrder === null) return;
@@ -203,16 +228,25 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
       const target = id === ADD_ROW ? addRow.current : rowButtons.current.get(id);
       if (target && !target.disabled) {
         target.focus();
+        // A closing sheet hands focus back to the Add row after its exit; take it again if so.
+        window.clearTimeout(refocusTimer.current);
+        refocusTimer.current = window.setTimeout(() => {
+          const active = document.activeElement;
+          if (active === document.body || active === addRow.current) target.focus();
+        }, FOCUS_SETTLE_MS);
         break;
       }
     }
     setFocusOrder(null);
   }, [focusOrder]);
 
+  useEffect(() => () => window.clearTimeout(refocusTimer.current), []);
+
   function moveSlot(index: number, direction: 'up' | 'down') {
     const next = moveItem(draft.slots, index, direction);
     const moved = draft.slots[index];
     if (next === draft.slots || moved === undefined) return;
+    clearHint();
     const position = next.indexOf(moved);
     const name = known.get(moved.exerciseId)?.name ?? sessionCopy.card.unknownExercise;
     setDraft((current) => ({ ...current, slots: [...next] }));
@@ -225,29 +259,38 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   function removeSlot(index: number) {
     const next = draft.slots.filter((_, position) => position !== index);
     const after = next[index] ?? next[index - 1];
+    clearHint();
     setDraft((current) => ({ ...current, slots: next }));
     setFocusOrder([after ? `${after.key}:remove` : ADD_ROW]);
   }
 
   async function onPick(exerciseId: string) {
     setSearchOpen(false);
-    if (draft.slots.some((slot) => slot.exerciseId === exerciseId)) {
-      // One exercise appears at most once in a workout (D-05).
+    const listed = draft.slots.find((slot) => slot.exerciseId === exerciseId);
+    if (listed) {
+      // One exercise appears at most once in a workout (D-05): point at its row instead.
       setDuplicateName(known.get(exerciseId)?.name ?? sessionCopy.card.unknownExercise);
+      setHighlightedKey(listed.key);
+      rowElements.current
+        .get(listed.key)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      setFocusOrder(rowFocusOrder(listed.key));
       return;
     }
-    setDuplicateName(null);
+    clearHint();
     const row = await db.exercises.get(exerciseId);
     if (row) setKnown((current) => new Map(current).set(row.id, row));
+    const key = nextDraftKey();
     setDraft((current) =>
       current.slots.some((slot) => slot.exerciseId === exerciseId)
         ? current
         : {
             ...current,
-            slots: [...current.slots, { key: nextDraftKey(), slotId: null, exerciseId }],
+            slots: [...current.slots, { key, slotId: null, exerciseId }],
           },
     );
     setErrors((current) => ({ ...current, exercises: false }));
+    setFocusOrder(rowFocusOrder(key));
   }
 
   async function onSave() {
@@ -528,7 +571,8 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
                     }
                     index={index}
                     total={draft.slots.length}
-                    highlighted={false}
+                    highlighted={highlightedKey === slot.key}
+                    rowRef={registerRow(slot.key)}
                     onMove={(direction) => moveSlot(index, direction)}
                     onRemove={() => removeSlot(index)}
                     buttonRefs={{
@@ -579,8 +623,8 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
       </VisuallyHidden>
       <ExerciseSearchSheet
         open={searchOpen}
-        mode="add"
-        sessionExerciseIds={NO_IDS}
+        mode="workout"
+        sessionExerciseIds={draftExerciseIds}
         error={null}
         onSelect={(exerciseId) => void onPick(exerciseId)}
         onClose={() => setSearchOpen(false)}

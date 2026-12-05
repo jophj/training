@@ -41,6 +41,8 @@ export function EditorExerciseRow({
   return (
     <Flex
       ref={rowRef}
+      data-editor-row=""
+      data-highlighted={highlighted ? '' : undefined}
       bg="bg.panel"
       borderRadius="2xl"
       pl="4"
