@@ -96,6 +96,15 @@ export interface LogSetSheetProps {
  */
 export function LogSetSheet({ open, onClose, card, onLogged, returnFocusTo }: LogSetSheetProps) {
   useBackClose(open, onClose);
+  // Each open gets its own body (its own set id, prefill and wheel positions). Without the key, an
+  // open that lands during the previous exit animation reuses the old body, whose set id is
+  // already written, so Log would answer `duplicate` and close without logging.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [openCount, setOpenCount] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpenCount((count) => count + 1);
+  }
 
   return (
     <Drawer.Root
@@ -113,7 +122,7 @@ export function LogSetSheet({ open, onClose, card, onLogged, returnFocusTo }: Lo
         <Drawer.Backdrop bg="blackAlpha.600" />
         <Drawer.Positioner>
           <Drawer.Content bg="bg.panel" h="auto" borderTopRadius="24px">
-            <LogSetBody card={card} onClose={onClose} onLogged={onLogged} />
+            <LogSetBody key={openCount} card={card} onClose={onClose} onLogged={onLogged} />
           </Drawer.Content>
         </Drawer.Positioner>
       </Portal>
