@@ -9,8 +9,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Session
 
-- [x] **SESS-01**: User can start an improvised session by typing an exercise name and selecting it from the autocomplete, without creating a plan first
-- [x] **SESS-02**: User picks or types a session label at start (existing labels suggested). Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other.
+- [x] **SESS-01**: User can start an improvised session with one tap, without creating a plan first, then add exercises by typing a name and selecting it from the autocomplete (changed 2026-12-05, quick 261205-d6n)
+- [x] **SESS-02**: The session label is optional: the user can add, change or clear it at any time from the live session (existing labels suggested), and saving a session as a workout gives it the workout's name. Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other; an unlabeled session shows as "Workout" and has no same-label comparison (changed 2026-12-05, quick 261205-d6n).
 - [x] **SESS-03**: User can start a session from a saved workout, and its exercises appear in the saved order
 - [x] **SESS-04**: Start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration)
 - [x] **SESS-05**: During a session, user sees a volume bar comparing current volume against the last finished session with the same label, with kg remaining and a marker at last session's total. The first session of a label shows a clear no-baseline state.
@@ -29,8 +29,8 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **LOG-02**: Wheels prefill from the same set number of that exercise last time, otherwise from the previous set in this session, otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
 - [x] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
 - [x] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
-- [x] **LOG-05**: A rest timer starts automatically after a set is logged and shows the correct remaining time after the app is backgrounded and reopened
-- [x] **LOG-06**: On Android, when rest ends, the user gets a notification/vibration even with the screen locked
+- [x] **LOG-05**: A rest timer starts at 0:00 automatically after a set is logged and counts up until the next set is logged, with no rest configuration; it shows the correct elapsed time after the app is backgrounded and reopened (changed 2026-12-05, quick 261205-d6m)
+- [x] **LOG-06**: ~~On Android, when rest ends, the user gets a notification/vibration even with the screen locked~~ Dropped 2026-12-05 (quick 261205-d6m): the rest timer counts up and has no end, so there is no rest-end alert.
 
 ### Exercises
 
@@ -143,7 +143,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOG-03 | Phase 2 | Complete |
 | LOG-04 | Phase 3 | Complete |
 | LOG-05 | Phase 3 | Complete |
-| LOG-06 | Phase 3 | Complete |
+| LOG-06 | Phase 3 | Dropped (quick 261205-d6m) |
 | EXER-01 | Phase 2 | Complete |
 | EXER-02 | Phase 2 | Complete |
 | EXER-03 | Phase 2 | Complete |
