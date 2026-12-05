@@ -73,7 +73,7 @@ export function RestBar({ state }: { state: RestTimerState }) {
       pt="2"
       pb={`calc(${insetBottom} + 8px)`}
     >
-      <RestOffer sessionId={row.sessionId} status={alertStatus} />
+      <RestOffer sessionId={row.sessionId} status={alertStatus} restKey={row.setId} />
       <Flex align="center" gap="2" h="56px">
         <Box flex="1" minW="0">
           <Text fontSize="13px" color="fg.muted">

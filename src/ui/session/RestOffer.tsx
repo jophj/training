@@ -1,6 +1,6 @@
 import { Button, Flex, IconButton, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { appRestService } from '../../app/rest/restService';
 import { db, type MetaKey } from '../../db/schema';
 import { type RestAlertStatus, restAlerts } from '../../platform/restAlerts';
@@ -32,26 +32,49 @@ async function setFlag(key: MetaKey): Promise<void> {
   }
 }
 
+type OfferKind = 'permission' | 'exact';
+
 /**
- * The one-time offers above the rest timer: notification permission first, nothing else is asked
- * of the user while logging. Permission is only ever requested from the tap on "Turn on alerts";
- * once the offer was answered or dismissed its device-local flag keeps it from coming back.
+ * The one-time offers above the rest timer: notification permission first, then the exact-alarm
+ * setting, one at a time. Nothing is asked of the user while logging: permission is only requested
+ * from the tap on "Turn on alerts", the alarm screen only opens from "Open settings", and once an
+ * offer was answered or dismissed its device-local flag keeps it from coming back.
+ *
+ * `restKey` names the rest the bar is showing. When permission was granted from the offer during a
+ * rest, the exact-alarm offer waits for the next one instead of following straight away.
  */
 export function RestOffer({
   sessionId,
   status,
+  restKey,
 }: {
   sessionId: string;
   status: RestAlertStatus | null;
+  restKey?: string;
 }) {
   // undefined while the flags load, so no offer flashes before they are known.
   const flags = useLiveQuery(readFlags, []);
   const busy = useRef(false);
+  const [grantedDuring, setGrantedDuring] = useState<{ key: string | undefined } | null>(null);
 
   if (flags === undefined || status === null) return null;
 
-  const showPermission = status.display === 'prompt' && !flags.permission;
-  if (!showPermission) return null;
+  let kind: OfferKind | null = null;
+  if (status.display === 'prompt' && !flags.permission) {
+    kind = 'permission';
+  } else if (
+    status.display === 'granted' &&
+    status.exact === 'denied' &&
+    !flags.exact &&
+    !(grantedDuring !== null && grantedDuring.key === restKey)
+  ) {
+    kind = 'exact';
+  }
+  if (kind === null) return null;
+
+  const offer: OfferKind = kind;
+  const flagKey: MetaKey =
+    offer === 'permission' ? 'restPermissionOfferDone' : 'restExactOfferDone';
 
   // Taps are single-flight: a second tap while the first is working does nothing.
   async function once(work: () => Promise<void>) {
@@ -64,21 +87,28 @@ export function RestOffer({
     }
   }
 
-  const turnOn = () =>
+  const act = () =>
     once(async () => {
-      const answer = await restAlerts.requestPermission();
-      await setFlag('restPermissionOfferDone');
-      await appRestService.refreshAlertStatus();
-      // The rest that is running right now gets its alert at once.
-      if (answer === 'granted') await appRestService.reconcile(sessionId);
+      if (offer === 'permission') {
+        const answer = await restAlerts.requestPermission();
+        await setFlag(flagKey);
+        if (answer === 'granted') setGrantedDuring({ key: restKey });
+        await appRestService.refreshAlertStatus();
+        // The rest that is running right now gets its alert at once.
+        if (answer === 'granted') await appRestService.reconcile(sessionId);
+      } else {
+        await restAlerts.openExactAlarmSettings();
+        await setFlag(flagKey);
+        await appRestService.refreshAlertStatus();
+      }
     });
 
-  const dismiss = () => once(() => setFlag('restPermissionOfferDone'));
+  const dismiss = () => once(() => setFlag(flagKey));
 
   return (
     <Flex align="center" gap="2" pb="2" mb="2" borderBottomWidth="1px" borderColor="border">
       <Text flex="1" minW="0" fontSize="13px" color="fg.muted" lineClamp="2">
-        {restCopy.offer.permission}
+        {offer === 'permission' ? restCopy.offer.permission : restCopy.offer.exact}
       </Text>
       <Button
         type="button"
@@ -86,9 +116,10 @@ export function RestOffer({
         variant="subtle"
         size="xl"
         px="3"
-        onClick={() => void turnOn()}
+        aria-label={offer === 'exact' ? restCopy.offer.openSettingsLabel : undefined}
+        onClick={() => void act()}
       >
-        {restCopy.offer.turnOn}
+        {offer === 'permission' ? restCopy.offer.turnOn : restCopy.offer.openSettings}
       </Button>
       <IconButton
         type="button"

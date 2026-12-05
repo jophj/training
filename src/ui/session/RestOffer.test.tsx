@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appRestService } from '../../app/rest/restService';
 import { bootDatabase } from '../../db/boot';
@@ -124,6 +124,13 @@ async function booted() {
 
 const NO_OFFER = [restCopy.offer.permission, restCopy.offer.exact];
 
+/** Lets the flag live query of a fresh mount finish, so "no offer" is not just "not loaded yet". */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+}
+
 beforeEach(async () => {
   for (const fake of Object.values(alerts)) fake.mockReset();
   alerts.status.mockResolvedValue({ display: 'prompt', exact: 'granted' });
@@ -215,7 +222,7 @@ describe('RestOffer: answers and dismissal (LOG-06)', () => {
     view.unmount();
 
     renderOffer(PROMPT);
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeTruthy());
+    await settle();
     expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
   });
 
@@ -229,7 +236,7 @@ describe('RestOffer: answers and dismissal (LOG-06)', () => {
     view.unmount();
 
     renderOffer(PROMPT);
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeTruthy());
+    await settle();
     expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
     expect(alerts.requestPermission).not.toHaveBeenCalled();
   });
@@ -253,7 +260,7 @@ describe('RestOffer: answers and dismissal (LOG-06)', () => {
 
   it('shows nothing before the status is known', async () => {
     renderOffer(null);
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    await settle();
     expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
     expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
   });
@@ -281,7 +288,7 @@ describe('RestOffer: exact alarms (LOG-06)', () => {
     view.unmount();
 
     renderOffer(LATE);
-    await waitFor(() => expect(db.meta.get('restExactOfferDone')).resolves.toBe(true));
+    await settle();
     expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
   });
 
@@ -316,19 +323,19 @@ describe('RestOffer: exact alarms (LOG-06)', () => {
 
   it('shows no offer when alerts are unavailable', async () => {
     renderOffer({ display: 'unavailable', exact: 'unavailable' });
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    await settle();
     expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
     expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
   });
 
   it('shows no offer when alerts are on or notifications were denied', async () => {
     const on = renderOffer({ display: 'granted', exact: 'granted' });
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    await settle();
     expect(screen.queryByRole('button')).toBeNull();
     on.unmount();
 
     renderOffer({ display: 'denied', exact: 'denied' });
-    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    await settle();
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
