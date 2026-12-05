@@ -159,13 +159,13 @@ Plans:
   2. The start screen lists saved workouts with exercise count, last date and last volume, plus a summary of the last session (volume, sets, duration). Starting from a saved workout loads its exercises in the saved order, and the user can reorder exercises during the session.
   3. When finishing a session started from a saved workout that was changed, user gets one toggle per change to update the saved workout. All toggles default to keeping the workout as it is, and only the toggled changes are applied.
   4. User browses past sessions (date, label, volume, sets, duration), opens one, and edits or deletes its sets and exercises or deletes the whole session. "Last time", prefill and the volume baseline reflect the change immediately.
-**Plans:** 11 plans
+**Plans:** 3/11 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Saved workouts: create/update/delete/save-as commands, saved list on Train, full-screen editor for new and existing workouts, routes (W1)
-- [ ] 04-02-PLAN.md — Update at Finish: pure diff/apply by slotId, per-change switches all off, applied in the finish transaction (W1)
-- [ ] 04-03-PLAN.md — History data path: seven edit commands with loggedAt/endedAt/renumber/no-empty-session invariants, figures adapter over Phase 3 math (W1)
+- [x] 04-01-PLAN.md — Saved workouts: create/update/delete/save-as commands, saved list on Train, full-screen editor for new and existing workouts, routes (W1)
+- [x] 04-02-PLAN.md — Update at Finish: pure diff/apply by slotId, per-change switches all off, applied in the finish transaction (W1)
+- [x] 04-03-PLAN.md — History data path: seven edit commands with loggedAt/endedAt/renumber/no-empty-session invariants, figures adapter over Phase 3 math (W1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 04-04-PLAN.md — Last-session card on Train with SessionStats; Phase 1 Train placeholder removed (W2)
@@ -195,7 +195,28 @@ Plans:
   3. User sees hard sets per week per muscle group and average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts.
   4. User sees average sessions per week, weeks at target, longest gap (including the current open gap), a 12-week training-day calendar, and the current week against a weekly session target they can configure. Every finished session counts toward the target.
   5. Weeks follow the local date frozen at session start (correct across midnight, DST changes and ISO week 53), weeks without sessions show as zero, and editing or deleting a past session updates every stat.
-**Plans**: TBD
+**Plans:** 10 plans
+
+Plans:
+**Wave 1**
+- [ ] 05-01-PLAN.md — Stats tracer: week algebra, read-only loader, live hook, screen states, Weekly volume headline and change vs the range average, full Stats copy (W1)
+- [ ] 05-02-PLAN.md — Stats settings: weekly session target and hard-set RIR threshold readers, clamped commands, stepper sheets, Settings 'Stats' section (W1)
+- [ ] 05-03-PLAN.md — Exercise history tracer: #/exercises/:exerciseId route, loader, every past session and set, paging and states, muscle-group lookup (W1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-04-PLAN.md — Range chips and view store, useToday rollover, calendar matrix (DST, W53, midnight, three time zones), loader tests, 'No stats yet.' (W2)
+- [ ] 05-05-PLAN.md — Weekly volume bars with the scrubbable week selector and accessible data table (W2)
+- [ ] 05-06-PLAN.md — Exercise page e1RM trend and Best sets on Phase 3's e1RM functions, line chart (W2)
+- [ ] 05-07-PLAN.md — 'Exercise history' in the History detail exercise menu and the Back fallback for /exercises (W2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-08-PLAN.md — Estimated 1RM card (per-lift rows, sparklines, links) and Average RIR per session card (W3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-09-PLAN.md — Per muscle group card (hard sets / volume, threshold button) and Attendance card (figures, 12-week calendar, target button) (W4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-10-PLAN.md — Phase e2e (stats and exercise-history specs on E2E_PORT, 360px backstops) and the 05-MANUAL-TESTS.md phone checklist (W5)
 **UI hint**: yes
 
 ## Progress
@@ -208,5 +229,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
 | 2. Improvised Workout Logging | 11/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
-| 4. Saved Workouts & History | 0/TBD | Not started | - |
+| 4. Saved Workouts & History | 3/11 | In Progress | - |
 | 5. Stats & Attendance | 0/TBD | Not started | - |
