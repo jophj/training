@@ -1,8 +1,8 @@
-import type { SetEntry, TrainingDb } from '../../db/schema';
+import type { SetKind, TrainingDb } from '../../db/schema';
+import type { SetPatch } from '../../domain/history/invariants';
 import { isValidSetValues } from '../../domain/session/sets';
 
-/** The fields of a past set the history editor may change. Time, index and ids never change. */
-export type SetPatch = Partial<Pick<SetEntry, 'weightCentikg' | 'reps' | 'rirHalves' | 'kind'>>;
+export type { SetPatch };
 
 export type UpdateSetOutcome =
   | { kind: 'updated' }
@@ -11,6 +11,102 @@ export type UpdateSetOutcome =
   | { kind: 'not_found' }
   | { kind: 'session_active' }
   | { kind: 'failed' };
+
+export type AddSetInput = {
+  /** Minted when the sheet opens, so a double tap or a retry cannot write twice. */
+  id: string;
+  sessionExerciseId: string;
+  weightCentikg: number;
+  reps: number;
+  rirHalves: number;
+  kind: SetKind;
+};
+
+export type AddSetOutcome =
+  | { kind: 'added'; index: number }
+  | { kind: 'invalid' }
+  | { kind: 'duplicate' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export type DeleteSetOutcome =
+  | { kind: 'deleted' }
+  | { kind: 'session_deleted' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export type ChangeExerciseOutcome =
+  | { kind: 'changed' }
+  | { kind: 'unchanged' }
+  | { kind: 'already_in_session' }
+  | { kind: 'exercise_not_found' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export type DeleteCardOutcome =
+  | { kind: 'deleted' }
+  | { kind: 'session_deleted' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export type RenameOutcome =
+  | { kind: 'renamed'; label: string }
+  | { kind: 'unchanged' }
+  | { kind: 'invalid_label' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export type DeleteSessionOutcome =
+  | { kind: 'deleted' }
+  | { kind: 'not_found' }
+  | { kind: 'session_active' }
+  | { kind: 'failed' };
+
+export async function addSetToPastSession(
+  _database: TrainingDb,
+  _input: AddSetInput,
+): Promise<AddSetOutcome> {
+  throw new Error('not implemented');
+}
+
+export async function deleteSet(_database: TrainingDb, _setId: string): Promise<DeleteSetOutcome> {
+  throw new Error('not implemented');
+}
+
+export async function changeSessionExerciseExercise(
+  _database: TrainingDb,
+  _sessionExerciseId: string,
+  _exerciseId: string,
+): Promise<ChangeExerciseOutcome> {
+  throw new Error('not implemented');
+}
+
+export async function deleteSessionExercise(
+  _database: TrainingDb,
+  _sessionExerciseId: string,
+): Promise<DeleteCardOutcome> {
+  throw new Error('not implemented');
+}
+
+export async function renameSessionLabel(
+  _database: TrainingDb,
+  _sessionId: string,
+  _label: string,
+): Promise<RenameOutcome> {
+  throw new Error('not implemented');
+}
+
+export async function deleteSession(
+  _database: TrainingDb,
+  _sessionId: string,
+): Promise<DeleteSessionOutcome> {
+  throw new Error('not implemented');
+}
 
 /** Only the error name is logged: never a value, an exercise name or a label. */
 function logFailure(error: unknown): void {
