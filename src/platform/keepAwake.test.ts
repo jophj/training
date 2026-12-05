@@ -151,6 +151,70 @@ describe('keepAwake port', () => {
     expect(sentinels[0].release).toHaveBeenCalledTimes(1);
   });
 
+  it('holds exactly one wake lock when two acquires overlap, and release releases it (WR-02)', async () => {
+    const { port, request, sentinels } = setup();
+    const grants: (() => void)[] = [];
+    request.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          grants.push(() => {
+            const sentinel = fakeSentinel();
+            sentinels.push(sentinel);
+            resolve(sentinel);
+          });
+        }),
+    );
+
+    const first = port.acquire();
+    const second = port.acquire();
+    for (const grant of grants) grant();
+    await Promise.all([first, second]);
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(sentinels).toHaveLength(1);
+
+    await port.release();
+    expect(sentinels[0].release).toHaveBeenCalledTimes(1);
+    expect(sentinels.every((sentinel) => sentinel.released)).toBe(true);
+  });
+
+  it('does not share a request that was in flight before a release with an acquire after it (WR-02)', async () => {
+    const { port, request, sentinels } = setup();
+    const grants: (() => void)[] = [];
+    request.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          grants.push(() => {
+            const sentinel = fakeSentinel();
+            sentinels.push(sentinel);
+            resolve(sentinel);
+          });
+        }),
+    );
+
+    const before = port.acquire();
+    await port.release();
+    const after = port.acquire();
+    for (const grant of grants) grant();
+    await Promise.all([before, after]);
+
+    // The old request drops its lock; the new one is the single lock that stays held.
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(sentinels.filter((sentinel) => !sentinel.released)).toHaveLength(1);
+    await port.release();
+    expect(sentinels.every((sentinel) => sentinel.released)).toBe(true);
+  });
+
+  it('can request again after a synchronous request failure cleared the in-flight slot (WR-02)', async () => {
+    const { port, request } = setup();
+    request.mockImplementationOnce(() => {
+      throw new Error('x');
+    });
+    await expect(port.acquire()).resolves.toBeUndefined();
+    await port.acquire();
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('reports web support from the wake lock presence', () => {
     expect(setup().port.isWebSupported()).toBe(true);
     expect(setup({ wakeLock: false }).port.isWebSupported()).toBe(false);

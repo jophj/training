@@ -57,23 +57,40 @@ export function createKeepAwake(deps: KeepAwakeDeps): KeepAwakePort {
   // lock instead of holding it after the session ended.
   let epoch = 0;
 
+  // The request still in flight, so overlapping acquire() calls share it instead of each requesting
+  // (and then overwriting) a lock. A request started before a release is never shared with a call
+  // made after it: that request drops its own lock on grant.
+  let inFlight: { epoch: number; done: Promise<void> } | null = null;
+
   async function acquireWeb() {
     const lock = webLock();
     if (!lock) return;
     // One sentinel at a time; the browser flips `released` when it drops the lock itself.
     if (sentinel && !sentinel.released) return;
+    if (inFlight && inFlight.epoch === epoch) return inFlight.done;
     const startedAt = epoch;
-    try {
-      const granted = await lock.request('screen');
-      if (startedAt !== epoch) {
-        await granted.release().catch(reportOnce);
-        return;
+    const request: { epoch: number; done: Promise<void> } = {
+      epoch: startedAt,
+      done: Promise.resolve(),
+    };
+    // Registered before the body runs, so a request that throws synchronously still clears itself.
+    inFlight = request;
+    request.done = (async () => {
+      try {
+        const granted = await lock.request('screen');
+        if (startedAt !== epoch) {
+          await granted.release().catch(reportOnce);
+          return;
+        }
+        sentinel = granted;
+      } catch (error) {
+        sentinel = null;
+        reportOnce(error);
+      } finally {
+        if (inFlight === request) inFlight = null;
       }
-      sentinel = granted;
-    } catch (error) {
-      sentinel = null;
-      reportOnce(error);
-    }
+    })();
+    return request.done;
   }
 
   return {
