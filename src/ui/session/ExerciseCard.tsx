@@ -5,21 +5,27 @@ import {
   Flex,
   Heading,
   IconButton,
+  Menu,
+  Portal,
   Stack,
   Text,
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useRef, useState } from 'react';
+import { requestBackup } from '../../app/backup/scheduler';
+import { setLoadType } from '../../app/commands/setLoadType';
 import type { LoadType } from '../../db/schema';
+import { db } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { buildGridRows } from '../../domain/session/gridRows';
 import { nextSetIndex } from '../../domain/session/sets';
 import type { LastTimeSummary } from '../../domain/stats/exerciseComparison';
 import { formatKg, formatRir } from '../../domain/units';
-import { SwapIcon, TrashIcon } from '../components/icons';
+import { CheckIcon, MoreIcon, SwapIcon } from '../components/icons';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { formatLoad, volumeCopy } from '../copy/volume';
+import { useBackClose } from '../hooks/useBackClose';
 import { useExerciseComparison } from '../hooks/useExerciseComparison';
 import { insetBottom } from '../theme/insets';
 import { ExerciseComparison } from './ExerciseComparison';
@@ -62,6 +68,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const name = cardName(card);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const logButton = useRef<HTMLButtonElement>(null);
   const comparison = useExerciseComparison(card);
   const loadType: LoadType = card.exercise?.loadType ?? 'external';
@@ -69,6 +76,19 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const lastSets =
     comparison !== 'loading' && comparison.kind === 'ready' ? (comparison.last?.sets ?? []) : [];
   const rows = buildGridRows(card.sets, lastSets);
+
+  useBackClose(menuOpen, () => setMenuOpen(false));
+
+  /** Marks the exercise as bodyweight or external; every figure follows through live queries. */
+  async function toggleBodyweight(bodyweight: boolean) {
+    const exerciseId = card.exercise?.id;
+    if (exerciseId === undefined) return;
+    const outcome = await setLoadType(db, exerciseId, bodyweight ? 'bodyweight' : 'external');
+    if (outcome === 'updated') {
+      void requestBackup('history-edit');
+      setAnnouncement(sessionCopy.card.loadTypeAnnounce(name, bodyweight));
+    }
+  }
 
   if (!expanded) {
     const ready = comparison !== 'loading' && comparison.kind === 'ready' ? comparison : null;
@@ -155,17 +175,66 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
             <SwapIcon />
           </IconButton>
         ) : null}
-        <IconButton
-          variant="ghost"
-          boxSize="12"
-          borderRadius="full"
-          flexShrink="0"
-          color="fg.muted"
-          aria-label={sessionCopy.card.remove}
-          onClick={onRemove}
+        <Menu.Root
+          open={menuOpen}
+          onOpenChange={(details) => setMenuOpen(details.open)}
+          positioning={{ placement: 'bottom-end' }}
         >
-          <TrashIcon />
-        </IconButton>
+          <Menu.Trigger asChild>
+            <IconButton
+              type="button"
+              variant="ghost"
+              boxSize="12"
+              borderRadius="full"
+              flexShrink="0"
+              color="fg.muted"
+              aria-label={sessionCopy.card.menu}
+            >
+              <MoreIcon />
+            </IconButton>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                {card.exercise ? (
+                  <>
+                    <Menu.CheckboxItem
+                      value="bodyweight"
+                      checked={card.exercise.loadType === 'bodyweight'}
+                      onCheckedChange={(checked) => void toggleBodyweight(checked)}
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      cursor="pointer"
+                    >
+                      <Menu.ItemIndicator color="fg">
+                        <CheckIcon />
+                      </Menu.ItemIndicator>
+                      {sessionCopy.card.countAsBodyweight}
+                    </Menu.CheckboxItem>
+                    <Menu.Separator />
+                  </>
+                ) : null}
+                <Menu.Item
+                  value="remove"
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  color="danger.fg"
+                  cursor="pointer"
+                  onSelect={() => {
+                    setMenuOpen(false);
+                    onRemove();
+                  }}
+                >
+                  {sessionCopy.card.remove}
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu.Root>
       </Flex>
       {comparison !== 'loading' && comparison.kind === 'ready' ? (
         <ExerciseComparison data={comparison} />
