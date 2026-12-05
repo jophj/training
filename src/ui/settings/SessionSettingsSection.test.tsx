@@ -154,7 +154,15 @@ describe('Settings Session section', () => {
 
     await waitFor(async () => expect((await db.settings.get('restSeconds'))?.value).toBe(90));
     await waitFor(() => expect(requestBackup).toHaveBeenCalledWith('settings-change'));
-    expect(within(select).getByRole('option', { name: '1:30', selected: true })).toBeTruthy();
+    // The select re-renders from the live query after the write; wait for the selected option.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('combobox', { name: settingsCopy.session.restTime })).getByRole(
+          'option',
+          { name: '1:30', selected: true },
+        ),
+      ).toBeTruthy(),
+    );
   });
 
   it('lists exactly 19 rest options from 0:30 to 5:00', async () => {
