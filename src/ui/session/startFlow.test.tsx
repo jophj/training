@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session } from '../../db/schema';
 import { App } from '../App';
+import { historyCopy } from '../copy/history';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
@@ -200,5 +201,115 @@ describe('Live screen layout (D-04, PLAT-03)', () => {
     expect(
       await screen.findByRole('heading', { name: sessionCopy.card.unknownExercise }),
     ).toBeTruthy();
+  });
+});
+
+async function seedLive(label: string) {
+  await db.sessions.put({
+    ...finishedSession('live', label, Date.now()),
+    labelKey: label.toLowerCase(),
+    status: 'active',
+    endedAt: null,
+  });
+}
+
+async function openLabelSheet(menuItemName: string) {
+  fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.menu }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: menuItemName }));
+  return (await screen.findByLabelText(sessionCopy.start.labelField)) as HTMLInputElement;
+}
+
+describe('Session label (SESS-02)', () => {
+  beforeEach(async () => {
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([PRESS, ROW]);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('offers Add label for an unlabeled session', async () => {
+    await seedLive('');
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.menu }));
+
+    expect(await screen.findByRole('menuitem', { name: sessionCopy.header.addLabel })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: sessionCopy.header.changeLabel })).toBeNull();
+  });
+
+  it('offers Change label for a labelled session', async () => {
+    await seedLive('Pull');
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.menu }));
+
+    expect(
+      await screen.findByRole('menuitem', { name: sessionCopy.header.changeLabel }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: sessionCopy.header.addLabel })).toBeNull();
+  });
+
+  it('lists recent labels newest first without unlabeled sessions and fills the field on a tap', async () => {
+    await db.sessions.bulkPut([
+      finishedSession('s1', 'Legs', 1000),
+      finishedSession('s2', 'Push', 2000),
+      finishedSession('s3', '', 2500),
+      finishedSession('s4', 'Pull', 3000),
+    ]);
+    await seedLive('');
+    render(<App />);
+    await openLabelSheet(sessionCopy.header.addLabel);
+
+    expect(await screen.findByText(sessionCopy.start.recentLabels)).toBeTruthy();
+    const chips = await screen.findAllByRole('button', { pressed: false });
+    expect(chips.map((chip) => chip.textContent)).toEqual(['Pull', 'Push', 'Legs']);
+
+    fireEvent.click(chips[1] as HTMLElement);
+    const field = screen.getByLabelText(sessionCopy.start.labelField) as HTMLInputElement;
+    expect(field.value).toBe('Push');
+    expect(screen.getByRole('button', { name: 'Push' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('writes the label on Save label and the heading follows', async () => {
+    await seedLive('');
+    render(<App />);
+    const field = await openLabelSheet(sessionCopy.header.addLabel);
+
+    fireEvent.change(field, { target: { value: 'Arms' } });
+    fireEvent.click(screen.getByRole('button', { name: sessionCopy.label.save }));
+
+    expect(await screen.findByRole('heading', { name: 'Arms', level: 1 })).toBeTruthy();
+    expect(await db.sessions.get('live')).toMatchObject({ label: 'Arms', labelKey: 'arms' });
+  });
+
+  it('clears the label when the field is emptied and saved', async () => {
+    await seedLive('Pull');
+    render(<App />);
+    const field = await openLabelSheet(sessionCopy.header.changeLabel);
+
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: sessionCopy.label.save }));
+
+    expect(
+      await screen.findByRole('heading', { name: sessionCopy.untitled, level: 1 }),
+    ).toBeTruthy();
+    expect(await db.sessions.get('live')).toMatchObject({ label: '', labelKey: '' });
+  });
+
+  it('writes nothing on Close', async () => {
+    await seedLive('');
+    render(<App />);
+    const field = await openLabelSheet(sessionCopy.header.addLabel);
+
+    fireEvent.change(field, { target: { value: 'Arms' } });
+    fireEvent.click(screen.getByRole('button', { name: historyCopy.editSet.close }));
+
+    await waitFor(() => expect(screen.queryByLabelText(sessionCopy.start.labelField)).toBeNull());
+    expect(await db.sessions.get('live')).toMatchObject({ label: '', labelKey: '' });
   });
 });

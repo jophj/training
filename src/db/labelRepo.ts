@@ -11,6 +11,10 @@ export async function newestWithKey(
   labelKey: string,
   excludeSessionId?: string,
 ): Promise<Session | undefined> {
+  // '' marks an unlabeled session. It is not a label, so it never lends its casing.
+  if (labelKey === '') {
+    return undefined;
+  }
   const matches = await database.sessions
     .where('[labelKey+startedAt]')
     .between([labelKey, Dexie.minKey], [labelKey, Dexie.maxKey])

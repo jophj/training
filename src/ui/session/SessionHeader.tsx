@@ -20,8 +20,9 @@ import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
 import { FinishSheet, useOfferedChanges } from './FinishSheet';
 import { ReorderSheet } from './ReorderSheet';
+import { SessionLabelSheet } from './SessionLabelSheet';
 
-type Dialog = 'none' | 'finish' | 'sheet' | 'discard' | 'reorder';
+type Dialog = 'none' | 'finish' | 'sheet' | 'discard' | 'reorder' | 'label';
 
 /**
  * The live header: the session label, "{min} min · {n} sets", Finish session and the session
@@ -151,6 +152,22 @@ export function SessionHeader({ view }: { view: SessionView }) {
           <Portal>
             <Menu.Positioner>
               <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                <Menu.Item
+                  value="label"
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  cursor="pointer"
+                  onSelect={() => {
+                    setMenuOpen(false);
+                    setDialog('label');
+                  }}
+                >
+                  {view.session.label === ''
+                    ? sessionCopy.header.addLabel
+                    : sessionCopy.header.changeLabel}
+                </Menu.Item>
                 {view.cards.length >= 2 ? (
                   <Menu.Item
                     value="reorder"
@@ -204,6 +221,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
         </Menu.Root>
       </Flex>
       <ReorderSheet open={dialog === 'reorder'} view={view} onClose={closeDialog} />
+      <SessionLabelSheet open={dialog === 'label'} session={view.session} onClose={closeDialog} />
       {offered === 'none' ? null : (
         <FinishSheet
           open={dialog === 'sheet'}

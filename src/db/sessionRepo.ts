@@ -62,7 +62,8 @@ export async function recentLabels(database: TrainingDb, limit = 8): Promise<str
   const seen = new Set<string>();
   const labels: string[] = [];
   for (const session of sessions) {
-    if (seen.has(session.labelKey)) continue;
+    // An unlabeled session ('') is not a label to offer again.
+    if (session.labelKey === '' || seen.has(session.labelKey)) continue;
     seen.add(session.labelKey);
     labels.push(session.label);
     if (labels.length === limit) break;

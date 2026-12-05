@@ -213,6 +213,13 @@ describe('recentLabels', () => {
     expect(await recentLabels(database)).toEqual(['push', 'Pull', 'Legs']);
   });
 
+  it('skips unlabeled sessions', async () => {
+    const database = await freshDb();
+    await database.sessions.bulkPut([session('s1', 'Push', 1000), session('s2', '', 2000)]);
+
+    expect(await recentLabels(database)).toEqual(['Push']);
+  });
+
   it('returns at most 8 labels', async () => {
     const database = await freshDb();
     await database.sessions.bulkPut(

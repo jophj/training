@@ -34,6 +34,14 @@ export const sessionCopy = {
     finish: 'Finish session',
     menu: 'Session menu',
     discard: 'Discard session',
+    addLabel: 'Add label',
+    changeLabel: 'Change label',
+  },
+  /** The live-session label sheet; the field label, hint and recent heading are `start.*`. */
+  label: {
+    helper: 'Sessions with the same label are compared. Leave empty for no label.',
+    save: 'Save label',
+    failed: 'Label not saved. Try again.',
   },
   setCount: setCountText,
   /** The live-session reorder sheet; `moveUp`, `moveDown` and `moved` are shared with the editor. */
