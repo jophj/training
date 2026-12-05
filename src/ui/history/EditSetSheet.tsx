@@ -20,6 +20,7 @@ import {
   type SetPatch,
   updateSet,
 } from '../../app/commands/historyEdit';
+import { deleteLiveSet, updateLiveSet } from '../../app/commands/liveSetEdit';
 import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { newId } from '../../domain/ids';
@@ -69,7 +70,15 @@ export interface EditSetSheetProps {
   card: SessionCard;
   /** The set being edited (edit mode). */
   set?: SetEntry;
-  /** Every set of the session: one means deleting this set deletes the session. */
+  /**
+   * Where the set lives: a finished session in History (default) or the live session. The live
+   * scope is edit-only.
+   */
+  scope?: 'history' | 'live';
+  /**
+   * Every set of the session. In the history scope one set means deleting it deletes the session;
+   * the live scope never deletes the session.
+   */
   sessionSetCount: number;
   onClose: () => void;
   /** After a write, before the sheet closes. `sessionDeleted` is true when the session is gone. */
@@ -89,13 +98,17 @@ function setRow(id: string | null): HTMLElement | null {
  * Edits one past set, or adds one to a card of a past session. Three wheels and a set type as in
  * the Log-a-set sheet; Save waits for every wheel to come to rest. Edit mode writes only the fields
  * whose wheel or type changed (an off-grid imported value is never rounded) and never a timestamp;
- * it also holds the delete button. No rest timer starts from here.
+ * it also holds the delete button. No rest timer starts from here. In the live scope it edits a set
+ * of the active session through the live-session commands and requests no backup (logging a set
+ * requests none either); deleting a set there renumbers the card's later sets and never deletes
+ * the session.
  */
 export function EditSetSheet({
   open,
   mode,
   card,
   set,
+  scope = 'history',
   sessionSetCount,
   onClose,
   onDone,
@@ -131,6 +144,7 @@ export function EditSetSheet({
               mode={mode}
               card={card}
               set={set}
+              scope={scope}
               sessionSetCount={sessionSetCount}
               focusId={focusId}
               onClose={onClose}
@@ -143,12 +157,22 @@ export function EditSetSheet({
   );
 }
 
-interface BodyProps extends Omit<EditSetSheetProps, 'open'> {
+interface BodyProps extends Omit<EditSetSheetProps, 'open' | 'scope'> {
+  scope: 'history' | 'live';
   focusId: { current: string | null };
 }
 
 /** Mounted once per open: the card and set are read as they were when the sheet opened. */
-function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDone }: BodyProps) {
+function EditSetBody({
+  mode,
+  card,
+  set,
+  scope,
+  sessionSetCount,
+  focusId,
+  onClose,
+  onDone,
+}: BodyProps) {
   const opening = useRef({ card, set });
   const openedCard = opening.current.card;
   const openedSet = opening.current.set;
@@ -263,17 +287,21 @@ function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDon
           onClose();
           return;
         }
-        const outcome = await updateSet(db, openedSet.id, patch);
+        const outcome =
+          scope === 'live'
+            ? await updateLiveSet(db, openedSet.id, patch)
+            : await updateSet(db, openedSet.id, patch);
         if (outcome.kind === 'updated') {
-          void requestBackup('history-edit');
+          if (scope === 'history') void requestBackup('history-edit');
           onDone(historyCopy.detail.announce.updated(number), false);
           onClose();
         } else if (
           outcome.kind === 'unchanged' ||
           outcome.kind === 'not_found' ||
-          outcome.kind === 'session_active'
+          outcome.kind === 'session_active' ||
+          outcome.kind === 'not_active'
         ) {
-          // Nothing to write, or the set or session changed under the sheet: the live screen shows it.
+          // Nothing to write, or the set or session changed under the sheet: the screen shows it.
           onClose();
         } else {
           setFailed(true);
@@ -307,14 +335,20 @@ function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDon
     }
   }
 
+  // In the live scope one set never means deleting the session, so the per-set dialog always shows.
+  const onlySet = scope === 'history' && sessionSetCount === 1;
+
   async function onConfirmDelete() {
     if (!editing || deleting.current) return;
     deleting.current = true;
     setDeleteError(null);
     try {
-      const outcome = await deleteSet(db, openedSet.id);
+      const outcome =
+        scope === 'live'
+          ? await deleteLiveSet(db, openedSet.id)
+          : await deleteSet(db, openedSet.id);
       if (outcome.kind === 'deleted') {
-        void requestBackup('history-edit');
+        if (scope === 'history') void requestBackup('history-edit');
         setConfirmOpen(false);
         onDone(historyCopy.detail.announce.deleted, false);
         onClose();
@@ -323,14 +357,16 @@ function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDon
         setConfirmOpen(false);
         onDone('', true);
         onClose();
-      } else if (outcome.kind === 'not_found' || outcome.kind === 'session_active') {
+      } else if (
+        outcome.kind === 'not_found' ||
+        outcome.kind === 'session_active' ||
+        outcome.kind === 'not_active'
+      ) {
         setConfirmOpen(false);
         onClose();
       } else {
         setDeleteError(
-          sessionSetCount === 1
-            ? historyCopy.dialogs.deleteSession.failed
-            : historyCopy.dialogs.deleteSet.failed,
+          onlySet ? historyCopy.dialogs.deleteSession.failed : historyCopy.dialogs.deleteSet.failed,
         );
       }
     } finally {
@@ -338,7 +374,6 @@ function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDon
     }
   }
 
-  const onlySet = sessionSetCount === 1;
   const dialogLabels = onlySet ? historyCopy.dialogs.deleteOnlySet : historyCopy.dialogs.deleteSet;
   const spokenLoad = editing ? formatLoad(loadType, openedSet.weightCentikg) : '';
 

@@ -1,8 +1,10 @@
-import { Box, Grid, Text, VisuallyHidden } from '@chakra-ui/react';
+import { Box, chakra, Grid, Text, VisuallyHidden } from '@chakra-ui/react';
+import { useId } from 'react';
 import type { LoadType, SetEntry } from '../../db/schema';
 import type { GridRow } from '../../domain/session/gridRows';
 import { formatRir } from '../../domain/units';
 import { CheckIcon, NextSetIcon } from '../components/icons';
+import { historyCopy } from '../copy/history';
 import { sessionCopy } from '../copy/session';
 import { formatLoad } from '../copy/volume';
 
@@ -61,10 +63,13 @@ function LastCell({
   last,
   loadType,
   emphasized,
+  id,
 }: {
   last: SetEntry | null;
   loadType: LoadType;
   emphasized: boolean;
+  /** Lands on the hidden text, so a button around the row can name it with aria-describedby. */
+  id?: string;
 }) {
   if (last === null) return <Box />;
   const load = formatLoad(loadType, last.weightCentikg);
@@ -83,7 +88,7 @@ function LastCell({
         <BreakableLoad text={sessionCopy.card.lastLoadReps(load, last.reps)} />
       </Text>
       <Text aria-hidden="true">{`${prefix}${sessionCopy.card.lastRir(rir)}`}</Text>
-      <VisuallyHidden>
+      <VisuallyHidden id={id}>
         {sessionCopy.card.lastA11y(spoken, last.reps, rir, last.kind)}
       </VisuallyHidden>
     </Box>
@@ -119,50 +124,93 @@ function SetCell({ row }: { row: GridRow }) {
 
 /**
  * One row of the set grid: logged (this session's set), pending (still to do from last time) or
- * next (the first pending row). Not interactive: a logged set is corrected in History.
+ * next (the first pending row). A logged row is a 48px button that opens the Edit-set sheet for its
+ * set; its name carries the whole set and its description last time's set. Pending and next rows
+ * are not interactive.
  */
-export function SetRow({ row, loadType }: { row: GridRow; loadType: LoadType }) {
+export function SetRow({
+  row,
+  loadType,
+  onEdit,
+}: {
+  row: GridRow;
+  loadType: LoadType;
+  onEdit: (set: SetEntry) => void;
+}) {
   const set = row.current;
-  return (
-    <Grid
-      as="li"
-      templateColumns={SET_ROW_COLUMNS}
-      columnGap="2"
-      alignItems="center"
-      minH="40px"
-      fontFamily="heading"
-      fontSize="16px"
-      fontWeight="semibold"
-    >
-      <SetCell row={row} />
-      <LastCell last={row.last} loadType={loadType} emphasized={row.state === 'next'} />
-      {set === null ? (
-        <>
-          <Text color="fg.subtle" aria-hidden="true">
-            {DASH}
-          </Text>
-          <Text color="fg.subtle" aria-hidden="true">
-            {DASH}
-          </Text>
-          <Text color="fg.subtle" aria-hidden="true">
-            {DASH}
-          </Text>
-          {row.state === 'next' ? (
-            <NextSetIcon color="fg" label={sessionCopy.card.nextSet} />
-          ) : (
-            <Box />
+  const lastId = useId();
+
+  if (set !== null) {
+    return (
+      <Box as="li">
+        <chakra.button
+          type="button"
+          data-set-id={set.id}
+          onClick={() => onEdit(set)}
+          aria-label={historyCopy.detail.setRowLabel(
+            row.n,
+            formatLoad(loadType, set.weightCentikg),
+            set.reps,
+            formatRir(set.rirHalves),
+            set.kind,
           )}
-        </>
-      ) : (
-        <>
+          aria-describedby={row.last !== null ? lastId : undefined}
+          display="grid"
+          gridTemplateColumns={SET_ROW_COLUMNS}
+          columnGap="2"
+          alignItems="center"
+          w="full"
+          minH="48px"
+          fontFamily="heading"
+          fontSize="16px"
+          fontWeight="semibold"
+          borderRadius="md"
+          textAlign="left"
+          cursor="pointer"
+          touchAction="manipulation"
+          _active={{ bg: 'bg.muted' }}
+          _focusVisible={{
+            outline: '2px solid',
+            outlineColor: 'accent.solid',
+            outlineOffset: '-2px',
+          }}
+        >
+          <SetCell row={row} />
+          <LastCell last={row.last} loadType={loadType} emphasized={false} id={lastId} />
           <Text>
             <BreakableLoad text={formatLoad(loadType, set.weightCentikg)} />
           </Text>
           <Text>{set.reps}</Text>
           <Text>{formatRir(set.rirHalves)}</Text>
           <CheckIcon color="accent.fg" label={sessionCopy.card.logged} />
-        </>
-      )}
+        </chakra.button>
+      </Box>
+    );
+  }
+
+  return (
+    <Grid
+      as="li"
+      templateColumns={SET_ROW_COLUMNS}
+      columnGap="2"
+      alignItems="center"
+      minH="48px"
+      fontFamily="heading"
+      fontSize="16px"
+      fontWeight="semibold"
+    >
+      <SetCell row={row} />
+      <LastCell last={row.last} loadType={loadType} emphasized={row.state === 'next'} />
+      <Text color="fg.subtle" aria-hidden="true">
+        {DASH}
+      </Text>
+      <Text color="fg.subtle" aria-hidden="true">
+        {DASH}
+      </Text>
+      <Text color="fg.subtle" aria-hidden="true">
+        {DASH}
+      </Text>
+      {row.state === 'next' ? <NextSetIcon color="fg" label={sessionCopy.card.nextSet} /> : <Box />}
     </Grid>
   );
 }
