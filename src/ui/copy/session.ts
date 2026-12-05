@@ -53,6 +53,7 @@ export const sessionCopy = {
     add: 'Add exercise',
     unknownExercise: 'Unknown exercise',
     addFailed: 'Exercise could not be added. Try again.',
+    removeFailed: 'Exercise could not be removed. Try again.',
   },
   dialogs: {
     discard: {

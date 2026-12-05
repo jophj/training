@@ -1,4 +1,4 @@
-import { Box, chakra, Flex, Stack } from '@chakra-ui/react';
+import { Box, chakra, Flex, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
@@ -58,6 +58,8 @@ function SessionBody({ view }: { view: SessionView }) {
   } | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // Failure text for removing a card that has no sets (no dialog is open to carry it).
+  const [quickRemoveError, setQuickRemoveError] = useState<string | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
   const editing = useRef(false);
   const expandedId =
@@ -154,7 +156,10 @@ function SessionBody({ view }: { view: SessionView }) {
   function onRemove(card: SessionCard) {
     // A card with no sets loses nothing, so it goes at once; with sets the user confirms first.
     if (card.sets.length === 0) {
-      void removeCard(card.sessionExercise.id);
+      setQuickRemoveError(null);
+      void removeCard(card.sessionExercise.id).then((gone) => {
+        if (!gone) setQuickRemoveError(sessionCopy.card.removeFailed);
+      });
       return;
     }
     setRemoveTarget({
@@ -213,6 +218,11 @@ function SessionBody({ view }: { view: SessionView }) {
             </Box>
           );
         })}
+        {quickRemoveError !== null ? (
+          <Text fontSize="13px" color="danger.fg" role="alert">
+            {quickRemoveError}
+          </Text>
+        ) : null}
         <chakra.button
           type="button"
           onClick={openAdd}
