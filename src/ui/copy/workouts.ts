@@ -13,6 +13,11 @@ export const workoutsCopy = {
     editLabel: (name: string) => `Edit ${name}`,
     start: 'Start',
     startLabel: (name: string) => `Start ${name}`,
+    /** '5 exercises · last Mon 30 Nov · 7,850 kg'. */
+    metaLast: (n: number, date: string, volumeKgText: string) =>
+      `${exerciseCount(n)} \u00b7 last ${date} \u00b7 ${volumeKgText} kg`,
+    /** '5 exercises · not done yet'. */
+    metaNever: (n: number) => `${exerciseCount(n)} \u00b7 not done yet`,
     emptyHeading: 'No saved workouts.',
     emptyBody:
       'Create one with New workout, or open a finished session in History and save it as a workout.',

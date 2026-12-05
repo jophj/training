@@ -86,7 +86,7 @@ describe('Create a saved workout from Train (TMPL-01, SESS-04)', () => {
     expect(
       await screen.findByRole('link', { name: workoutsCopy.list.editLabel('Push') }),
     ).toBeTruthy();
-    expect(await screen.findByText(workoutsCopy.exerciseCount(2))).toBeTruthy();
+    expect(await screen.findByText(workoutsCopy.list.metaNever(2))).toBeTruthy();
     const rows = await db.templates.toArray();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ name: 'Push', label: 'Push', labelKey: 'push' });

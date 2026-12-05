@@ -1,12 +1,14 @@
 import { Button, chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'wouter';
 import { startFromTemplate } from '../../app/commands/startFromTemplate';
 import { db } from '../../db/schema';
 import { listSavedWorkouts, type SavedWorkoutRow } from '../../db/templateRepo';
+import { wholeKg } from '../../domain/stats/volume';
 import { PlusIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
+import { formatSessionDate, formatVolumeKg } from '../copy/volume';
 import { workoutsCopy } from '../copy/workouts';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
@@ -24,12 +26,22 @@ type RowProps = {
 };
 
 function SavedWorkoutRowView({ row, onStart, starting }: RowProps) {
-  const { template, exerciseCount } = row;
+  const { template, exerciseCount, last } = row;
+  const metaId = useId();
+  const meta =
+    last === null
+      ? workoutsCopy.list.metaNever(exerciseCount)
+      : workoutsCopy.list.metaLast(
+          exerciseCount,
+          formatSessionDate(last.localDate),
+          formatVolumeKg(wholeKg(last.volumeCentikg)),
+        );
   return (
     <Flex bg="bg.panel" borderRadius="2xl" p="4" minH="20" gap="4" align="center">
       <RowLink
         href={`/workouts/${template.id}`}
         aria-label={workoutsCopy.list.editLabel(template.name)}
+        aria-describedby={metaId}
         flex="1"
         minW="0"
         textDecoration="none"
@@ -40,8 +52,9 @@ function SavedWorkoutRowView({ row, onStart, starting }: RowProps) {
           <Heading as="h3" fontFamily="heading" fontSize="20px" fontWeight="semibold" truncate>
             {template.name}
           </Heading>
-          <Text fontSize="13px" color="fg.muted">
-            {workoutsCopy.exerciseCount(exerciseCount)}
+          {/* Wraps to two lines at 360px and the row grows; the name above stays on one line. */}
+          <Text id={metaId} fontSize="13px" color="fg.muted" lineClamp="2">
+            {meta}
           </Text>
         </Stack>
       </RowLink>
