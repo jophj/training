@@ -1,4 +1,5 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react';
+import { formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
 import { remainderDisplay, wholeKg } from '../../domain/stats/volume';
 import { formatSessionDate, formatVolumeKg, volumeCopy } from '../copy/volume';
 import type { ExerciseComparisonData } from '../hooks/useExerciseComparison';
@@ -53,10 +54,35 @@ export function ExerciseComparison({ data }: { data: ExerciseComparisonData }) {
     );
   }
 
+  const thisTenths = current.topE1rmTenths;
+  const lastTenths = last?.figures.topE1rmTenths ?? null;
+  // A missing side reads a dash; the line is absent when neither side has an eligible set. The
+  // difference never changes colour with its sign.
+  const e1rmLine =
+    thisTenths === null && lastTenths === null ? null : (
+      <HStack align="baseline" columnGap="2" rowGap="1" flexWrap="wrap">
+        <Text fontSize="13px" color="fg.muted">
+          {copy.e1rmLabel}
+        </Text>
+        <Text fontFamily="heading" fontSize="16px" fontWeight="semibold">
+          {thisTenths === null ? copy.missing : formatTenths(thisTenths)}
+        </Text>
+        <Text fontSize="13px" color="fg.muted">
+          {copy.e1rmLast(lastTenths === null ? copy.missing : formatTenths(lastTenths))}
+        </Text>
+        {thisTenths !== null && lastTenths !== null ? (
+          <Text ml="auto" fontSize="13px" fontWeight="semibold">
+            {formatDeltaTenths(thisTenths, lastTenths)}
+          </Text>
+        ) : null}
+      </HStack>
+    );
+
   return (
     <Stack gap="1">
       {volumeLine}
       {bar}
+      {e1rmLine}
       <Text fontSize="13px" color="fg.muted">
         {last === null
           ? copy.noHistory

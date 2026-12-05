@@ -67,5 +67,8 @@ export const volumeCopy = {
     over: (kg: string) => `+${kg}`,
     toGoLabel: (kg: string) => `${kg} kg to go`,
     overLabel: (kg: string) => `${kg} kg more than last time`,
+    e1rmLabel: 'Top set e1RM',
+    e1rmLast: (value: string) => `/ ${value} kg`,
+    missing: '\u2014',
   },
 } as const;

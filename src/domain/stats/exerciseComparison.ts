@@ -1,5 +1,6 @@
 import type { LoadType, SetEntry } from '../../db/schema';
-import { isWorkingSet, volumeCentikg } from './volume';
+import { topE1rmTenths } from './e1rm';
+import { effectiveLoadCentikg, isWorkingSet, volumeCentikg } from './volume';
 
 // Per-exercise figures for the expanded card (LOG-04, EXER-04). Integers in centikg until display.
 
@@ -24,7 +25,9 @@ export function exerciseFigures(
 ): ExerciseFigures {
   return {
     volumeCentikg: volumeCentikg(sets, () => loadType, bodyweightCentikg),
-    topE1rmTenths: null,
+    topE1rmTenths: topE1rmTenths(sets, (entry) =>
+      effectiveLoadCentikg(loadType, entry.weightCentikg, bodyweightCentikg),
+    ),
     workingCount: sets.filter(isWorkingSet).length,
   };
 }
