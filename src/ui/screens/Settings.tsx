@@ -38,7 +38,9 @@ export function Settings() {
 
   const sessions = useLiveQuery(() => db.sessions.count(), []) ?? 0;
   const sets = useLiveQuery(() => db.sets.count(), []) ?? 0;
-  const exercises = useLiveQuery(() => db.exercises.count(), []) ?? 0;
+  // Custom exercises only: the bundled catalogue would otherwise read as 739.
+  const exercises =
+    useLiveQuery(() => db.exercises.where('source').equals('custom').count(), []) ?? 0;
   const firstLaunch = useLiveQuery(() => db.meta.get('firstLaunchAt'), []);
   const firstLaunchAt = typeof firstLaunch?.value === 'number' ? firstLaunch.value : null;
 
