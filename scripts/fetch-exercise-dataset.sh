@@ -38,9 +38,15 @@ if verified; then
   exit 0
 fi
 
-# Remove only the exact destination path, then start from an empty directory.
+# Only ever delete a directory this script created (it carries the marker file) or an empty one.
+# Anything else, such as a home directory or a repo folder passed by mistake, is refused.
+MARKER='.fetched-by-fetch-exercise-dataset'
+if [ -e "$DEST" ] && [ ! -f "$DEST/$MARKER" ] && [ -n "$(ls -A -- "$DEST" 2>/dev/null)" ]; then
+  fail "refusing to overwrite non-empty $DEST that this script did not create"
+fi
 rm -rf -- "$DEST"
 mkdir -p -- "$DEST"
+: > "$DEST/$MARKER"
 
 download() {
   curl -fsSL --retry 2 -o "$DEST/$2" "${BASE}$1" || {
