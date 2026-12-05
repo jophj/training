@@ -52,3 +52,43 @@ export async function findBaseline(
 export function loadBodyweights(database: TrainingDb): Promise<Bodyweight[]> {
   return database.bodyweights.orderBy('measuredAt').toArray();
 }
+
+/** The newest finished session that contains an exercise, with that exercise's sets from it. */
+export type LastTime = { session: Session; sets: SetEntry[] };
+
+/**
+ * The last time an exercise was done (LOG-04): the newest finished session containing it under any
+ * label, with its sets in set order, warm-ups included. This is the same walk as `lastTimeSets`
+ * (the wheel prefill): the exercise's sets newest first through `[exerciseId+loggedAt]`, skipping
+ * `excludeSessionId` and sessions that are not finished, so the card figures and the prefill never
+ * name different sessions. The cursor stops at the first qualifying set instead of reading every
+ * set the exercise ever had. Null when the exercise has never been done. Throws on Dexie errors;
+ * callers catch.
+ */
+export async function lastTimeFor(
+  database: TrainingDb,
+  exerciseId: string,
+  excludeSessionId: string,
+): Promise<LastTime | null> {
+  const finishedIds = new Set(
+    await database.sessions.where('status').equals('finished').primaryKeys(),
+  );
+  const newest = await database.sets
+    .where('[exerciseId+loggedAt]')
+    .between([exerciseId, Dexie.minKey], [exerciseId, Dexie.maxKey])
+    .reverse()
+    .filter((entry) => entry.sessionId !== excludeSessionId && finishedIds.has(entry.sessionId))
+    .first();
+  if (newest === undefined) {
+    return null;
+  }
+  const session = await database.sessions.get(newest.sessionId);
+  if (session === undefined) {
+    return null;
+  }
+  const sets = await database.sets
+    .where('sessionExerciseId')
+    .equals(newest.sessionExerciseId)
+    .toArray();
+  return { session, sets: sets.sort((a, b) => a.index - b.index) };
+}
