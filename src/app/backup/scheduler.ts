@@ -11,7 +11,8 @@ export type BackupReason =
   | 'import'
   | 'session-finished'
   | 'history-edit'
-  | 'settings-change';
+  | 'settings-change'
+  | 'workout-change';
 
 /** Default quiet period between the last data change and the write (D-03). */
 export const BACKUP_DEBOUNCE_MS = 3000;

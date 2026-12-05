@@ -104,3 +104,35 @@ export function TrashIcon(props: GlyphProps) {
     </Glyph>
   );
 }
+
+export function ArrowUpIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </Glyph>
+  );
+}
+
+export function ArrowDownIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M12 5v14M19 12l-7 7-7-7" />
+    </Glyph>
+  );
+}
+
+export function ChevronRightIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </Glyph>
+  );
+}
+
+export function BackIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M15 18l-6-6 6-6" />
+    </Glyph>
+  );
+}
