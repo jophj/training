@@ -1,7 +1,7 @@
 import { Box, Button, chakra, Flex, Heading, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
 import { useRef, useState } from 'react';
-import type { SetEntry } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
+import { nextSetIndex } from '../../domain/session/sets';
 import { formatKg, formatRir } from '../../domain/units';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
@@ -18,10 +18,6 @@ export interface ExerciseCardProps {
 /** The exercise's name, or a neutral placeholder when its row is missing. */
 function cardName(card: SessionCard): string {
   return card.exercise?.name ?? sessionCopy.card.unknownExercise;
-}
-
-function nextSetNumber(sets: readonly SetEntry[]): number {
-  return sets.reduce((max, entry) => Math.max(max, entry.index), -1) + 2;
 }
 
 /**
@@ -113,7 +109,7 @@ export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
         bottom={`calc(${insetBottom} + 16px)`}
         onClick={() => setSheetOpen(true)}
       >
-        {sessionCopy.card.logSet(nextSetNumber(card.sets))}
+        {sessionCopy.card.logSet(nextSetIndex(card.sets) + 1)}
       </Button>
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
       <LogSetSheet

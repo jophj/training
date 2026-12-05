@@ -11,18 +11,24 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { logSet } from '../../app/commands/logSet';
+import { lastTimeSets } from '../../db/prefillRepo';
 import { db, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { newId } from '../../domain/ids';
+import { type Prefill, prefillSet } from '../../domain/session/prefill';
+import { nextSetIndex, stickyKind } from '../../domain/session/sets';
 import {
   formatKg,
   formatRir,
   KG_ITEMS,
   KG_STEP_CENTI,
+  kgIndex,
   REPS_ITEMS,
   RIR_ITEMS,
+  repsIndex,
+  rirIndex,
 } from '../../domain/units';
 import { hapticLogged } from '../../platform/haptics';
 import { Wheel, type WheelHandle } from '../components/Wheel';
@@ -46,11 +52,31 @@ const KIND_ORDER: readonly SetKind[] = ['normal', 'warmup', 'drop'];
 
 type Indexes = { kg: number; reps: number; rir: number };
 
-// Wheel positions until the prefill plan takes over: 0 kg, 8 reps, RIR 2.
-const FALLBACK_INDEXES: Indexes = { kg: 0, reps: 7, rir: 4 };
+// Placeholder height (label row plus the wheel rows) while the prefill is read; matches the wheel.
+function wheelAreaHeight(): number {
+  return 24 + (typeof window !== 'undefined' && window.innerHeight < 700 ? 3 : 5) * 56;
+}
 
-function nextSetNumber(sets: readonly SetEntry[]): number {
-  return sets.reduce((max, entry) => Math.max(max, entry.index), -1) + 2;
+/** The prefill-source line: where the wheel values came from, as recorded, and nothing else. */
+function sourceLine(prefill: Prefill): string {
+  const { source } = prefill;
+  switch (source.kind) {
+    case 'last-time':
+      return loggingCopy.sheet.prefillLastTime(
+        source.setNumber,
+        formatKg(source.set.weightCentikg),
+        source.set.reps,
+        formatRir(source.set.rirHalves),
+      );
+    case 'previous':
+      return loggingCopy.sheet.prefillPrevious(
+        formatKg(source.set.weightCentikg),
+        source.set.reps,
+        formatRir(source.set.rirHalves),
+      );
+    default:
+      return loggingCopy.sheet.prefillDefault;
+  }
 }
 
 export interface LogSetSheetProps {
@@ -101,18 +127,105 @@ interface BodyProps {
   onLogged: (set: SetEntry) => void;
 }
 
-/** Mounted once per open, so the set id and the wheel positions are fresh each time. */
+/**
+ * Mounted once per open, so the set id is fresh each time. The wheels mount after the prefill has
+ * been read, so each is positioned once and never jumps.
+ */
 function LogSetBody({ card, onClose, onLogged }: BodyProps) {
   const name = card.exercise?.name ?? sessionCopy.card.unknownExercise;
-  const setNumber = nextSetNumber(card.sets);
-
+  // The card as it was when the sheet opened: the set number, the prefill and the set type are
+  // decided once, not on every live update (the card re-renders as soon as the set is written).
+  const opening = useRef(card);
+  const setIndex = nextSetIndex(opening.current.sets);
   // Minted when the sheet opens: a double tap or a retry returns `duplicate` and never writes twice.
   const [setId] = useState(newId);
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const opened = opening.current;
+    async function load() {
+      let lastTime: SetEntry[] = [];
+      try {
+        lastTime = await lastTimeSets(
+          db,
+          opened.sessionExercise.exerciseId,
+          opened.sessionExercise.sessionId,
+        );
+      } catch {
+        // No history is readable: the wheels open on the previous set or the default.
+      }
+      if (!cancelled) {
+        setPrefill(
+          prefillSet({
+            lastTimeSets: lastTime,
+            sessionSets: opened.sets,
+            setIndex: nextSetIndex(opened.sets),
+            exercise: opened.exercise,
+          }),
+        );
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <Drawer.Body
+      display="flex"
+      flexDirection="column"
+      gap="4"
+      px="4"
+      pt="5"
+      pb={`max(${insetBottom}, 24px)`}
+      overflow="visible"
+    >
+      <Stack gap="1">
+        <Drawer.Title asChild>
+          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+            {loggingCopy.sheet.title(name, setIndex + 1)}
+          </Heading>
+        </Drawer.Title>
+        <Text fontSize="13px" color="fg.muted" minH="16px">
+          {prefill ? sourceLine(prefill) : null}
+        </Text>
+      </Stack>
+      {prefill ? (
+        <LogSetForm
+          card={card}
+          prefill={prefill}
+          setId={setId}
+          initialKind={stickyKind(opening.current.sets)}
+          onClose={onClose}
+          onLogged={onLogged}
+        />
+      ) : (
+        <Box h={`${wheelAreaHeight()}px`} aria-hidden="true" />
+      )}
+    </Drawer.Body>
+  );
+}
+
+interface FormProps extends BodyProps {
+  prefill: Prefill;
+  setId: string;
+  initialKind: SetKind;
+}
+
+/** The wheels, the set type, the hints and the Log button. */
+function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: FormProps) {
   const kgRef = useRef<WheelHandle>(null);
   const repsRef = useRef<WheelHandle>(null);
   const rirRef = useRef<WheelHandle>(null);
-  const [indexes, setIndexes] = useState<Indexes>(FALLBACK_INDEXES);
-  const [kind, setKind] = useState<SetKind>('normal');
+  const [initial] = useState<Indexes>(() => ({
+    kg: kgIndex(prefill.weightCentikg),
+    reps: repsIndex(prefill.reps),
+    rir: rirIndex(prefill.rirHalves),
+  }));
+  const [indexes, setIndexes] = useState<Indexes>(initial);
+  const [kind, setKind] = useState<SetKind>(initialKind);
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -179,26 +292,7 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
   }
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-      overflow="visible"
-    >
-      <Stack gap="1">
-        <Drawer.Title asChild>
-          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-            {loggingCopy.sheet.title(name, setNumber)}
-          </Heading>
-        </Drawer.Title>
-        <Text fontSize="13px" color="fg.muted">
-          {loggingCopy.sheet.prefillDefault}
-        </Text>
-      </Stack>
-
+    <>
       <Box position="relative">
         <Box
           position="absolute"
@@ -218,7 +312,7 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
             label={loggingCopy.columns.kg}
             ariaName={loggingCopy.wheelNames.kg}
             count={KG_ITEMS}
-            initialIndex={FALLBACK_INDEXES.kg}
+            initialIndex={initial.kg}
             format={kgFormat}
             valueText={kgValueText}
             numeric={kgNumeric}
@@ -230,7 +324,7 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
             label={loggingCopy.columns.reps}
             ariaName={loggingCopy.wheelNames.reps}
             count={REPS_ITEMS}
-            initialIndex={FALLBACK_INDEXES.reps}
+            initialIndex={initial.reps}
             format={repsFormat}
             valueText={repsValueText}
             numeric={repsNumeric}
@@ -242,7 +336,7 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
             label={loggingCopy.columns.rir}
             ariaName={loggingCopy.wheelNames.rir}
             count={RIR_ITEMS}
-            initialIndex={FALLBACK_INDEXES.rir}
+            initialIndex={initial.rir}
             format={rirFormat}
             valueText={rirValueText}
             numeric={rirNumeric}
@@ -308,6 +402,6 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
           </chakra.span>
         </Button>
       </Flex>
-    </Drawer.Body>
+    </>
   );
 }
