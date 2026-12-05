@@ -10,7 +10,7 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Session
 
 - [ ] **SESS-01**: User can start an improvised session by typing an exercise name and selecting it from the autocomplete, without creating a plan first
-- [ ] **SESS-02**: User picks or types a session label at start (existing labels suggested). Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other.
+- [x] **SESS-02**: User picks or types a session label at start (existing labels suggested). Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other.
 - [ ] **SESS-03**: User can start a session from a saved workout, and its exercises appear in the saved order
 - [ ] **SESS-04**: Start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration)
 - [ ] **SESS-05**: During a session, user sees a volume bar comparing current volume against the last finished session with the same label, with kg remaining and a marker at last session's total. The first session of a label shows a clear no-baseline state.
@@ -126,7 +126,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | SESS-01 | Phase 2 | Pending |
-| SESS-02 | Phase 2 | Pending |
+| SESS-02 | Phase 2 | Complete |
 | SESS-03 | Phase 4 | Pending |
 | SESS-04 | Phase 4 | Pending |
 | SESS-05 | Phase 3 | Pending |
