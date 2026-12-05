@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { updateSet } from '../../app/commands/historyEdit';
 import { bootDatabase } from '../../db/boot';
 import {
   db,
@@ -10,6 +11,7 @@ import {
   type SetEntry,
 } from '../../db/schema';
 import { App } from '../App';
+import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
 const PRESS: Exercise = {
@@ -142,5 +144,34 @@ describe('Last-session card on Train (SESS-04)', () => {
     );
     expect(screen.getByRole('group', { name: '17 sets' }).textContent).toBe('17sets');
     expect(screen.getByRole('group', { name: 'Duration 58 min' }).textContent).toBe('58min');
+  });
+
+  it('shows the new volume after a history edit without a reload', async () => {
+    await db.sessions.put(pull());
+    await db.sessionExercises.put(card('pull-1'));
+    await seedPull();
+    render(<App />);
+    await screen.findByRole('group', { name: 'Volume 8,120 kg' });
+
+    // The 55 kg x 8 set becomes 65 kg x 8: +10 kg x 8 reps = 80 kg more volume.
+    const outcome = await updateSet(db, 'pull-1-w16', { weightCentikg: 6500 });
+
+    expect(outcome).toEqual({ kind: 'updated' });
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Volume 8,200 kg' })).toBeTruthy(),
+    );
+    expect(screen.queryByRole('group', { name: 'Volume 8,120 kg' })).toBeNull();
+  });
+
+  it('renders no card when only an active session exists', async () => {
+    await db.sessions.put(pull({ id: 'live', status: 'active', endedAt: null }));
+    await db.sessionExercises.put(card('live'));
+    await seedPull('live');
+
+    render(<App />);
+
+    await screen.findByText(sessionCopy.train.resume);
+    expect(screen.queryByRole('link', { name: /^Open last session/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: /^Volume/ })).toBeNull();
   });
 });

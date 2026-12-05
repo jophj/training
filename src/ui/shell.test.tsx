@@ -5,8 +5,10 @@ import { startSession } from '../app/commands/startSession';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
+import { sessionCopy } from './copy/session';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
+import { workoutsCopy } from './copy/workouts';
 import { render } from './test/render';
 
 // The web is the default; the Back-button tests below flip this to run as the Android app.
@@ -65,6 +67,21 @@ describe('bottom-nav shell', () => {
     expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBeNull();
   });
 
+  it('shows on Train the Improvise block and empty Saved workouts, with no placeholder or card', async () => {
+    render(<App />);
+
+    expect(
+      await screen.findByRole('button', { name: sessionCopy.train.improviseName }),
+    ).toBeTruthy();
+    const main = screen.getByRole('main');
+    const eyebrow = within(main).getByRole('heading', { level: 1 }).previousElementSibling;
+    expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
+    expect(await within(main).findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
+    expect(within(main).getByRole('heading', { name: workoutsCopy.list.heading })).toBeTruthy();
+    expect(within(main).queryByRole('link', { name: /^Open last session/ })).toBeNull();
+    expect(main.textContent).not.toContain('No sessions yet.');
+  });
+
   it('opens Workouts from the nav with its title and one empty line', async () => {
     render(<App />);
     fireEvent.click(navLink(shellCopy.nav.workouts));
@@ -90,10 +107,9 @@ describe('bottom-nav shell', () => {
     expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBe('page');
   });
 
-  it('shows a date eyebrow and exactly one empty-state line on every tab', async () => {
+  it('shows a date eyebrow and exactly one empty-state line on Workouts and Stats', async () => {
     render(<App />);
     const tabs = [
-      { tab: shellCopy.nav.train, empty: shellCopy.train.empty },
       { tab: shellCopy.nav.workouts, empty: shellCopy.workouts.empty },
       { tab: shellCopy.nav.stats, empty: shellCopy.stats.empty },
     ];
