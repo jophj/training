@@ -241,3 +241,193 @@ describe('Exercise card comparison (LOG-04)', () => {
     });
   });
 });
+
+describe('Collapsed exercise card and empty states (LOG-04)', () => {
+  const ROW: Exercise = {
+    ...BENCH,
+    id: 'test:row',
+    name: 'Test Row',
+    nameKey: 'test row',
+    primaryMuscle: 'lats',
+  };
+
+  beforeEach(async () => {
+    setCounter = 0;
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([BENCH, ROW]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00'));
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  /** The comparison slot of the expanded card; the session volume card repeats the same numbers. */
+  async function slot(lastLine: string): Promise<HTMLElement> {
+    const line = await screen.findByText(lastLine);
+    const element = line.parentElement;
+    if (element === null) throw new Error('comparison slot missing');
+    return element;
+  }
+
+  /**
+   * An active session whose first card (`exerciseId`, with `sets`) is collapsed: a second card
+   * holds the most recently logged set, so it opens expanded.
+   */
+  async function seedCollapsed(exerciseId: string, sets: readonly SetEntry[]) {
+    await seedActive(exerciseId, sets);
+    await db.sessionExercises.put({
+      id: 'live-se1',
+      sessionId: 'live',
+      exerciseId: ROW.id,
+      order: 1,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+    await db.sets.put({
+      ...set('live', 60, 10, 3, 'normal', ROW.id),
+      id: 'row-set',
+      sessionExerciseId: 'live-se1',
+      loggedAt: Date.now(),
+    });
+  }
+
+  it('summarises uniform last-time sets on one line and counts working sets done', async () => {
+    await seedFinished(BENCH.id, [
+      set('last', 30, 10, 1),
+      set('last', 30, 10, 1),
+      set('last', 30, 10, 1),
+    ]);
+    await seedCollapsed(BENCH.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Last: 3 × 10 @ 30 kg · RIR 1')).toBeTruthy();
+    expect(screen.getByLabelText('0 of 3 working sets').textContent).toBe('0/3');
+  });
+
+  it('counts the working sets done so far', async () => {
+    await seedFinished(BENCH.id, LAST_BENCH());
+    await seedCollapsed(BENCH.id, [
+      set('live', 80, 8, 2),
+      set('live', 80, 8, 2, 'warmup'),
+      set('live', 80, 8, 2),
+    ]);
+    render(<App />);
+
+    expect((await screen.findByLabelText('2 of 4 working sets')).textContent).toBe('2/4');
+  });
+
+  it('keeps counting past last time', async () => {
+    await seedFinished(BENCH.id, LAST_BENCH());
+    await seedCollapsed(
+      BENCH.id,
+      Array.from({ length: 5 }, () => set('live', 80, 8, 2)),
+    );
+    render(<App />);
+
+    expect((await screen.findByLabelText('5 of 4 working sets')).textContent).toBe('5/4');
+  });
+
+  it('summarises mixed last-time sets with the heaviest one', async () => {
+    await seedFinished(BENCH.id, LAST_BENCH());
+    await seedCollapsed(BENCH.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Last: 4 sets, top 80 kg × 8 · RIR 2')).toBeTruthy();
+  });
+
+  it('says warm-up sets only and keeps the plain count when last time had no working set', async () => {
+    await seedFinished(BENCH.id, [set('last', 40, 10, 4, 'warmup')]);
+    await seedCollapsed(BENCH.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Last: warm-up sets only')).toBeTruthy();
+    expect(screen.getByText('No sets')).toBeTruthy();
+  });
+
+  it('writes bodyweight loads as BW+added', async () => {
+    const PULL: Exercise = {
+      ...BENCH,
+      id: 'test:pull',
+      name: 'Test Pull-up',
+      nameKey: 'test pull-up',
+      loadType: 'bodyweight',
+    };
+    await db.exercises.put(PULL);
+    await seedFinished(PULL.id, [
+      set('last', 10, 8, 0, 'normal', PULL.id),
+      set('last', 10, 8, 0, 'normal', PULL.id),
+    ]);
+    await seedCollapsed(PULL.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Last: 2 × 8 @ BW+10 · RIR 0')).toBeTruthy();
+  });
+
+  it('keeps the plain set count and no summary when the exercise has no last time', async () => {
+    await seedCollapsed(BENCH.id, [set('live', 80, 8, 2), set('live', 80, 8, 2)]);
+    render(<App />);
+
+    expect(await screen.findByText('2 sets')).toBeTruthy();
+    expect(screen.queryByText(/^Last:/)).toBeNull();
+    expect(screen.queryByLabelText(/working sets/)).toBeNull();
+  });
+
+  it('says there are no earlier sets, with no volume line or bar, for a new exercise', async () => {
+    await seedActive(BENCH.id, []);
+    render(<App />);
+
+    const card = within(await slot('No earlier sets for this exercise.'));
+    expect(card.queryByText(/ kg/)).toBeNull();
+    expect(card.queryByTestId('volume-bar-fill')).toBeNull();
+    expect(card.queryByText('Top set e1RM')).toBeNull();
+  });
+
+  it('shows the current volume alone when the exercise has sets but no last time', async () => {
+    await seedActive(BENCH.id, [set('live', 80, 8, 2)]);
+    render(<App />);
+
+    const card = within(await slot('No earlier sets for this exercise.'));
+    expect(card.getByText('640 kg')).toBeTruthy();
+    expect(card.queryByTestId('volume-bar-fill')).toBeNull();
+  });
+
+  it('shows the current volume alone, with no bar, when last time had no working volume', async () => {
+    await seedFinished(BENCH.id, [set('last', 40, 10, 4, 'warmup')]);
+    await seedActive(BENCH.id, [set('live', 80, 8, 2)]);
+    render(<App />);
+
+    const card = within(await slot('Last: Mon 30 Nov · 0 sets'));
+    expect(card.getByText('640 kg')).toBeTruthy();
+    expect(card.queryByText(/to go/)).toBeNull();
+    expect(card.queryByTestId('volume-bar-fill')).toBeNull();
+  });
+
+  it('shows +n instead of kg to go once last time is passed', async () => {
+    await seedFinished(BENCH.id, [set('last', 80, 8, 2)]);
+    await seedActive(BENCH.id, [set('live', 80, 8, 2), set('live', 80, 2, 2)]);
+    render(<App />);
+
+    const card = within(await slot('Last: Mon 30 Nov · 1 set'));
+    expect(card.getByText('+160')).toBeTruthy();
+    expect(card.getByLabelText('160 kg more than last time')).toBeTruthy();
+  });
+
+  it('offsets the sticky Log set button with --session-sticky-bottom and the safe area as fallback', async () => {
+    await seedActive(BENCH.id, []);
+    render(<App />);
+    await screen.findByRole('button', { name: 'Log set 1' });
+
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((element) => element.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(
+      /bottom:\s*var\(--session-sticky-bottom,\s*calc\(env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*16px\)\)/,
+    );
+  });
+});

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { findBaseline, loadBodyweights } from './comparisonRepo';
+import { findBaseline, lastTimeFor, loadBodyweights } from './comparisonRepo';
+import { lastTimeSets } from './prefillRepo';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
 
 const opened: TrainingDb[] = [];
@@ -139,5 +140,93 @@ describe('loadBodyweights', () => {
     ]);
 
     expect((await loadBodyweights(database)).map((entry) => entry.id)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('lastTimeFor', () => {
+  /** The card figures and the wheel prefill must name the very same sets (lastTimeSets). */
+  async function expectSameSource(database: TrainingDb, expectedSessionId: string | null) {
+    const last = await lastTimeFor(database, 'bench', 'live');
+    const prefill = await lastTimeSets(database, 'bench', 'live');
+
+    expect(last?.sets.map((entry) => entry.id) ?? []).toEqual(prefill.map((entry) => entry.id));
+    expect(last?.session.id ?? null).toBe(expectedSessionId);
+    if (last !== null) {
+      expect(last.sets.every((entry) => entry.sessionId === last.session.id)).toBe(true);
+    }
+  }
+
+  it('is null, like lastTimeSets, when the exercise was never done', async () => {
+    const database = freshDb();
+
+    await expectSameSource(database, null);
+  });
+
+  it('returns the session and its sets by index, warm-ups included', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([session('only', {})]);
+    await database.sets.bulkPut([
+      { ...set('only'), index: 2 },
+      { ...set('only', 'warmup'), index: 0 },
+      { ...set('only'), index: 1 },
+    ]);
+
+    await expectSameSource(database, 'only');
+    const last = await lastTimeFor(database, 'bench', 'live');
+    expect(last?.sets.map((entry) => entry.index)).toEqual([0, 1, 2]);
+  });
+
+  it('skips the active session even when its sets are the newest', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('done', { startedAt: 1_000 }),
+      session('live', { startedAt: 9_000, status: 'active', endedAt: null }),
+    ]);
+    await database.sets.bulkPut([set('done'), set('live'), set('live')]);
+
+    await expectSameSource(database, 'done');
+  });
+
+  it('skips another session that is not finished', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('done', { startedAt: 1_000 }),
+      session('other', { startedAt: 9_000, status: 'active', endedAt: null }),
+    ]);
+    await database.sets.bulkPut([set('done'), set('other')]);
+
+    await expectSameSource(database, 'done');
+  });
+
+  it('takes the newest of two finished sessions', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('older', { startedAt: 1_000 }),
+      session('newer', { startedAt: 5_000 }),
+    ]);
+    await database.sets.bulkPut([set('older'), set('older'), set('newer')]);
+
+    await expectSameSource(database, 'newer');
+  });
+
+  it('finds a session under another label', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('pull', { startedAt: 1_000, label: 'Pull', labelKey: 'pull' }),
+    ]);
+    await database.sets.bulkPut([set('pull')]);
+
+    await expectSameSource(database, 'pull');
+  });
+
+  it('ignores finished sessions that only contain other exercises', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('a', { startedAt: 1_000 }),
+      session('b', { startedAt: 5_000 }),
+    ]);
+    await database.sets.bulkPut([set('a'), set('b', 'normal', 'squat')]);
+
+    await expectSameSource(database, 'a');
   });
 });

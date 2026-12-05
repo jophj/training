@@ -31,3 +31,18 @@ export function exerciseFigures(
     workingCount: sets.filter(isWorkingSet).length,
   };
 }
+
+/** One line's worth of last time: what the collapsed card says about the previous session. */
+export type LastTimeSummary =
+  | { kind: 'uniform'; count: number; reps: number; weightCentikg: number; rirHalves: number }
+  | { kind: 'mixed'; count: number; reps: number; weightCentikg: number; rirHalves: number }
+  | { kind: 'warmup-only' };
+
+// Placeholder for the RED commit of 03-04 task 3: the tests compile and fail on their assertions.
+export function lastTimeSummary(
+  _sets: readonly SetEntry[],
+  _loadType: LoadType,
+  _bodyweightCentikg: number,
+): LastTimeSummary | null {
+  return null;
+}
