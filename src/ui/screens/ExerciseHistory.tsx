@@ -13,6 +13,7 @@ import { equipmentLabel } from '../copy/exercises';
 import { historyCopy } from '../copy/history';
 import { muscleGroupLabel } from '../copy/muscleGroups';
 import { sessionCopy } from '../copy/session';
+import { useLeave } from '../hooks/useTrackedHashLocation';
 import { BestSetsCard } from '../stats/BestSetsCard';
 import { ExerciseSessionCard } from '../stats/ExerciseSessionCard';
 import { ExerciseTrendCard } from '../stats/ExerciseTrendCard';
@@ -30,12 +31,7 @@ const NO_HISTORY: ExerciseHistoryInput = { exercise: undefined, sessions: [], bo
 
 /** The full-screen frame: Back and the title block fixed on top, the body scrolling below. */
 function Frame({ title, meta, children }: { title?: string; meta?: string; children?: ReactNode }) {
-  const [, navigate] = useLocation();
-
-  function leave() {
-    if (window.history.length > 1) window.history.back();
-    else navigate('/stats', { replace: true });
-  }
+  const leave = useLeave();
 
   return (
     <Flex direction="column" h="100dvh">

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { e1rmTenths, formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
+import { stateForNavigation } from '../../platform/inAppHistory';
 import { App } from '../App';
 import { exerciseHistoryCopy } from '../copy/exerciseHistory';
 import { historyCopy } from '../copy/history';
@@ -332,7 +333,7 @@ describe('Exercise history page (HIST-03)', () => {
       Reflect.deleteProperty(window.history, 'length');
     });
 
-    it('replaces the location with #/stats when there is no history to go back to', async () => {
+    it('replaces the location with #/stats when no in-app entry is behind it', async () => {
       await seedTwoSessions();
       open(BENCH.id);
       await screen.findByRole('heading', { name: 'E Bench', level: 1 });
@@ -345,11 +346,25 @@ describe('Exercise history page (HIST-03)', () => {
       expect(back).not.toHaveBeenCalled();
     });
 
-    it('goes back to the opener when there is history', async () => {
+    it('does not trust window.history.length on a deep link and stays inside the app', async () => {
       await seedTwoSessions();
       open(BENCH.id);
       await screen.findByRole('heading', { name: 'E Bench', level: 1 });
-      setHistoryLength(3);
+      // A deep link or reload: other pages sit behind the app, but no entry carries an in-app depth.
+      setHistoryLength(5);
+      const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+      fireEvent.click(screen.getByRole('button', { name: exerciseHistoryCopy.back }));
+
+      await waitFor(() => expect(window.location.hash).toBe('#/stats'));
+      expect(back).not.toHaveBeenCalled();
+    });
+
+    it('goes back to the opener when an in-app entry is behind it', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+      await screen.findByRole('heading', { name: 'E Bench', level: 1 });
+      window.history.replaceState(stateForNavigation(false), '');
       const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
 
       fireEvent.click(screen.getByRole('button', { name: exerciseHistoryCopy.back }));
