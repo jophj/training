@@ -1,10 +1,19 @@
-import { Box, Flex, Stack } from '@chakra-ui/react';
+import { Box, chakra, Flex, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
+import {
+  addSessionExercise,
+  removeSessionExercise,
+  swapSessionExercise,
+} from '../../app/commands/sessionExercises';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionCard, type SessionView } from '../../db/sessionRepo';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { PlusIcon } from '../components/icons';
+import { sessionCopy } from '../copy/session';
 import { ExerciseCard } from '../session/ExerciseCard';
+import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { SessionHeader } from '../session/SessionHeader';
 import { insetBottom } from '../theme/insets';
 
@@ -35,6 +44,22 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
 function SessionBody({ view }: { view: SessionView }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const cardElements = useRef(new Map<string, HTMLElement>());
+  // The card to bring into view once its element exists (a just-added card renders a tick later).
+  const scrollTarget = useRef<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  // The card being swapped; kept after the sheet closes so its name does not vanish mid-exit.
+  const [swapCardId, setSwapCardId] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  // The card the Remove dialog asks about; kept after the dialog closes for the same reason.
+  const [removeTarget, setRemoveTarget] = useState<{
+    id: string;
+    name: string;
+    sets: number;
+  } | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  // The ref closes the gap between a tap and the next render (single-flight).
+  const editing = useRef(false);
   const expandedId =
     chosenId !== null && view.cards.some((card) => card.sessionExercise.id === chosenId)
       ? chosenId
@@ -42,10 +67,118 @@ function SessionBody({ view }: { view: SessionView }) {
 
   // Expanding a card brings it to the top of the scroller, instantly (never animated).
   useEffect(() => {
-    if (chosenId === null) return;
-    cardElements.current.get(chosenId)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-  }, [chosenId]);
+    const id = scrollTarget.current;
+    if (id === null) return;
+    const element = cardElements.current.get(id);
+    if (!element) return;
+    scrollTarget.current = null;
+    element.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  });
 
+  function expand(id: string) {
+    scrollTarget.current = id;
+    setChosenId(id);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setSearchError(null);
+  }
+
+  function openAdd() {
+    setSwapCardId(null);
+    setSearchError(null);
+    setSearchOpen(true);
+  }
+
+  function openSwap(cardId: string) {
+    setSwapCardId(cardId);
+    setSearchError(null);
+    setSearchOpen(true);
+  }
+
+  async function onSelectExercise(exerciseId: string) {
+    if (editing.current) return;
+    editing.current = true;
+    setSearchError(null);
+    try {
+      if (swapCardId === null) {
+        const outcome = await addSessionExercise(db, view.session.id, exerciseId);
+        if (outcome.kind === 'added' || outcome.kind === 'already_in_session') {
+          closeSearch();
+          expand(outcome.sessionExerciseId);
+        } else {
+          setSearchError(sessionCopy.card.addFailed);
+        }
+        return;
+      }
+      const outcome = await swapSessionExercise(db, swapCardId, exerciseId);
+      if (
+        outcome.kind === 'swapped' ||
+        outcome.kind === 'unchanged' ||
+        outcome.kind === 'has_sets'
+      ) {
+        closeSearch();
+      } else if (outcome.kind === 'already_in_session') {
+        closeSearch();
+        expand(outcome.sessionExerciseId);
+      } else {
+        setSearchError(sessionCopy.card.addFailed);
+      }
+    } finally {
+      editing.current = false;
+    }
+  }
+
+  /** Removes a card; true when it is gone (removed, or already gone). */
+  async function removeCard(cardId: string): Promise<boolean> {
+    if (editing.current) return false;
+    editing.current = true;
+    try {
+      const outcome = await removeSessionExercise(db, cardId);
+      if (outcome.kind === 'failed') return false;
+      if (outcome.kind === 'removed' && cardId === expandedId) {
+        // Open the card now at the removed card's position, else the last one.
+        const remaining = view.cards.filter((card) => card.sessionExercise.id !== cardId);
+        const index = view.cards.findIndex((card) => card.sessionExercise.id === cardId);
+        const next = remaining[index] ?? remaining[remaining.length - 1];
+        if (next) expand(next.sessionExercise.id);
+        else setChosenId(null);
+      }
+      return true;
+    } finally {
+      editing.current = false;
+    }
+  }
+
+  function onRemove(card: SessionCard) {
+    // A card with no sets loses nothing, so it goes at once; with sets the user confirms first.
+    if (card.sets.length === 0) {
+      void removeCard(card.sessionExercise.id);
+      return;
+    }
+    setRemoveTarget({
+      id: card.sessionExercise.id,
+      name: card.exercise?.name ?? sessionCopy.card.unknownExercise,
+      sets: card.sets.length,
+    });
+    setRemoveError(null);
+    setRemoveOpen(true);
+  }
+
+  async function confirmRemove() {
+    if (removeTarget === null) return;
+    if (await removeCard(removeTarget.id)) {
+      setRemoveOpen(false);
+    } else {
+      setRemoveError(sessionCopy.dialogs.failed);
+    }
+  }
+
+  const swapCard =
+    swapCardId === null
+      ? undefined
+      : view.cards.find((card) => card.sessionExercise.id === swapCardId);
   return (
     <Flex direction="column" h="100dvh">
       <SessionHeader view={view} />
@@ -73,12 +206,58 @@ function SessionBody({ view }: { view: SessionView }) {
               <ExerciseCard
                 card={card}
                 expanded={id === expandedId}
-                onExpand={() => setChosenId(id)}
+                onExpand={() => expand(id)}
+                onSwap={() => openSwap(id)}
+                onRemove={() => onRemove(card)}
               />
             </Box>
           );
         })}
+        <chakra.button
+          type="button"
+          onClick={openAdd}
+          display="flex"
+          alignItems="center"
+          justifyContent="center"
+          gap="2"
+          flexShrink="0"
+          w="full"
+          h="14"
+          borderWidth="1px"
+          borderStyle="dashed"
+          borderColor="border.emphasized"
+          borderRadius="2xl"
+          fontSize="16px"
+          fontWeight="semibold"
+          cursor="pointer"
+          touchAction="manipulation"
+        >
+          <PlusIcon />
+          {sessionCopy.card.add}
+        </chakra.button>
       </Stack>
+      <ExerciseSearchSheet
+        open={searchOpen}
+        mode={swapCardId === null ? 'add' : 'swap'}
+        replacingName={
+          swapCard ? (swapCard.exercise?.name ?? sessionCopy.card.unknownExercise) : undefined
+        }
+        sessionExerciseIds={view.cards.map((card) => card.sessionExercise.exerciseId)}
+        error={searchError}
+        onSelect={(exerciseId) => void onSelectExercise(exerciseId)}
+        onClose={closeSearch}
+      />
+      <ConfirmDialog
+        open={removeOpen}
+        title={sessionCopy.dialogs.remove.title(removeTarget?.name ?? '')}
+        body={sessionCopy.dialogs.remove.body(removeTarget?.sets ?? 0)}
+        cancelLabel={sessionCopy.dialogs.remove.keep}
+        confirmLabel={sessionCopy.dialogs.remove.confirm}
+        tone="danger"
+        error={removeError}
+        onConfirm={confirmRemove}
+        onCancel={() => setRemoveOpen(false)}
+      />
     </Flex>
   );
 }

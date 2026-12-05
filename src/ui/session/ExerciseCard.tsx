@@ -1,8 +1,19 @@
-import { Box, Button, chakra, Flex, Heading, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
+import {
+  Box,
+  Button,
+  chakra,
+  Flex,
+  Heading,
+  IconButton,
+  Stack,
+  Text,
+  VisuallyHidden,
+} from '@chakra-ui/react';
 import { useRef, useState } from 'react';
 import type { SessionCard } from '../../db/sessionRepo';
 import { nextSetIndex } from '../../domain/session/sets';
 import { formatKg, formatRir } from '../../domain/units';
+import { SwapIcon, TrashIcon } from '../components/icons';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { insetBottom } from '../theme/insets';
@@ -13,6 +24,9 @@ export interface ExerciseCardProps {
   card: SessionCard;
   expanded: boolean;
   onExpand: () => void;
+  /** Swap the exercise; given only to cards the caller may swap, and rendered only with zero sets. */
+  onSwap?: () => void;
+  onRemove: () => void;
 }
 
 /** The exercise's name, or a neutral placeholder when its row is missing. */
@@ -24,7 +38,7 @@ function cardName(card: SessionCard): string {
  * One exercise in the live session. Expanded: the name, the set grid and the sticky Log set button
  * that opens the Log sheet. Collapsed: the whole card is one button showing the name and set count.
  */
-export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
+export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: ExerciseCardProps) {
   const name = cardName(card);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
@@ -81,7 +95,29 @@ export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
         >
           {name}
         </Heading>
-        {/* Right-side slot: 02-10 adds the Swap and Remove icon buttons. */}
+        {onSwap && card.sets.length === 0 ? (
+          <IconButton
+            variant="ghost"
+            boxSize="12"
+            borderRadius="full"
+            flexShrink="0"
+            aria-label={sessionCopy.card.swap}
+            onClick={onSwap}
+          >
+            <SwapIcon />
+          </IconButton>
+        ) : null}
+        <IconButton
+          variant="ghost"
+          boxSize="12"
+          borderRadius="full"
+          flexShrink="0"
+          color="fg.muted"
+          aria-label={sessionCopy.card.remove}
+          onClick={onRemove}
+        >
+          <TrashIcon />
+        </IconButton>
       </Flex>
       {/* Reserved slot between the name row and the set grid for Phase 3 volume lines (LOG-04). */}
       {card.sets.length === 0 ? (
