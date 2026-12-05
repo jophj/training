@@ -4,6 +4,7 @@ import { Route, Router, Switch, useLocation } from 'wouter';
 import { useHashLocation } from 'wouter/use-hash-location';
 import { installBackButton } from '../platform/backButton';
 import { TabLayout } from './components/TabLayout';
+import { Session } from './screens/Session';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Train } from './screens/Train';
@@ -46,6 +47,7 @@ export function App() {
       <BackButtonBridge />
       <Switch>
         <Route path="/settings" component={Settings} />
+        <Route path="/session" component={Session} />
         <Route>
           <TabLayout>
             <Switch>

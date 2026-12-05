@@ -1,9 +1,55 @@
-import { Link, Text } from '@chakra-ui/react';
+import { Box, Button, Link, Text } from '@chakra-ui/react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
+import { db } from '../../db/schema';
+import { getActiveSession } from '../../db/sessionRepo';
+import { SearchIcon } from '../components/icons';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
+import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { StartSheet } from '../session/StartSheet';
+
+const LOADING = 'loading' as const;
+
+// A plain Box, not a section: the Phase 1 shell test counts one section in Train's main.
+function ImproviseBlock() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Box>
+      <Text fontSize="13px" color="fg.muted" mb="2">
+        {sessionCopy.train.improviseLabel}
+      </Text>
+      <Button
+        type="button"
+        aria-label={sessionCopy.train.improviseName}
+        onClick={() => setOpen(true)}
+        size="2xl"
+        w="full"
+        justifyContent="flex-start"
+        gap="3"
+        px="4"
+        bg="bg.panel"
+        color="fg.muted"
+        borderWidth="1px"
+        borderColor="border"
+        borderRadius="2xl"
+        fontWeight="normal"
+        _hover={{ bg: 'bg.muted' }}
+      >
+        <SearchIcon />
+        {sessionCopy.train.improviseField}
+      </Button>
+      <StartSheet open={open} onClose={() => setOpen(false)} />
+    </Box>
+  );
+}
 
 export function Train() {
+  const active = useLiveQuery(() => getActiveSession(db), [], LOADING);
+  // Treated as empty while the first read resolves, so the Phase 1 empty line never waits.
+  const sessionCount = useLiveQuery(() => db.sessions.count(), [], 0);
+
   return (
     <>
       <ScreenHeader
@@ -37,11 +83,14 @@ export function Train() {
           </Link>
         }
       />
-      <SectionCard>
-        <Text fontSize="14px" color="fg.muted">
-          {shellCopy.train.empty}
-        </Text>
-      </SectionCard>
+      {active === undefined ? <ImproviseBlock /> : null}
+      {sessionCount === 0 ? (
+        <SectionCard>
+          <Text fontSize="14px" color="fg.muted">
+            {shellCopy.train.empty}
+          </Text>
+        </SectionCard>
+      ) : null}
     </>
   );
 }
