@@ -395,7 +395,9 @@ describe('Stats screen', () => {
     render(<Stats />);
 
     expect(await screen.findByRole('heading', { name: statsCopy.weeklyVolume.title })).toBeTruthy();
-    expect(screen.getByText(statsCopy.noSessionsInRange)).toBeTruthy();
+    // Each card states its own empty range; the weekly volume card is the one asserted here.
+    const weekly = screen.getByRole('region', { name: statsCopy.weeklyVolume.title });
+    expect(within(weekly).getByText(statsCopy.noSessionsInRange)).toBeTruthy();
     expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
     expect(screen.queryByText(statsCopy.weeklyVolume.thisWeekSoFar)).toBeNull();
   });

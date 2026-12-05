@@ -370,7 +370,11 @@ describe('Stats trend cards', () => {
       const titles = screen
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent);
-      const wanted = [statsCopy.weeklyVolume.title, statsCopy.e1rm.title, statsCopy.avgRir.title];
+      const wanted: string[] = [
+        statsCopy.weeklyVolume.title,
+        statsCopy.e1rm.title,
+        statsCopy.avgRir.title,
+      ];
       expect(titles.filter((title) => wanted.includes(title ?? ''))).toEqual(wanted);
     });
 
