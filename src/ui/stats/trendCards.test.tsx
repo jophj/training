@@ -353,7 +353,8 @@ describe('Stats trend cards', () => {
       render(<Stats />);
 
       await screen.findByRole('region', { name: statsCopy.avgRir.title });
-      expect(within(rirCard()).getByText(statsCopy.noSessionsInRange)).toBeTruthy();
+      expect(within(rirCard()).getByText(statsCopy.avgRir.empty)).toBeTruthy();
+      expect(within(rirCard()).queryByText(statsCopy.noSessionsInRange)).toBeNull();
       expect(screen.queryByRole('img', { name: /^Average RIR per session,/ })).toBeNull();
     });
   });

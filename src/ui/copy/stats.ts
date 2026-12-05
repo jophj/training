@@ -106,6 +106,7 @@ export const statsCopy = {
   },
   avgRir: {
     title: 'Average RIR per session',
+    empty: 'No working sets with RIR in this range.',
     sessions: sessionCount,
     compare: (rangeShort: string, wasText: string) =>
       `avg ${rangeShort} · was ${wasText} the ${rangeShort} before`,

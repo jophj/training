@@ -29,7 +29,7 @@ export function AvgRirCard({ base, range }: AvgRirCardProps) {
     return (
       <StatCard title={copy.title}>
         <Text fontSize="14px" color="fg.muted">
-          {statsCopy.noSessionsInRange}
+          {copy.empty}
         </Text>
       </StatCard>
     );
