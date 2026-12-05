@@ -269,7 +269,8 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 
 ## Conventions
 
-Conventions not yet established. Will populate as patterns emerge during development.
+- README screenshots (`docs/screenshots/*.png`) come from the dev seed (`src/db/devSeed.ts`). After any visible UI change, run `npm run screenshots` and commit the updated images with the change.
+- The dev seed is dev-only (`import.meta.env.DEV`); never reference it from production code paths.
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->

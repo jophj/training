@@ -11,17 +11,17 @@
     {
       "number": "2",
       "name": "Improvised Workout Logging",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "3",
       "name": "Volume to Beat & Rest Timer",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
       "name": "Saved Workouts & History",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "5",
@@ -32,7 +32,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 1 of 5 · 0% · executing"
+    "reason": "Phase 5 of 5 · 0% · executing"
   },
-  "updated_at": "2026-12-04T20:09:58.943Z"
+  "updated_at": "2026-12-05T03:02:43.713Z"
 }

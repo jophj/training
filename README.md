@@ -46,5 +46,5 @@ The shots are defined in `screenshots/readme.spec.ts`.
 ## Build and deploy
 
 - `npm run build` builds the PWA for the `/training/` base path (GitHub Pages project site, hash routing).
-- Pushing to `main` deploys it to GitHub Pages through `.github/workflows/deploy.yml`.
+- Pushing to `main` deploys it to GitHub Pages through `.github/workflows/pages.yml`.
 - `npm run build:android` builds the bundle served inside the Capacitor Android app.
