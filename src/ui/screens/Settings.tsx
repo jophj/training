@@ -10,6 +10,7 @@ import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
 import { BackupSection } from '../settings/BackupSection';
 import { DataSection } from '../settings/DataSection';
+import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { insetTop } from '../theme/insets';
 
 function persistedLabel(persisted: boolean | null): string {
@@ -84,6 +85,8 @@ export function Settings() {
         </Heading>
         <Box boxSize="12" aria-hidden="true" />
       </Flex>
+
+      <SessionSettingsSection />
 
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">
