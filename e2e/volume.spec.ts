@@ -4,8 +4,10 @@ import { sessionCopy } from '../src/ui/copy/session';
 import { volumeCopy } from '../src/ui/copy/volume';
 import {
   BENCH_NAME,
+  DIP_NAME,
   E2E_NOW,
   importBackupFile,
+  narrowBackup,
   openLogSheet,
   setRows,
   sheetLogButton,
@@ -105,4 +107,82 @@ test('the first session of a new label has nothing to compare (SESS-05)', async 
   await expect(
     page.getByText(volumeCopy.card.lastLine('Mon 30 Nov', 4), { exact: true }),
   ).toBeVisible();
+});
+
+// UI-SPEC backstops at 360 px: nothing in the volume card or the set grid overflows or is cut
+// off. An ACTIVE 'Pull' session (volume 12,345 against 13,775) holds a bodyweight exercise whose
+// set carries 112.5 kg added load, with 12.5 kg x 10 as last time.
+test('360 px: five-digit volume wraps, loads break after BW and nothing overflows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('./');
+  await importBackupFile(page, narrowBackup());
+  await page.goto('./#/session');
+  await expect(page.getByRole('heading', { level: 1, name: 'Pull' })).toBeVisible();
+
+  const card = page.getByRole('region', { name: volumeCopy.session.region });
+  const total = card.getByText('12,345', { exact: true });
+  const lastTotal = card.getByText(volumeCopy.session.lastTotal('13,775'), { exact: true });
+  const toGo = card.getByText(volumeCopy.session.toGo('1,430'), { exact: true });
+  await expect(total).toBeVisible();
+  await expect(lastTotal).toBeVisible();
+  await expect(toGo).toBeVisible();
+  // No bodyweight entry exists: only the added load counts, and the card says so.
+  await expect(card.getByText(volumeCopy.session.bodyweightMissing)).toBeVisible();
+
+  const box = async (locator: typeof total) => {
+    const rect = await locator.boundingBox();
+    if (rect === null) throw new Error('element has no box');
+    return rect;
+  };
+  const cardBox = await box(card);
+  const totalBox = await box(total);
+  const toGoBox = await box(toGo);
+  // The right side wraps onto its own line below the total, inside the card.
+  expect(toGoBox.y).toBeGreaterThanOrEqual(totalBox.y + totalBox.height - 1);
+  expect(toGoBox.x).toBeGreaterThanOrEqual(cardBox.x);
+  expect(toGoBox.x + toGoBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+  expect(totalBox.x + totalBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+
+  // The dip card is the open one (its set was logged last). One row: last time's set and this one.
+  await expect(page.getByRole('heading', { level: 2, name: DIP_NAME })).toBeVisible();
+  const row = setRows(page).first();
+  const kgCell = row.getByText('BW+112.5', { exact: true });
+  const repsCell = row.getByText('10', { exact: true });
+  const lastCell = row.getByText('BW+12.5×10', { exact: true });
+  await expect(kgCell).toBeVisible();
+  await expect(lastCell).toBeVisible();
+  // 'BW+112.5' does not fit the KG column: it breaks after 'BW', onto a second line.
+  const kgBox = await box(kgCell);
+  const repsBox = await box(repsCell);
+  expect(kgBox.height).toBeGreaterThan(repsBox.height * 1.5);
+  // 'BW+12.5×10' fits the LAST column untruncated.
+  const lastBox = await box(lastCell);
+  const rowBox = await box(row);
+  expect(lastBox.x + lastBox.width).toBeLessThanOrEqual(kgBox.x + 1);
+  expect(lastBox.x).toBeGreaterThanOrEqual(rowBox.x);
+
+  // No element inside the volume card or the set grid is wider than its box, and the page itself
+  // does not scroll sideways.
+  const overflowing = await page.evaluate(() => {
+    const roots = [
+      document.querySelector('section[aria-label="Session volume"]'),
+      ...document.querySelectorAll('ul'),
+    ];
+    const bad: string[] = [];
+    for (const root of roots) {
+      if (root === null) continue;
+      for (const element of [root, ...root.querySelectorAll('*')]) {
+        // The visually hidden spoken text is a clipped 1px box by design.
+        if (element.clientWidth > 1 && element.scrollWidth > element.clientWidth) {
+          bad.push(`${element.tagName} ${(element.textContent ?? '').slice(0, 30)}`);
+        }
+      }
+    }
+    return { bad, page: document.documentElement.scrollWidth, viewport: window.innerWidth };
+  });
+  expect(overflowing.bad).toEqual([]);
+  expect(overflowing.viewport).toBe(360);
+  expect(overflowing.page).toBeLessThanOrEqual(360);
 });
