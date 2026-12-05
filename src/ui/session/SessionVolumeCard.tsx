@@ -3,6 +3,7 @@ import type { SessionView } from '../../db/sessionRepo';
 import { remainderDisplay, wholeKg } from '../../domain/stats/volume';
 import { formatSessionDate, formatVolumeKg, volumeCopy } from '../copy/volume';
 import { useSessionComparison } from '../hooks/useSessionComparison';
+import { VolumeBar } from './VolumeBar';
 
 /**
  * The session volume card in /session's reserved slot (SESS-05): this session's working volume
@@ -34,8 +35,14 @@ export function SessionVolumeCard({ view }: { view: SessionView }) {
     );
   }
 
-  const { currentCentikg, baseline } = comparison;
+  const { currentCentikg, baseline, bodyweightMissing } = comparison;
   const current = formatVolumeKg(wholeKg(currentCentikg));
+  // Never a silent zero: bodyweight sets without a bodyweight entry count added load only.
+  const bodyweightLine = bodyweightMissing ? (
+    <Text fontSize="13px" color="fg.muted">
+      {copy.bodyweightMissing}
+    </Text>
+  ) : null;
 
   if (baseline === null) {
     return (
@@ -54,6 +61,7 @@ export function SessionVolumeCard({ view }: { view: SessionView }) {
         <Text fontSize="13px" color="fg.muted">
           {copy.noBaseline(view.session.label)}
         </Text>
+        {bodyweightLine}
       </Stack>
     );
   }
@@ -95,6 +103,10 @@ export function SessionVolumeCard({ view }: { view: SessionView }) {
           {remainderText}
         </Box>
       </HStack>
+      {baseline.totalCentikg > 0 ? (
+        <VolumeBar lastCentikg={baseline.totalCentikg} currentCentikg={currentCentikg} size="lg" />
+      ) : null}
+      {bodyweightLine}
     </Stack>
   );
 }
