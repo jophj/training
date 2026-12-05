@@ -41,7 +41,9 @@ describe('SetGridHeader', () => {
   });
 
   it('uses the six-column template', () => {
-    expect(SET_ROW_COLUMNS).toBe('28px 80px minmax(0,1fr) 36px 32px 24px');
+    expect(SET_ROW_COLUMNS).toBe(
+      '28px 80px minmax(0,1.3fr) minmax(44px,1fr) minmax(36px,1fr) 24px',
+    );
   });
 });
 

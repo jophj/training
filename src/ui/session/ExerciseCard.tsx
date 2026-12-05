@@ -155,7 +155,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
       borderWidth="1px"
       borderColor="accent.border"
     >
-      <Flex align="start" gap="2">
+      <Flex align="center" gap="2">
         <Heading
           as="h2"
           fontFamily="heading"
@@ -172,6 +172,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
           <IconButton
             variant="ghost"
             boxSize="12"
+            my="-3"
             borderRadius="full"
             flexShrink="0"
             aria-label={sessionCopy.card.swap}
@@ -190,6 +191,8 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
               type="button"
               variant="ghost"
               boxSize="12"
+              my="-3"
+              me="-3"
               borderRadius="full"
               flexShrink="0"
               color="fg.muted"

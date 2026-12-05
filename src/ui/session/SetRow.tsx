@@ -10,14 +10,14 @@ import { formatLoad } from '../copy/volume';
  * The one column template of the set grid: SET, LAST, KG, REPS, RIR, then the 24px tail. Header and
  * rows share it, so every column change is a change to this constant only.
  */
-export const SET_ROW_COLUMNS = '28px 80px minmax(0,1fr) 36px 32px 24px';
+export const SET_ROW_COLUMNS = '28px 80px minmax(0,1.3fr) minmax(44px,1fr) minmax(36px,1fr) 24px';
 
 const DASH = '—';
 
 /** Column labels above the set rows. */
 export function SetGridHeader() {
   return (
-    <Grid templateColumns={SET_ROW_COLUMNS} columnGap="1" alignItems="center" aria-hidden="true">
+    <Grid templateColumns={SET_ROW_COLUMNS} columnGap="2" alignItems="center" aria-hidden="true">
       {[
         sessionCopy.card.columns.set,
         sessionCopy.card.columns.last,
@@ -25,7 +25,13 @@ export function SetGridHeader() {
         sessionCopy.card.columns.reps,
         sessionCopy.card.columns.rir,
       ].map((text) => (
-        <Text key={text} fontSize="13px" letterSpacing="0.08em" color="fg.muted">
+        <Text
+          key={text}
+          fontSize="13px"
+          letterSpacing="0.08em"
+          color="fg.muted"
+          whiteSpace="nowrap"
+        >
           {text}
         </Text>
       ))}
@@ -121,7 +127,7 @@ export function SetRow({ row, loadType }: { row: GridRow; loadType: LoadType }) 
     <Grid
       as="li"
       templateColumns={SET_ROW_COLUMNS}
-      columnGap="1"
+      columnGap="2"
       alignItems="center"
       minH="40px"
       fontFamily="heading"
