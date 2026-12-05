@@ -1,4 +1,4 @@
-import { chakra, HStack, Stack, Text } from '@chakra-ui/react';
+import { Button, chakra, HStack, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link as RouterLink } from 'wouter';
@@ -63,7 +63,9 @@ function HistoryRow({ summary }: { summary: HistorySummary }) {
  * changes the rows at once (D-24).
  */
 export function HistoryList() {
-  const [limit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // A deps change keeps the previous page until the next one answers, so Show more stays mounted
+  // (and focused) while the next 30 rows load.
   // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
   // error boundary. The sentinel keeps the failure local to this block.
   const page = useLiveQuery(
@@ -105,6 +107,20 @@ export function HistoryList() {
       {page.rows.map((summary) => (
         <HistoryRow key={summary.session.id} summary={summary} />
       ))}
+      {page.hasMore ? (
+        <Button
+          type="button"
+          colorPalette="gray"
+          variant="subtle"
+          size="xl"
+          w="full"
+          fontSize="16px"
+          fontWeight="semibold"
+          onClick={() => setLimit(limit + PAGE_SIZE)}
+        >
+          {historyCopy.list.showMore}
+        </Button>
+      ) : null}
     </Stack>
   );
 }

@@ -7,7 +7,10 @@ import { insetBottom } from '../theme/insets';
 const TabLink = chakra(RouterLink);
 
 interface Tab {
+  /** Where the tab link goes: the first of `paths`. */
   path: string;
+  /** Every route the tab is current on. */
+  paths: readonly string[];
   label: string;
   icon: string;
 }
@@ -15,21 +18,33 @@ interface Tab {
 const TABS: readonly Tab[] = [
   {
     path: '/',
+    paths: ['/'],
     label: shellCopy.nav.train,
     icon: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
   },
-  { path: '/workouts', label: shellCopy.nav.workouts, icon: 'M5 6h14M5 12h14M5 18h9' },
-  { path: '/stats', label: shellCopy.nav.stats, icon: 'M5 20V11M12 20V5M19 20v-7' },
+  {
+    path: '/workouts',
+    // History is a segment of the Workouts tab.
+    paths: ['/workouts', '/history'],
+    label: shellCopy.nav.workouts,
+    icon: 'M5 6h14M5 12h14M5 18h9',
+  },
+  {
+    path: '/stats',
+    paths: ['/stats'],
+    label: shellCopy.nav.stats,
+    icon: 'M5 20V11M12 20V5M19 20v-7',
+  },
 ];
 
-const OTHER_TAB_PATHS = TABS.filter((tab) => tab.path !== '/').map((tab) => tab.path);
+const OTHER_TAB_PATHS = TABS.filter((tab) => tab.path !== '/').flatMap((tab) => tab.paths);
 
 function isActive(tab: Tab, location: string): boolean {
   if (tab.path === '/') {
     // Unknown routes fall back to Train, so Train is active for them too.
     return !OTHER_TAB_PATHS.includes(location);
   }
-  return location === tab.path;
+  return tab.paths.includes(location);
 }
 
 export function BottomNav() {
