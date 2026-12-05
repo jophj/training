@@ -1,6 +1,8 @@
 // Exercise history page copy (05-UI-SPEC, Exercise history page). Neutral and descriptive: no
 // praise, no record or personal-best wording. kg only; RIR only.
 
+import { plural } from './stats';
+
 export const exerciseHistoryCopy = {
   back: 'Back',
   meta: (equipmentText: string, groupText: string) => `${equipmentText} · ${groupText}`,
@@ -13,7 +15,7 @@ export const exerciseHistoryCopy = {
     oneSession: '1 session',
     info: 'Estimated from reps + RIR (Epley). Warm-ups and sets above 10 effective reps are left out.',
     chartName: (n: number, firstText: string, lastText: string, latestText: string) =>
-      `e1RM per session, ${n} sessions from ${firstText} to ${lastText}, latest ${latestText} kg.`,
+      `e1RM per session, ${plural(n, 'session')} ${n === 1 ? `on ${firstText}` : `from ${firstText} to ${lastText}`}, latest ${latestText} kg.`,
     tableCaption: 'e1RM by session',
     tableDate: 'Date',
     tableKg: 'kg',
@@ -29,7 +31,7 @@ export const exerciseHistoryCopy = {
   },
   sessions: {
     heading: 'Sessions',
-    count: (n: number) => (n === 1 ? '1 session' : `${n} sessions`),
+    count: (n: number) => plural(n, 'session'),
     open: (dateText: string, label: string) => `Open session ${dateText}, ${label}`,
     volume: (kgText: string) => `${kgText} kg`,
   },

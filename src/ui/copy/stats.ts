@@ -27,8 +27,13 @@ export function formatSetText(loadText: string, reps: number, rirText: string): 
   return `${loadText} × ${reps} · RIR ${rirText}`;
 }
 
+/** A count with its unit, singular at exactly 1: "1 session", "0 sessions", "3 sessions". */
+export function plural(n: number, unit: string): string {
+  return n === 1 ? `1 ${unit}` : `${n} ${unit}s`;
+}
+
 function sessionCount(n: number): string {
-  return n === 1 ? '1 session' : `${n} sessions`;
+  return plural(n, 'session');
 }
 
 export const statsCopy = {
@@ -65,13 +70,13 @@ export const statsCopy = {
     changeSame: (rangeInline: string) => `Same as the ${rangeInline} average`,
     changeNone: 'No complete week to compare',
     readoutAvg: (n: number, kgText: string) =>
-      `Avg of ${n === 1 ? '1 complete week' : `${n} complete weeks`} · ${kgText} kg`,
+      `Avg of ${plural(n, 'complete week')} · ${kgText} kg`,
     readoutWeek: (dateText: string, kgText: string) => `Week of ${dateText} · ${kgText} kg`,
     readoutThisWeek: (kgText: string) => `This week so far · ${kgText} kg`,
     axisThisWeek: 'this week',
     selectWeek: 'Select week',
     chartName: (rangeLong: string, n: number, dateText: string, kgText: string) =>
-      `Weekly volume, ${rangeLong}: ${n} weeks from the week of ${dateText} to this week. This week so far ${kgText} kg.`,
+      `Weekly volume, ${rangeLong}: ${plural(n, 'week')} from the week of ${dateText} to this week. This week so far ${kgText} kg.`,
     tableCaption: 'Weekly volume by week',
     tableWeek: 'Week of',
     tableKg: 'kg',
@@ -110,7 +115,7 @@ export const statsCopy = {
     axisBottom: '0',
     today: 'today',
     chartName: (n: number, dateText: string, latestText: string) =>
-      `Average RIR per session, ${n} sessions from ${dateText} to today, latest ${latestText}.`,
+      `Average RIR per session, ${plural(n, 'session')} from ${dateText} to today, latest ${latestText}.`,
     clipped: (listText: string) => ` Above 3: ${listText}`,
     clippedItem: (dateText: string, valueText: string) => `${dateText} ${valueText}`,
     tableCaption: 'Average RIR by session',
@@ -126,7 +131,7 @@ export const statsCopy = {
     atTargetOf: (n: number) => ` of ${n}`,
     atTargetName: (k: number, n: number) => `${k} of ${n} weeks at target`,
     gapValue: (n: number) => `${n} d`,
-    gapName: (n: number) => `Longest gap ${n} days`,
+    gapName: (n: number) => `Longest gap ${plural(n, 'day')}`,
     calendarLabel: 'Training days · last 12 weeks',
     weekdayLetters: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
     weekdayNames: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
@@ -135,7 +140,7 @@ export const statsCopy = {
     targetButton: (n: number) => `Target: ${n} / week`,
     thisWeek: 'This week',
     thisWeekValue: (n: number, target: number) => `${n} of ${target}`,
-    calendarName: (d: number) => `Training days, last 12 weeks: ${d} days trained.`,
+    calendarName: (d: number) => `Training days, last 12 weeks: ${plural(d, 'day')} trained.`,
     tableCaption: 'Training days by week',
     tableWeek: 'Week of',
     tableDays: 'Days trained',
