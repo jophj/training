@@ -128,7 +128,7 @@ export const statsCopy = {
     perWeekCaption: 'sessions / week',
     atTargetCaption: 'weeks at target',
     gapCaption: 'longest gap',
-    perWeekName: (v: string) => `${v} sessions per week`,
+    perWeekName: (v: string) => `${v} ${v === '1' ? 'session' : 'sessions'} per week`,
     atTargetOf: (n: number) => ` of ${n}`,
     atTargetName: (k: number, n: number) => `${k} of ${n} weeks at target`,
     gapValue: (n: number) => `${n} d`,

@@ -44,3 +44,11 @@ describe('count phrases in accessible names', () => {
     );
   });
 });
+
+describe('sessions per week name', () => {
+  it('is singular only for a whole 1; decimals keep the plural', () => {
+    expect(statsCopy.attendance.perWeekName('1')).toBe('1 session per week');
+    expect(statsCopy.attendance.perWeekName('1.0')).toBe('1.0 sessions per week');
+    expect(statsCopy.attendance.perWeekName('2.3')).toBe('2.3 sessions per week');
+  });
+});
