@@ -386,7 +386,7 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
       </Flex>
 
       {failed ? (
-        <Text fontSize="13px" color="#FF7B7F" role="alert">
+        <Text fontSize="13px" color="danger.fg" role="alert">
           {loggingCopy.failed}
         </Text>
       ) : null}
