@@ -80,6 +80,21 @@ export const sessionCopy = {
     addFailed: 'Exercise could not be added. Try again.',
     removeFailed: 'Exercise could not be removed. Try again.',
   },
+  /** The Finish sheet for a session that started from a saved workout (title, summary and the two
+   * buttons reuse `dialogs.finish`). */
+  finishSheet: {
+    updateHeading: (workout: string) => `Update ${workout}`,
+    helper: (workout: string) =>
+      `Switched-on changes are saved to ${workout}. Everything else stays in this session only.`,
+    removed: (name: string) => `Remove ${name}`,
+    swapped: (old: string, next: string) => `Replace ${old} with ${next}`,
+    added: (name: string) => `Add ${name}`,
+    reordered: "Use this session's exercise order",
+    countNone: (workout: string) => `${workout} stays as it is.`,
+    countSome: (on: number, total: number, workout: string) =>
+      `${on} of ${total} changes will be saved to ${workout}.`,
+    failed: 'Session not finished. Try again.',
+  },
   dialogs: {
     discard: {
       title: 'Discard session?',

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDb, type Session, type SetEntry, type TrainingDb } from '../../db/schema';
+import {
+  createDb,
+  type Session,
+  type SetEntry,
+  type Template,
+  type TrainingDb,
+} from '../../db/schema';
 import { finishSession } from './finishSession';
 
 const opened: TrainingDb[] = [];
@@ -76,7 +82,7 @@ describe('finishSession', () => {
 
     const outcome = await finishSession(database, 's1');
 
-    expect(outcome).toEqual({ kind: 'finished', endedAt: 9_000 });
+    expect(outcome).toEqual({ kind: 'finished', endedAt: 9_000, appliedChanges: 0 });
     expect(await database.sessions.get('s1')).toMatchObject({ status: 'finished', endedAt: 9_000 });
     expect(await database.sessionExercises.count()).toBe(1);
     expect(await database.sets.count()).toBe(2);
@@ -86,7 +92,11 @@ describe('finishSession', () => {
     const database = await freshDb();
     await seed(database, 's1', 'active', [9_000, 5_000, 7_000]);
 
-    expect(await finishSession(database, 's1')).toEqual({ kind: 'finished', endedAt: 9_000 });
+    expect(await finishSession(database, 's1')).toEqual({
+      kind: 'finished',
+      endedAt: 9_000,
+      appliedChanges: 0,
+    });
   });
 
   it('returns not_active for a finished session and changes nothing', async () => {
@@ -117,5 +127,171 @@ describe('finishSession', () => {
     expect(await database.sessions.get('s2')).toBeTruthy();
     expect(await database.sessionExercises.where('sessionId').equals('s2').count()).toBe(1);
     expect(await database.sets.count()).toBe(1);
+  });
+});
+
+describe('finishSession with saved-workout changes', () => {
+  const SLOT1 = { slotId: 's1', exerciseId: 'A' };
+  const SLOT2 = { slotId: 's2', exerciseId: 'B' };
+  const SLOT3 = { slotId: 's3', exerciseId: 'C' };
+  const SLOTS = [SLOT1, SLOT2, SLOT3];
+  const TEMPLATE: Template = {
+    id: 'tpl',
+    name: 'Push',
+    label: 'Push',
+    labelKey: 'push',
+    slots: SLOTS,
+    createdAt: 100,
+    updatedAt: 200,
+  };
+
+  /** An active session from 'tpl' with B removed: cards s1:A and s3:C, one set each. */
+  async function seedFromTemplate(
+    database: TrainingDb,
+    options: { template?: boolean; sets?: boolean } = {},
+  ) {
+    const { template = true, sets = true } = options;
+    if (template) await database.templates.put(TEMPLATE);
+    await database.sessions.put({
+      ...session('s1'),
+      sourceTemplateId: 'tpl',
+      baseSlots: SLOTS,
+      baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+    });
+    for (const [order, card] of [
+      { slotId: 's1', exerciseId: 'A' },
+      { slotId: 's3', exerciseId: 'C' },
+    ].entries()) {
+      await database.sessionExercises.put({
+        id: `c${order}`,
+        sessionId: 's1',
+        exerciseId: card.exerciseId,
+        order,
+        slotId: card.slotId,
+        swappedFromExerciseId: null,
+      });
+      if (sets) {
+        await database.sets.put({
+          ...set(`set${order}`, 's1', 0, 5_000 + order),
+          sessionExerciseId: `c${order}`,
+          exerciseId: card.exerciseId,
+        });
+      }
+    }
+  }
+
+  it('applies an accepted removal inside the finish and counts it', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+
+    const outcome = await finishSession(database, 's1', {
+      acceptedChangeKeys: ['removed:s2'],
+      now: () => 7_000,
+    });
+
+    expect(outcome).toEqual({ kind: 'finished', endedAt: 5_001, appliedChanges: 1 });
+    const saved = await database.templates.get('tpl');
+    expect(saved?.slots).toEqual([SLOT1, SLOT3]);
+    expect(saved?.updatedAt).toBe(7_000);
+    expect(await database.sessions.get('s1')).toMatchObject({ status: 'finished' });
+  });
+
+  it('does not write the workout when no key is accepted', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    const put = vi.spyOn(database.templates, 'put');
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: [] });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 0 });
+    expect(put).not.toHaveBeenCalled();
+    expect(await database.templates.get('tpl')).toEqual(TEMPLATE);
+  });
+
+  it('ignores an accepted key that is not among the offered changes', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    const put = vi.spyOn(database.templates, 'put');
+
+    const outcome = await finishSession(database, 's1', {
+      acceptedChangeKeys: ['removed:s1', 'swapped:s3', 'added:Z', 'nonsense'],
+    });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 0 });
+    expect(put).not.toHaveBeenCalled();
+    expect(await database.templates.get('tpl')).toEqual(TEMPLATE);
+  });
+
+  it('finishes plainly when the saved workout was deleted', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database, { template: false });
+    const put = vi.spyOn(database.templates, 'put');
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: ['removed:s2'] });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 0 });
+    expect(put).not.toHaveBeenCalled();
+    expect(await database.templates.count()).toBe(0);
+  });
+
+  it('only applies changes whose slot still exists in the edited workout', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    // Edited since the session started: s2 is gone already.
+    await database.templates.put({ ...TEMPLATE, slots: [SLOT1, SLOT3] });
+    const put = vi.spyOn(database.templates, 'put');
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: ['removed:s2'] });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 0 });
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('discards a session with no sets and leaves the workout alone, whatever keys are given', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database, { sets: false });
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: ['removed:s2'] });
+
+    expect(outcome).toEqual({ kind: 'discarded' });
+    expect(await database.sessions.get('s1')).toBeUndefined();
+    expect(await database.templates.get('tpl')).toEqual(TEMPLATE);
+  });
+
+  it('rolls the whole finish back when the workout write fails', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    vi.spyOn(database.templates, 'put').mockRejectedValue(new Error('write failed'));
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: ['removed:s2'] });
+
+    expect(outcome).toEqual({ kind: 'failed' });
+    expect(await database.sessions.get('s1')).toMatchObject({ status: 'active', endedAt: null });
+    expect(await database.templates.get('tpl')).toEqual(TEMPLATE);
+  });
+
+  it('applies the addition and minted slot id for an added exercise with sets', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    await database.sessionExercises.put({
+      id: 'c9',
+      sessionId: 's1',
+      exerciseId: 'N',
+      order: 5,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+    await database.sets.put({
+      ...set('setN', 's1', 0, 6_000),
+      sessionExerciseId: 'c9',
+      exerciseId: 'N',
+    });
+
+    const outcome = await finishSession(database, 's1', { acceptedChangeKeys: ['added:N'] });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 1 });
+    const slots = (await database.templates.get('tpl'))?.slots ?? [];
+    expect(slots.map((slot) => slot.exerciseId)).toEqual(['A', 'B', 'C', 'N']);
+    expect(slots[3]?.slotId).toMatch(/^[0-9A-Z]{26}$/);
   });
 });
