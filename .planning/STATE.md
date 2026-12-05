@@ -100,3 +100,4 @@ Resume file: .planning/phases/02-improvised-workout-logging/02-CONTEXT.md
 | Phase | State | Resume |
 |-------|-------|--------|
 | 01 | verification_deferred_human | /gsd-verify-work 01 |
+| 02 | verification_deferred_human (+ 02-12 blocking-human haptics install) | /gsd-verify-work 02 |
