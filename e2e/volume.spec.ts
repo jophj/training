@@ -59,14 +59,18 @@ test('import last Push, start Push, log two sets: what to beat (SESS-05, LOG-04)
   await expect(wheel(page, loggingCopy.wheelNames.reps)).toHaveCount(0);
   await expect(sessionCard.getByText('640', { exact: true })).toBeVisible();
 
-  // Set 2: one keyboard step up on the kg wheel, 82.5 x 8 at RIR 1.
+  // Set 2 prefills from set 1 of this session (80 x 8 at RIR 2). One keyboard page step (2.5 kg)
+  // up on the kg wheel and two steps down on the RIR wheel: 82.5 x 8 at RIR 1.
   await openLogSheet(page, 2);
   const kgWheel = wheel(page, loggingCopy.wheelNames.kg);
   await kgWheel.focus();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('PageUp');
   await expect.poll(() => wheelValue(page, loggingCopy.wheelNames.kg)).toBe(82.5);
+  await wheel(page, loggingCopy.wheelNames.rir).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => wheelValue(page, loggingCopy.wheelNames.rir)).toBe(1);
   expect(await wheelValue(page, loggingCopy.wheelNames.reps)).toBe(8);
-  expect(await wheelValue(page, loggingCopy.wheelNames.rir)).toBe(1);
   await sheetLogButton(page).tap();
   await expect(wheel(page, loggingCopy.wheelNames.reps)).toHaveCount(0);
 
