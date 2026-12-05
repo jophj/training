@@ -39,7 +39,7 @@ function exercise(id: string, name: string): Exercise {
 
 const BENCH = exercise('test:bench', 'Test Bench');
 const SQUAT = exercise('test:squat', 'Test Squat');
-const INCLINE = exercise('test:incline', 'Incline bench');
+const INCLINE = exercise('test:incline', 'Test Incline');
 const ROW = exercise('test:row', 'Test Row');
 
 const MINUTE = 60_000;
@@ -323,6 +323,207 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     expect(await within(sheet).findByText('Workout not saved. Try again.')).toBeTruthy();
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(window.location.hash).toBe('#/history/pull-1');
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  /** Opens the Exercise menu of the nth card (cards render in session order). */
+  async function openCardMenu(position: number) {
+    const buttons = await screen.findAllByRole('button', { name: historyCopy.detail.cardMenu });
+    const button = buttons.at(position);
+    if (!button) throw new Error(`No card at position ${position}`);
+    fireEvent.click(button);
+  }
+
+  async function openChange(position = 0) {
+    await openCardMenu(position);
+    fireEvent.click(await screen.findByRole('menuitem', { name: historyCopy.menu.changeExercise }));
+    return screen.findByRole('dialog');
+  }
+
+  async function pickInSheet(sheet: HTMLElement, query: string, name: string) {
+    fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: query } });
+    fireEvent.click(await within(sheet).findByRole('button', { name: new RegExp(name) }));
+  }
+
+  async function openDelete(position = 0) {
+    await openCardMenu(position);
+    fireEvent.click(await screen.findByRole('menuitem', { name: historyCopy.menu.deleteExercise }));
+  }
+
+  it('titles the change sheet and names the exercise and its set count', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openChange();
+
+    expect(within(sheet).getByRole('heading', { name: 'Change exercise' })).toBeTruthy();
+    expect(sheet.textContent).toContain('Changing Test Bench for 2 sets in this session');
+    expect(within(sheet).getByText('Test Bench', { selector: 'b' })).toBeTruthy();
+  });
+
+  it('refuses an exercise already in the session and keeps the sheet open', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openChange();
+    await pickInSheet(sheet, 'squat', 'Test Squat');
+
+    expect(
+      await within(sheet).findByText(
+        'Test Squat is already in this session. Edit or delete its sets instead.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((await db.sessionExercises.get('pull-1-bench'))?.exerciseId).toBe(BENCH.id);
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('moves the sets to the picked exercise, closes the sheet and announces it', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openChange();
+    await pickInSheet(sheet, 'incline', 'Test Incline');
+
+    expect(await screen.findByRole('heading', { name: 'Test Incline' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('heading', { name: 'Test Bench' })).toBeNull();
+    expect(screen.getByText('2 sets · 1,280 kg')).toBeTruthy();
+    const moved = await db.sets.where('sessionExerciseId').equals('pull-1-bench').toArray();
+    expect(moved.map((set) => set.exerciseId)).toEqual([INCLINE.id, INCLINE.id]);
+    expect(liveRegion()).toBe('Sets moved to Test Incline.');
+    expect(requestBackup).toHaveBeenCalledTimes(1);
+    expect(requestBackup).toHaveBeenCalledWith('history-edit');
+  });
+
+  it('keeps the change sheet open and says so when the change fails', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openChange();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(db.sessionExercises, 'update').mockRejectedValue(new Error('disk full'));
+    await pickInSheet(sheet, 'incline', 'Test Incline');
+
+    expect(
+      await within(sheet).findByText('Exercise could not be changed. Try again.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('asks before deleting an exercise with sets and removes only that card', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    await openDelete(0);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByRole('heading', { name: 'Delete Test Bench?' })).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        'Its 2 sets in this session will be deleted. This cannot be undone.',
+      ),
+    ).toBeTruthy();
+    expect(await db.sets.where('sessionId').equals('pull-1').count()).toBe(3);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete exercise' }));
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Test Bench' })).toBeNull());
+    expect(await db.sessionExercises.get('pull-1-bench')).toBeUndefined();
+    expect(await db.sets.where('sessionId').equals('pull-1').count()).toBe(1);
+    expect(liveRegion()).toBe('Test Bench deleted.');
+    expect(requestBackup).toHaveBeenCalledTimes(1);
+    expect(requestBackup).toHaveBeenCalledWith('history-edit');
+  });
+
+  it('keeps the exercise when the delete dialog is dismissed', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    await openDelete(0);
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep exercise' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await db.sets.where('sessionId').equals('pull-1').count()).toBe(3);
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('offers to delete the session when the card holds every set, then leaves for the list', async () => {
+    await db.sessions.put(session('solo', 'Solo', 'solo', START));
+    await db.sessionExercises.put(card('solo', BENCH.id, 'bench', 0));
+    await db.sets.bulkPut([
+      entry('solo', 'bench', BENCH.id, 'x0', 0, START + 5 * MINUTE),
+      entry('solo', 'bench', BENCH.id, 'x1', 1, START + 8 * MINUTE),
+    ]);
+    window.location.hash = '#/history/solo';
+    render(<App />);
+
+    await openDelete(0);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByRole('heading', { name: 'Delete session?' })).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        'Test Bench has every set in this session, so the whole session will be deleted. This cannot be undone.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete session' }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/history'));
+    expect(await db.sessions.get('solo')).toBeUndefined();
+    expect(await db.sets.count()).toBe(0);
+    expect(requestBackup).toHaveBeenCalledWith('history-edit');
+  });
+
+  it('deletes an exercise with no sets at once, without a dialog', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    await openDelete(2);
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Test Row' })).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(await db.sessionExercises.get('pull-1-row')).toBeUndefined();
+    expect(await db.sets.where('sessionId').equals('pull-1').count()).toBe(3);
+    expect(liveRegion()).toBe('Test Row deleted.');
+    expect(requestBackup).toHaveBeenCalledWith('history-edit');
+  });
+
+  it('keeps the exercise dialog open and says so when the delete fails', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    await openDelete(0);
+    const dialog = await screen.findByRole('alertdialog');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(db.sessionExercises, 'delete').mockRejectedValue(new Error('disk full'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete exercise' }));
+
+    expect(await within(dialog).findByText('Exercise not deleted. Try again.')).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(await db.sets.where('sessionId').equals('pull-1').count()).toBe(3);
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('closes the change sheet on Android Back and writes nothing', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    await openChange();
+    act(() => {
+      expect(dispatchBack({ path: '/history/pull-1', canGoBack: false })).toBe('closed');
+    });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await db.sessionExercises.get('pull-1-bench'))?.exerciseId).toBe(BENCH.id);
     expect(requestBackup).not.toHaveBeenCalled();
   });
 });
