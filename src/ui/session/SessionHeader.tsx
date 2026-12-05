@@ -152,22 +152,6 @@ export function SessionHeader({ view }: { view: SessionView }) {
           <Portal>
             <Menu.Positioner>
               <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
-                <Menu.Item
-                  value="label"
-                  minH="12"
-                  px="4"
-                  fontSize="16px"
-                  fontWeight="semibold"
-                  cursor="pointer"
-                  onSelect={() => {
-                    setMenuOpen(false);
-                    setDialog('label');
-                  }}
-                >
-                  {view.session.label === ''
-                    ? sessionCopy.header.addLabel
-                    : sessionCopy.header.changeLabel}
-                </Menu.Item>
                 {view.cards.length >= 2 ? (
                   <Menu.Item
                     value="reorder"
@@ -184,6 +168,22 @@ export function SessionHeader({ view }: { view: SessionView }) {
                     {sessionCopy.reorder.menuItem}
                   </Menu.Item>
                 ) : null}
+                <Menu.Item
+                  value="label"
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  cursor="pointer"
+                  onSelect={() => {
+                    setMenuOpen(false);
+                    setDialog('label');
+                  }}
+                >
+                  {view.session.label === ''
+                    ? sessionCopy.header.addLabel
+                    : sessionCopy.header.changeLabel}
+                </Menu.Item>
                 <Menu.CheckboxItem
                   value="keepAwake"
                   checked={keepAwake}
