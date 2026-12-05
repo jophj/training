@@ -10,6 +10,8 @@ import {
   type SetEntry,
 } from '../../db/schema';
 import { App } from '../App';
+import { historyCopy } from '../copy/history';
+import { shellCopy } from '../copy/shell';
 import { render } from '../test/render';
 
 const PRESS: Exercise = {
@@ -103,6 +105,26 @@ async function seedPull() {
   await db.sets.put(setRow('pull-1', 'pull-1-last', { index: 99, weightCentikg: 5500 }));
 }
 
+/** `count` finished sessions without sets, one minute apart: h000 is the oldest. */
+async function seedFinished(count: number) {
+  await db.sessions.bulkPut(
+    Array.from({ length: count }, (_, index) =>
+      session(`h${String(index).padStart(3, '0')}`, {
+        startedAt: START + index * MINUTE,
+        endedAt: START + index * MINUTE + 10 * MINUTE,
+      }),
+    ),
+  );
+}
+
+function showMore(): HTMLElement | null {
+  return screen.queryByRole('button', { name: historyCopy.list.showMore });
+}
+
+function navLink(name: string): HTMLElement {
+  return within(screen.getByRole('navigation')).getByRole('link', { name });
+}
+
 async function clearTables() {
   await db.transaction(
     'rw',
@@ -135,6 +157,7 @@ describe('History list on the Workouts tab (HIST-01)', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     cleanup();
     window.location.hash = '#/';
@@ -195,5 +218,83 @@ describe('History list on the Workouts tab (HIST-01)', () => {
 
     await waitFor(() => expect(window.location.hash).toBe('#/history/pull-1'));
     expect(within(document.body).queryByRole('radio', { name: 'History' })).toBeNull();
+  });
+
+  it('shows Show more sessions with 31 sessions and one tap lists all 31', async () => {
+    await seedFinished(31);
+    render(<App />);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(30), { timeout: 5000 });
+    const button = showMore();
+    if (!button) throw new Error('Show more missing');
+    fireEvent.click(button);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(31));
+    expect(showMore()).toBeNull();
+  });
+
+  it('shows no Show more button with exactly 30 sessions', async () => {
+    await seedFinished(30);
+    render(<App />);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(30), { timeout: 5000 });
+    expect(showMore()).toBeNull();
+  });
+
+  it('adds 30 rows per tap and keeps focus on the button while it exists', async () => {
+    await seedFinished(65);
+    render(<App />);
+    await waitFor(() => expect(historyRows()).toHaveLength(30), { timeout: 5000 });
+
+    const button = showMore();
+    if (!button) throw new Error('Show more missing');
+    button.focus();
+    fireEvent.click(button);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(60));
+    expect(showMore()).toBe(button);
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(button);
+    await waitFor(() => expect(historyRows()).toHaveLength(65));
+    expect(showMore()).toBeNull();
+  });
+
+  it('shows the empty heading and body and no button with no finished sessions', async () => {
+    render(<App />);
+
+    expect(await screen.findByText(historyCopy.list.emptyHeading)).toBeTruthy();
+    expect(screen.getByText(historyCopy.list.emptyBody)).toBeTruthy();
+    expect(showMore()).toBeNull();
+    expect(historyRows()).toHaveLength(0);
+  });
+
+  it('shows the error line when the history read fails', async () => {
+    vi.spyOn(db.sessions, 'orderBy').mockImplementation(() => {
+      throw new Error('read failed');
+    });
+    render(<App />);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(historyCopy.list.error);
+    expect(showMore()).toBeNull();
+  });
+
+  it('marks Workouts as the current tab on #/history and Train as not current', async () => {
+    render(<App />);
+
+    await screen.findByText(historyCopy.list.emptyHeading);
+    expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBe('page');
+    expect(navLink(shellCopy.nav.train).getAttribute('aria-current')).toBeNull();
+    expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('still marks Train as the current tab on an unknown route', async () => {
+    window.location.hash = '#/unknown';
+    render(<App />);
+
+    await waitFor(() =>
+      expect(navLink(shellCopy.nav.train).getAttribute('aria-current')).toBe('page'),
+    );
+    expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBeNull();
   });
 });
