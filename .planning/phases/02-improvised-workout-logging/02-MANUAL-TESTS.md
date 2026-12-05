@@ -52,9 +52,12 @@ Rules for these checks, because the phone is the device of record:
   Expected: not one mismatch between the resting value and the logged row.
 - [ ] **1.4 Tall card.** Log 15 or more sets on one exercise. Expected: the card grows without an
   inner scroll and the sticky `Log set N` button stays reachable above the gesture bar.
-- [ ] **1.5 Haptics (after plan 02-12 has run).** Expected: a light tick for each wheel step and a
-  light impact when a set is logged; nothing vibrates when the sheet is cancelled. If the native
-  tick is missing, note it for 02-12. Proves: LOG-01 feel.
+- [ ] **1.5 Haptics (needs a build that contains plan 02-12).** The native Haptics plugin
+  (`@capacitor/haptics` 9.0.0) is now installed and synced into the Android project, so install a
+  build made after 02-12 (see 0.2) and flick each wheel in the Log sheet. Expected: one short native
+  tick per wheel value step, no buzz storm on fast flicks, a light impact when a set is logged;
+  nothing vibrates when the sheet is cancelled. If the native tick is missing on a build that
+  contains 02-12, note it as a defect. Proves: LOG-01 feel.
 - [ ] **1.6 Large font scale.** Android Settings, Display, Font size: 130% and then 150%. Open
   Train, the Start sheet, a session with sets, the Log sheet and the Finish dialog. Expected: no
   clipped text, the wheels are still usable (their row pitch is fixed on purpose), Log and Cancel
