@@ -2,7 +2,6 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '../../db/schema';
 import {
-  HIDE_AFTER_MS,
   nextTickDelay,
   parseRestTimerRow,
   type RestPhase,
@@ -18,16 +17,16 @@ export interface RestTimerState {
 
 /**
  * The current time, read from the clock on every render and repainted on second boundaries aligned
- * to `row.endsAt` and at once when the page becomes visible again. Nothing is counted down, so a
+ * to `row.startedAt` and at once when the page becomes visible again. Nothing is counted, so a
  * frozen or throttled WebView shows the right value on its first paint after waking.
  */
 export function useAlignedNow(row: RestTimerRow | null): number {
   const [, setPaint] = useState(0);
-  const endsAt = row?.endsAt ?? null;
+  const startedAt = row?.startedAt ?? null;
 
   useEffect(() => {
-    if (endsAt === null) return;
-    const aligned: RestTimerRow = { sessionId: '', setId: '', startedAt: endsAt, endsAt };
+    if (startedAt === null) return;
+    const aligned: RestTimerRow = { sessionId: '', setId: '', startedAt };
     let timer: ReturnType<typeof setTimeout>;
     const repaint = () => setPaint((count) => count + 1);
     const arm = () => {
@@ -35,8 +34,7 @@ export function useAlignedNow(row: RestTimerRow | null): number {
     };
     const tick = () => {
       repaint();
-      // Past the hide time the bar is gone; nothing left to repaint until the row changes.
-      if (Date.now() - endsAt <= HIDE_AFTER_MS) arm();
+      arm();
     };
     arm();
     const onVisible = () => {
@@ -50,7 +48,7 @@ export function useAlignedNow(row: RestTimerRow | null): number {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [endsAt]);
+  }, [startedAt]);
 
   return Date.now();
 }

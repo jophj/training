@@ -4,9 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import type { RestTimerRow } from '../../domain/session/restTimer';
-import { hapticRestEnd } from '../../platform/haptics';
 import { App } from '../App';
-import { restCopy } from '../copy/rest';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
@@ -22,11 +20,6 @@ const alerts = vi.hoisted(() => ({
 vi.mock('../../platform/restAlerts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/restAlerts')>()),
   restAlerts: alerts,
-}));
-
-vi.mock('../../platform/haptics', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/haptics')>()),
-  hapticRestEnd: vi.fn(),
 }));
 
 vi.mock('../../app/backup/scheduler', () => ({
@@ -68,8 +61,8 @@ async function clearTables() {
   );
 }
 
-/** An active session "Push" with one logged set and a rest ending `endsInMs` from now. */
-async function seedRunningRest(endsInMs: number, sessionId = 'live'): Promise<RestTimerRow> {
+/** An active session "Push" with one logged set and a rest timer row for `sessionId`. */
+async function seedRunningRest(sessionId = 'live'): Promise<RestTimerRow> {
   const loggedAt = Date.now() - 1000;
   const session: Session = {
     id: 'live',
@@ -106,8 +99,7 @@ async function seedRunningRest(endsInMs: number, sessionId = 'live'): Promise<Re
     loggedAt,
   };
   await db.sets.put(set);
-  const endsAt = Date.now() + endsInMs;
-  const row: RestTimerRow = { sessionId, setId: 'set0', startedAt: endsAt - 120_000, endsAt };
+  const row: RestTimerRow = { sessionId, setId: 'set0', startedAt: loggedAt };
   await db.meta.put({ key: 'restTimer', value: row });
   return row;
 }
@@ -117,14 +109,13 @@ async function restRow() {
 }
 
 async function settled() {
-  // The runtime's first reconcile has reached the port.
-  await waitFor(() => expect(alerts.schedule).toHaveBeenCalled());
+  // The runtime's first status read has run, so its effects have been mounted.
+  await waitFor(() => expect(alerts.status).toHaveBeenCalled());
 }
 
 beforeEach(async () => {
   tapHandler = null;
   removeTap.mockClear();
-  vi.mocked(hapticRestEnd).mockClear();
   for (const fake of Object.values(alerts)) fake.mockReset();
   alerts.status.mockResolvedValue({ display: 'granted', exact: 'granted' });
   alerts.requestPermission.mockResolvedValue('granted');
@@ -147,68 +138,39 @@ afterEach(async () => {
   await clearTables();
 });
 
-describe('rest alert runtime: reconcile (LOG-05, LOG-06)', () => {
-  it('sets the alert of a running rest again at start: cancel, then schedule its end', async () => {
-    const row = await seedRunningRest(60_000);
+describe('rest runtime: reconcile (LOG-05)', () => {
+  it('keeps the timer row of the active session at start', async () => {
+    const row = await seedRunningRest();
     render(<App />);
     await settled();
 
-    expect(alerts.schedule).toHaveBeenCalledWith(
-      row.endsAt,
-      restCopy.notification.title,
-      'Test Press · 2:00 rest',
-    );
-    expect(alerts.cancel.mock.invocationCallOrder[0]).toBeLessThan(
-      alerts.schedule.mock.invocationCallOrder[0] as number,
-    );
-    expect(alerts.status).toHaveBeenCalled();
+    expect(await restRow()).toEqual(row);
   });
 
-  it('deletes the timer row of another session at start and cancels its alert', async () => {
-    await seedRunningRest(60_000, 'other');
+  it('deletes the timer row of another session at start', async () => {
+    await seedRunningRest('other');
     render(<App />);
 
     await waitFor(async () => expect(await restRow()).toBeUndefined());
-    expect(alerts.cancel).toHaveBeenCalled();
-    expect(alerts.schedule).not.toHaveBeenCalled();
   });
 
-  it('sets the alert again when the app resumes', async () => {
-    const row = await seedRunningRest(60_000);
+  it('deletes an orphaned row once the active session changes', async () => {
+    await seedRunningRest();
     render(<App />);
     await settled();
-    alerts.schedule.mockClear();
-    alerts.status.mockClear();
-
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-
-    await waitFor(() => expect(alerts.schedule).toHaveBeenCalledTimes(1));
-    expect(alerts.schedule.mock.calls[0]?.[0]).toBe(row.endsAt);
-    expect(alerts.status).toHaveBeenCalled();
-  });
-
-  it('deletes an orphaned row and cancels the alert once the active session changes', async () => {
-    await seedRunningRest(60_000);
-    render(<App />);
-    await settled();
-    alerts.cancel.mockClear();
 
     // Finishing outside the header (the stale dialog) leaves the row behind.
     await db.sessions.update('live', { status: 'finished', endedAt: Date.now() });
 
     await waitFor(async () => expect(await restRow()).toBeUndefined());
-    expect(alerts.cancel).toHaveBeenCalled();
   });
 });
 
-describe('rest alert runtime: Finish, Discard and the tap', () => {
-  it('Finish session deletes the timer row and cancels the alert', async () => {
-    await seedRunningRest(60_000);
+describe('rest runtime: Finish, Discard and the tap', () => {
+  it('Finish session deletes the timer row', async () => {
+    await seedRunningRest();
     render(<App />);
     await settled();
-    alerts.cancel.mockClear();
 
     fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.finish }));
     const dialog = await screen.findByRole('dialog');
@@ -218,14 +180,12 @@ describe('rest alert runtime: Finish, Discard and the tap', () => {
 
     await waitFor(async () => expect(await restRow()).toBeUndefined());
     expect((await db.sessions.get('live'))?.status).toBe('finished');
-    expect(alerts.cancel).toHaveBeenCalled();
   });
 
-  it('Discard from the session menu deletes the timer row and cancels the alert', async () => {
-    await seedRunningRest(60_000);
+  it('Discard from the session menu deletes the timer row', async () => {
+    await seedRunningRest();
     render(<App />);
     await settled();
-    alerts.cancel.mockClear();
 
     fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.menu }));
     fireEvent.click(await screen.findByRole('menuitem', { name: sessionCopy.header.discard }));
@@ -236,15 +196,13 @@ describe('rest alert runtime: Finish, Discard and the tap', () => {
 
     await waitFor(async () => expect(await restRow()).toBeUndefined());
     expect(await db.sessions.get('live')).toBeUndefined();
-    expect(alerts.cancel).toHaveBeenCalled();
   });
 
-  it('a failed Finish leaves the timer row and the alert alone', async () => {
+  it('a failed Finish leaves the timer row alone', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const row = await seedRunningRest(60_000);
+    const row = await seedRunningRest();
     render(<App />);
     await settled();
-    alerts.cancel.mockClear();
 
     fireEvent.click(await screen.findByRole('button', { name: sessionCopy.header.finish }));
     const dialog = await screen.findByRole('dialog');
@@ -255,7 +213,6 @@ describe('rest alert runtime: Finish, Discard and the tap', () => {
 
     expect(await within(dialog).findByText(sessionCopy.dialogs.failed)).toBeTruthy();
     expect(await restRow()).toEqual(row);
-    expect(alerts.cancel).not.toHaveBeenCalled();
   });
 
   it('a tap on the notification opens the live session', async () => {
@@ -278,27 +235,5 @@ describe('rest alert runtime: Finish, Discard and the tap', () => {
     view.unmount();
 
     await waitFor(() => expect(removeTap).toHaveBeenCalledTimes(1));
-  });
-});
-
-describe('rest end vibration with a native alert (LOG-06)', () => {
-  it('does not vibrate in the app when a native alert is pending', async () => {
-    alerts.schedule.mockResolvedValue('native');
-    await seedRunningRest(1_500);
-    render(<App />);
-
-    const region = await screen.findByRole('region', { name: restCopy.region });
-    await waitFor(() => expect(within(region).getByText(restCopy.overLabel)).toBeTruthy(), {
-      timeout: 5000,
-    });
-    expect(vi.mocked(hapticRestEnd).mock.calls.length).toBe(0);
-  });
-
-  it('vibrates once in the app when no native alert is pending', async () => {
-    alerts.schedule.mockResolvedValue('none');
-    await seedRunningRest(1_500);
-    render(<App />);
-
-    await waitFor(() => expect(hapticRestEnd).toHaveBeenCalledTimes(1), { timeout: 5000 });
   });
 });
