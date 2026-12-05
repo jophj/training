@@ -25,14 +25,28 @@ describe('backFallback', () => {
     expect(backFallback('/workouts/abc')).toBe('/workouts');
   });
 
+  it('maps an exercise history page to the stats tab', () => {
+    expect(backFallback('/exercises/abc')).toBe('/stats');
+    expect(backFallback('/exercises/bundled%3ABench')).toBe('/stats');
+  });
+
   it('has no fallback for the tab roots, the live session or settings', () => {
-    for (const path of ['/workouts', '/history', '/', '/session', '/settings']) {
+    for (const path of ['/workouts', '/history', '/', '/session', '/settings', '/stats']) {
       expect(backFallback(path)).toBeNull();
     }
   });
 
   it('never returns an arbitrary path: unknown or deeper paths have no fallback', () => {
-    for (const path of ['/history/', '/history/a/b', '/workouts/a/b', '/elsewhere/abc', '']) {
+    for (const path of [
+      '/history/',
+      '/history/a/b',
+      '/workouts/a/b',
+      '/elsewhere/abc',
+      '/exercises',
+      '/exercises/',
+      '/exercises/a/b',
+      '',
+    ]) {
       expect(backFallback(path)).toBeNull();
     }
   });
@@ -90,11 +104,13 @@ describe('dispatchBack', () => {
     expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('replace-fallback');
     expect(dispatchBack({ path: '/workouts/new', canGoBack: false })).toBe('replace-fallback');
     expect(dispatchBack({ path: '/workouts/abc', canGoBack: false })).toBe('replace-fallback');
+    expect(dispatchBack({ path: '/exercises/abc', canGoBack: false })).toBe('replace-fallback');
   });
 
   it('goes back in history on a deep route when it can', () => {
     expect(dispatchBack({ path: '/history/abc', canGoBack: true })).toBe('history-back');
     expect(dispatchBack({ path: '/workouts/new', canGoBack: true })).toBe('history-back');
+    expect(dispatchBack({ path: '/exercises/abc', canGoBack: true })).toBe('history-back');
   });
 
   it('still minimises on a root route with no history, and on /session', () => {
@@ -110,6 +126,10 @@ describe('dispatchBack', () => {
     expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('closed');
     expect(close).toHaveBeenCalledTimes(1);
     expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('replace-fallback');
+
+    push(close);
+    expect(dispatchBack({ path: '/exercises/abc', canGoBack: false })).toBe('closed');
+    expect(dispatchBack({ path: '/exercises/abc', canGoBack: false })).toBe('replace-fallback');
   });
 
   it('removes only its own handler through the returned function, and twice is harmless', () => {
