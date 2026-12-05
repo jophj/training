@@ -12,6 +12,7 @@ import { BackupSection } from '../settings/BackupSection';
 import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
+import { StatsSettingsSection } from '../settings/StatsSettingsSection';
 import { insetTop } from '../theme/insets';
 
 function persistedLabel(persisted: boolean | null): string {
@@ -90,6 +91,8 @@ export function Settings() {
       <SessionSettingsSection />
 
       <BodyweightSection />
+
+      <StatsSettingsSection />
 
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">

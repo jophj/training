@@ -67,3 +67,63 @@ export async function saveSetting(
     return 'failed';
   }
 }
+
+// The two Stats settings (D-12). Stored as plain settings rows: no schema change, and they travel
+// in every export and rolling backup under these key names. An import can put any JSON under them,
+// so a reader accepts only a safe integer inside its range and everything else is the default.
+
+export const WEEKLY_SESSION_TARGET_DEFAULT = 3;
+export const WEEKLY_SESSION_TARGET_MIN = 1;
+export const WEEKLY_SESSION_TARGET_MAX = 14;
+
+/** The hard-set threshold is stored as half-RIR (RIR 3 is 6): 0..10 for RIR 0..5. */
+export const HARD_SET_MAX_RIR_HALVES_DEFAULT = 6;
+export const HARD_SET_MAX_RIR_HALVES_MIN = 0;
+export const HARD_SET_MAX_RIR_HALVES_MAX = 10;
+
+export interface StatsSettings {
+  weeklySessionTarget: number;
+  hardSetMaxRirHalves: number;
+}
+
+export const DEFAULT_STATS_SETTINGS: StatsSettings = {
+  weeklySessionTarget: WEEKLY_SESSION_TARGET_DEFAULT,
+  hardSetMaxRirHalves: HARD_SET_MAX_RIR_HALVES_DEFAULT,
+};
+
+function readIntegerInRange(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+    ? value
+    : fallback;
+}
+
+/** A stored whole number of sessions from 1 to 14, else 3. Nothing is rounded. */
+export function readWeeklySessionTarget(value: unknown): number {
+  return readIntegerInRange(
+    value,
+    WEEKLY_SESSION_TARGET_MIN,
+    WEEKLY_SESSION_TARGET_MAX,
+    WEEKLY_SESSION_TARGET_DEFAULT,
+  );
+}
+
+/** A stored whole number of half-RIR from 0 to 10, else 6 (RIR 3). Nothing is rounded. */
+export function readHardSetMaxRirHalves(value: unknown): number {
+  return readIntegerInRange(
+    value,
+    HARD_SET_MAX_RIR_HALVES_MIN,
+    HARD_SET_MAX_RIR_HALVES_MAX,
+    HARD_SET_MAX_RIR_HALVES_DEFAULT,
+  );
+}
+
+export async function loadStatsSettings(database: TrainingDb): Promise<StatsSettings> {
+  const [target, threshold] = await Promise.all([
+    database.settings.get('weeklySessionTarget'),
+    database.settings.get('hardSetMaxRirHalves'),
+  ]);
+  return {
+    weeklySessionTarget: readWeeklySessionTarget(target?.value),
+    hardSetMaxRirHalves: readHardSetMaxRirHalves(threshold?.value),
+  };
+}
