@@ -77,7 +77,7 @@ Plans:
   3. Mid-session, user adds an exercise, swaps one that has no logged sets (once sets exist, only adding a new exercise is offered), and removes one.
   4. Force-stopping the app or restarting the phone mid-session and reopening returns to the same session with every logged set present. After Finish, the session is closed, its duration ends at the last logged set, and the next session prefills from it.
   5. On Android, the back button closes an open sheet first and never silently leaves an active session, and the autocomplete, sheets and wheels stay clear of system bars, the notch and the on-screen keyboard.
-**Plans:** 3/12 plans executed
+**Plans:** 4/12 plans executed
 
 Plans:
 **Wave 1**
@@ -86,7 +86,7 @@ Plans:
 - [x] 02-03-PLAN.md — Shell: Android Back handler stack, safe-area insets on the tab shell, BootGate, Settings and bottom nav, icon set (W1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-04-PLAN.md — Start an improvised session (label rules, recent labels) and the live screen accordion (W2)
+- [x] 02-04-PLAN.md — Start an improvised session (label rules, recent labels) and the live screen accordion (W2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-05-PLAN.md — Catalogue seed at boot and after import, MiniSearch ranking engine, Done before data, custom-only Settings count (W3)
@@ -156,7 +156,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
-| 2. Improvised Workout Logging | 3/12 | In Progress | - |
+| 2. Improvised Workout Logging | 4/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 0/TBD | Not started | - |
 | 4. Saved Workouts & History | 0/TBD | Not started | - |
 | 5. Stats & Attendance | 0/TBD | Not started | - |
