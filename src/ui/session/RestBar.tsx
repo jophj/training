@@ -4,8 +4,10 @@ import { appRestService } from '../../app/rest/restService';
 import { canLengthen, formatMmSs } from '../../domain/session/restTimer';
 import { hapticRestEnd } from '../../platform/haptics';
 import { restCopy } from '../copy/rest';
+import { useRestAlertStatus } from '../hooks/useRestAlertStatus';
 import type { RestTimerState } from '../hooks/useRestTimer';
 import { insetBottom } from '../theme/insets';
+import { RestOffer } from './RestOffer';
 
 const STEP_MS = 30_000;
 // A crossing seen later than this after endsAt is a wake-up after the fact, not a live crossing.
@@ -26,6 +28,7 @@ export function RestBar({ state }: { state: RestTimerState }) {
   const [announcement, setAnnouncement] = useState('');
   const previous = useRef<{ kind: string; endsAt: number | null } | null>(null);
   const firedFor = useRef<number | null>(null);
+  const alertStatus = useRestAlertStatus();
 
   useEffect(() => {
     const before = previous.current;
@@ -70,6 +73,7 @@ export function RestBar({ state }: { state: RestTimerState }) {
       pt="2"
       pb={`calc(${insetBottom} + 8px)`}
     >
+      <RestOffer sessionId={row.sessionId} status={alertStatus} restKey={row.setId} />
       <Flex align="center" gap="2" h="56px">
         <Box flex="1" minW="0">
           <Text fontSize="13px" color="fg.muted">
