@@ -117,7 +117,7 @@ Plans:
   3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (bodyweight on or before the session date + added load) × reps in every volume figure.
   4. Logging a set starts a rest timer that shows the correct remaining time after the app is backgrounded or reopened. On Android, the phone notifies and vibrates when rest ends, even with the screen locked.
   5. The screen stays awake during an active session, and a setting turns this off.
-**Plans:** 10/11 plans executed
+**Plans:** 11/11 plans executed
 
 Plans:
 **Wave 1**
@@ -141,7 +141,7 @@ Plans:
 - [x] 03-10-PLAN.md — Phase e2e (volume and rest timer specs on E2E_PORT) and the 03-MANUAL-TESTS.md device checklist (W5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 03-11-PLAN.md — Native install (blocking-human legitimacy check): local-notifications 9.0.0 and keep-awake 8.0.1 exact pins, manifest exact-alarm permissions, silent sound, status icon, APK permission allowlist (W6)
+- [x] 03-11-PLAN.md — Native install (blocking-human legitimacy check): local-notifications 9.0.0 and keep-awake 8.0.1 exact pins, manifest exact-alarm permissions, silent sound, status icon, APK permission allowlist (W6)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - With the screen locked, the phone vibrates and shows a 'Rest over' notification when the rest ends, and tapping it opens the live session (LOG-06)
@@ -228,6 +228,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
 | 2. Improvised Workout Logging | 12/12 | In Progress | - |
-| 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
+| 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
