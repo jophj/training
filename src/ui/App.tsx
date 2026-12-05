@@ -9,6 +9,7 @@ import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Train } from './screens/Train';
 import { Workouts } from './screens/Workouts';
+import { ResumeGate } from './session/ResumeGate';
 
 // Registers the service worker and shows the update prompt. Gated at build time
 // (__PWA_ENABLED__ is false in android mode) and at run time (never inside the native app),
@@ -45,6 +46,7 @@ export function App() {
   return (
     <Router hook={useHashLocation}>
       <BackButtonBridge />
+      <ResumeGate />
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route path="/session" component={Session} />

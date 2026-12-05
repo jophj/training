@@ -126,7 +126,10 @@ export const DATA_TABLE_NAMES = [
 ] as const;
 
 export function createDb(name: string = DB_NAME): TrainingDb {
-  const database = new Dexie(name) as TrainingDb;
+  // 'strict' makes Chrome flush each write transaction to disk before it reports success, so a
+  // logged set survives an app kill or a phone restart (SESS-10). One write per set, so the cost
+  // is negligible. It is a constructor option, not a schema change.
+  const database = new Dexie(name, { chromeTransactionDurability: 'strict' }) as TrainingDb;
   // db.version(1) is the shipped block: never edit it. A later schema change adds db.version(2)
   // with an upgrade.
   // archivedAt is deliberately unindexed: IndexedDB cannot index null, so the roughly one thousand

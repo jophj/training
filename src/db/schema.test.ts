@@ -60,6 +60,19 @@ describe('schema v1', () => {
   });
 });
 
+describe('write durability', () => {
+  it("opens with chromeTransactionDurability 'strict' so a logged set survives a kill (SESS-10)", () => {
+    const database = freshDb();
+    expect(database._options.chromeTransactionDurability).toBe('strict');
+  });
+
+  it('keeps schema version 1 (durability is not a schema change)', async () => {
+    const database = freshDb();
+    await database.open();
+    expect(database.verno).toBe(1);
+  });
+});
+
 describe('boot', () => {
   it('keeps the first meta.firstLaunchAt across a second boot', async () => {
     const database = freshDb();
