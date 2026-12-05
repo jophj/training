@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Template, TemplateSlot } from '../../db/schema';
-import { applyTemplateChanges } from './apply';
+import { appliedChangeKeys, applyTemplateChanges, resolveTemplateChanges } from './apply';
 import { type DiffCard, offeredChanges } from './diff';
 
 function S(...pairs: [string, string][]): TemplateSlot[] {
@@ -185,5 +185,82 @@ describe('applyTemplateChanges', () => {
       createdAt: tpl.createdAt,
     });
     expect(tpl.slots).toEqual(BASE);
+  });
+
+  describe('swaps resolved against the final slot set (WR-01)', () => {
+    // s1 holds B and s2 holds A in the session: the two exercises traded places.
+    const EXCHANGE = cards(['s1', 'B'], ['s2', 'A'], ['s3', 'C'], ['s4', 'D']);
+
+    it('applies an exchange of two exercises between two slots', () => {
+      const { next, offered } = run(EXCHANGE, ['swapped:s1', 'swapped:s2']);
+      expect(offered.map((change) => change.key)).toEqual(['swapped:s1', 'swapped:s2']);
+      expect(shape(next)).toEqual(['s1:B', 's2:A', 's3:C', 's4:D']);
+    });
+
+    it('reports both swaps of an exchange as applied', () => {
+      const tpl = template();
+      const offered = offeredChanges(tpl, BASE, EXCHANGE);
+      const keys = new Set(['swapped:s1', 'swapped:s2']);
+      expect(resolveTemplateChanges(tpl, offered, keys, counter(), NOW).applied).toEqual([
+        'swapped:s1',
+        'swapped:s2',
+      ]);
+      expect(appliedChangeKeys(tpl, offered, keys)).toEqual(['swapped:s1', 'swapped:s2']);
+    });
+
+    it('applies neither half of an exchange alone, and reports nothing applied', () => {
+      const tpl = template();
+      const offered = offeredChanges(tpl, BASE, EXCHANGE);
+      const only = new Set(['swapped:s1']);
+      const resolved = resolveTemplateChanges(tpl, offered, only, counter(), NOW);
+      expect(resolved.template).toBe(tpl);
+      expect(resolved.applied).toEqual([]);
+      expect(appliedChangeKeys(tpl, offered, only)).toEqual([]);
+    });
+
+    it('keeps the first of two swaps that clash on the same target', () => {
+      const tpl = template();
+      const offered = [
+        { kind: 'swapped', key: 'swapped:s1', slotId: 's1', from: 'A', to: 'X' },
+        { kind: 'swapped', key: 'swapped:s2', slotId: 's2', from: 'B', to: 'X' },
+      ] as const;
+      const resolved = resolveTemplateChanges(
+        tpl,
+        offered,
+        new Set(['swapped:s1', 'swapped:s2']),
+        counter(),
+        NOW,
+      );
+      expect(shape(resolved.template)).toEqual(['s1:X', 's2:B', 's3:C', 's4:D']);
+      expect(resolved.applied).toEqual(['swapped:s1']);
+    });
+
+    it('does not offer a swap into an exercise added to the workout after the session started', () => {
+      // The workout gained X in a new slot; the session swapped B to X.
+      const edited = template(
+        S(...BASE.map((slot): [string, string] => [slot.slotId, slot.exerciseId]), ['s9', 'X']),
+      );
+      const offered = offeredChanges(
+        edited,
+        BASE,
+        cards(['s1', 'A'], ['s2', 'X'], ['s3', 'C'], ['s4', 'D']),
+      );
+      expect(offered.map((change) => change.key)).not.toContain('swapped:s2');
+    });
+
+    it('reports every applied kind and leaves out a skipped addition', () => {
+      const tpl = template();
+      const offered = offeredChanges(
+        tpl,
+        BASE,
+        cards(['s3', 'C'], ['s1', 'X'], [null, 'N'], ['s4', 'D']),
+      );
+      const keys = new Set(offered.map((change) => change.key));
+      const resolved = resolveTemplateChanges(tpl, offered, keys, counter(), NOW);
+      expect(resolved.applied).toEqual(
+        expect.arrayContaining(['removed:s2', 'swapped:s1', 'reordered', 'added:N']),
+      );
+      expect(resolved.applied).toHaveLength(offered.length);
+    });
   });
 });

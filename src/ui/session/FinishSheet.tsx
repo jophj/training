@@ -89,6 +89,11 @@ export interface FinishSheetProps {
   names: ReadonlyMap<string, string>;
   /** The keys of the switches that are on. */
   accepted: ReadonlySet<string>;
+  /**
+   * How many of the switched-on changes will really be saved (a swap into an exercise that stays
+   * in another slot is skipped). Defaults to the number of switches that are on.
+   */
+  appliedCount?: number;
   onToggle: (key: string, on: boolean) => void;
   /** The Phase 2 summary line, '{n sets} · {min} min, measured to the last set.' */
   summary: string;
@@ -110,6 +115,7 @@ export function FinishSheet({
   changes,
   names,
   accepted,
+  appliedCount,
   onToggle,
   summary,
   error,
@@ -142,7 +148,7 @@ export function FinishSheet({
     }
   }
 
-  const on = changes.filter((change) => accepted.has(change.key)).length;
+  const on = appliedCount ?? changes.filter((change) => accepted.has(change.key)).length;
   const countLine =
     on === 0
       ? sessionCopy.finishSheet.countNone(workoutName)

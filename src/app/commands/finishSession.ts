@@ -1,7 +1,7 @@
 import type { TrainingDb } from '../../db/schema';
 import { newId } from '../../domain/ids';
 import { finishEndedAt } from '../../domain/session/lifecycle';
-import { applyTemplateChanges } from '../../domain/templates/apply';
+import { resolveTemplateChanges } from '../../domain/templates/apply';
 import { offeredChanges } from '../../domain/templates/diff';
 
 export type FinishOutcome =
@@ -24,7 +24,8 @@ export type FinishOptions = {
  *
  * For a session that started from a saved workout, the switched-on changes are applied to the
  * workout in the same transaction. The offered list is recomputed here from the workout as it is
- * now and intersected with the accepted keys, so a stale sheet can never apply a wrong change. With
+ * now and intersected with the accepted keys, so a stale sheet can never apply a wrong change.
+ * `appliedChanges` counts the changes that actually took effect, not the ones switched on. With
  * nothing switched on the workout row is not written.
  */
 export async function finishSession(
@@ -69,16 +70,16 @@ export async function finishSession(
               hasSets: withSets.has(card.id),
             })),
           );
-          const next = applyTemplateChanges(
+          const resolved = resolveTemplateChanges(
             template,
             offered,
             keys,
             newId,
             (options.now ?? Date.now)(),
           );
-          if (next !== template) {
-            await database.templates.put(next);
-            appliedChanges = offered.filter((change) => keys.has(change.key)).length;
+          if (resolved.template !== template) {
+            await database.templates.put(resolved.template);
+            appliedChanges = resolved.applied.length;
           }
         }
       }

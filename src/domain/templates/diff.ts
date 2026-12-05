@@ -161,5 +161,36 @@ export function offeredChanges(
       }
     }
   }
-  return offered;
+  return dropBlockedSwaps(template.slots, offered);
+}
+
+/**
+ * Drops swaps that could never be applied: the target exercise sits in another current slot that
+ * no offered removal or swap empties (an exercise added to the workout after the session started),
+ * or an earlier swap already takes the same target. Whether a removal that does empty the holder is
+ * switched on is not known here; applying resolves that against the final slot set.
+ */
+function dropBlockedSwaps(slots: readonly TemplateSlot[], changes: Change[]): Change[] {
+  let kept = changes;
+  for (;;) {
+    const leaving = new Set<string>();
+    for (const change of kept) {
+      if (change.kind === 'removed' || change.kind === 'swapped') leaving.add(change.slotId);
+    }
+    const targets = new Set<string>();
+    const blocked = kept.find((change) => {
+      if (change.kind !== 'swapped') return false;
+      const heldElsewhere = slots.some(
+        (slot) =>
+          slot.slotId !== change.slotId &&
+          slot.exerciseId === change.to &&
+          !leaving.has(slot.slotId),
+      );
+      if (heldElsewhere || targets.has(change.to)) return true;
+      targets.add(change.to);
+      return false;
+    });
+    if (!blocked) return kept;
+    kept = kept.filter((change) => change !== blocked);
+  }
 }

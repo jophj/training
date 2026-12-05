@@ -268,6 +268,30 @@ describe('Finish sheet states', () => {
     await within(sheet).findByText(sessionCopy.finishSheet.countNone('Push'));
   });
 
+  it('counts only the switched-on changes that will be saved', async () => {
+    // B and A traded places: each swap alone would list one exercise twice.
+    await seedSession({
+      slots: THREE_SLOTS,
+      cards: [
+        { slotId: 's1', exerciseId: 'B', sets: 1 },
+        { slotId: 's2', exerciseId: 'A', sets: 1 },
+        { slotId: 's3', exerciseId: 'C', sets: 1 },
+      ],
+    });
+    render(<App />);
+
+    const sheet = await openSheet();
+    const first = sessionCopy.finishSheet.swapped('Alpha Press', 'Beta Row');
+    const second = sessionCopy.finishSheet.swapped('Beta Row', 'Alpha Press');
+
+    fireEvent.click(switchByName(sheet, first));
+    await waitFor(() => expect(switchByName(sheet, first).checked).toBe(true));
+    expect(within(sheet).getByText(sessionCopy.finishSheet.countNone('Push'))).toBeTruthy();
+
+    fireEvent.click(switchByName(sheet, second));
+    await within(sheet).findByText(sessionCopy.finishSheet.countSome(2, 2, 'Push'));
+  });
+
   it('closes on Keep logging without writing and keeps the switches for the next open', async () => {
     await seedSession({ slots: THREE_SLOTS, cards: REMOVED_B });
     const before = await db.templates.get('tpl');

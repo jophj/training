@@ -10,6 +10,7 @@ import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
 import { DEFAULT_SESSION_SETTINGS, loadSessionSettings, saveSetting } from '../../db/settingsRepo';
 import { elapsedMinutes, finishEndedAt } from '../../domain/session/lifecycle';
+import { appliedChangeKeys } from '../../domain/templates/apply';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CheckIcon, MoreIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
@@ -210,6 +211,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
           changes={offered.changes}
           names={offered.names}
           accepted={accepted}
+          appliedCount={appliedChangeKeys(offered.template, offered.changes, accepted).length}
           onToggle={toggleChange}
           summary={sessionCopy.dialogs.finish.body(
             sets.length,

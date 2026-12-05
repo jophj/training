@@ -294,4 +294,59 @@ describe('finishSession with saved-workout changes', () => {
     expect(slots.map((slot) => slot.exerciseId)).toEqual(['A', 'B', 'C', 'N']);
     expect(slots[3]?.slotId).toMatch(/^[0-9A-Z]{26}$/);
   });
+
+  it('applies an exchange of two exercises between two slots and counts both swaps', async () => {
+    const database = await freshDb();
+    await database.templates.put(TEMPLATE);
+    await database.sessions.put({
+      ...session('s1'),
+      sourceTemplateId: 'tpl',
+      baseSlots: SLOTS,
+      baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+    });
+    // s1 now holds B and s2 holds A.
+    for (const [order, card] of [
+      { slotId: 's1', exerciseId: 'B' },
+      { slotId: 's2', exerciseId: 'A' },
+      { slotId: 's3', exerciseId: 'C' },
+    ].entries()) {
+      await database.sessionExercises.put({
+        id: `c${order}`,
+        sessionId: 's1',
+        exerciseId: card.exerciseId,
+        order,
+        slotId: card.slotId,
+        swappedFromExerciseId: null,
+      });
+      await database.sets.put({
+        ...set(`set${order}`, 's1', 0, 5_000 + order),
+        sessionExerciseId: `c${order}`,
+        exerciseId: card.exerciseId,
+      });
+    }
+
+    const outcome = await finishSession(database, 's1', {
+      acceptedChangeKeys: ['swapped:s1', 'swapped:s2'],
+      now: () => 7_000,
+    });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 2 });
+    const slots = (await database.templates.get('tpl'))?.slots ?? [];
+    expect(slots.map((slot) => `${slot.slotId}:${slot.exerciseId}`)).toEqual([
+      's1:B',
+      's2:A',
+      's3:C',
+    ]);
+  });
+
+  it('counts only the changes that took effect', async () => {
+    const database = await freshDb();
+    await seedFromTemplate(database);
+    // Offered: removed s2. A swap that cannot hold is accepted too and must not be counted.
+    const outcome = await finishSession(database, 's1', {
+      acceptedChangeKeys: ['removed:s2', 'swapped:s1'],
+    });
+
+    expect(outcome).toMatchObject({ kind: 'finished', appliedChanges: 1 });
+  });
 });
