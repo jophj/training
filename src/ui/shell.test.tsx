@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startSession } from '../app/commands/startSession';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
@@ -128,6 +129,41 @@ describe('bottom-nav shell', () => {
       expect(screen.getByRole('heading', { name: settingsCopy.title })).toBeTruthy(),
     );
     expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('shows /session without the nav, like Settings (PLAT-03 full-screen route)', async () => {
+    await db.exercises.put({
+      id: 'test:shell-press',
+      name: 'Shell Press',
+      nameKey: 'shell press',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    try {
+      const outcome = await startSession(db, { label: 'Push', exerciseId: 'test:shell-press' });
+      expect(outcome.kind).toBe('started');
+      window.location.hash = '#/session';
+      render(<App />);
+
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { name: 'Push', level: 1 })).toBeTruthy(),
+      );
+      expect(screen.queryByRole('navigation')).toBeNull();
+    } finally {
+      cleanup();
+      await db.transaction('rw', [db.sessions, db.sessionExercises, db.exercises], async () => {
+        await Promise.all([
+          db.sessions.clear(),
+          db.sessionExercises.clear(),
+          db.exercises.delete('test:shell-press'),
+        ]);
+      });
+    }
   });
 
   it('returns from Settings to Train with the nav through the back link', async () => {
