@@ -26,15 +26,15 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Logging
 
 - [ ] **LOG-01**: User logs a set with rotating wheel selectors: kg (2.5 kg steps), reps (1 step) and RIR (0.5 steps, 0–5). A value still settling after a flick is never logged.
-- [ ] **LOG-02**: Wheels prefill from the same set number of that exercise last time, otherwise from the previous set in this session, otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
-- [ ] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
+- [x] **LOG-02**: Wheels prefill from the same set number of that exercise last time, otherwise from the previous set in this session, otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
+- [x] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
 - [ ] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
 - [ ] **LOG-05**: A rest timer starts automatically after a set is logged and shows the correct remaining time after the app is backgrounded and reopened
 - [ ] **LOG-06**: On Android, when rest ends, the user gets a notification/vibration even with the screen locked
 
 ### Exercises
 
-- [ ] **EXER-01**: The app bundles an open-licensed exercise dataset (strength exercises from free-exercise-db: name, equipment, primary muscle) that works offline
+- [x] **EXER-01**: The app bundles an open-licensed exercise dataset (strength exercises from free-exercise-db: name, equipment, primary muscle) that works offline
 - [ ] **EXER-02**: The autocomplete matches by prefix and fuzzily, and ranks exercises done before (with last numbers and when) above dataset results
 - [ ] **EXER-03**: User can create a custom exercise (name, equipment, primary muscle, load type) from the autocomplete when nothing matches
 - [ ] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight occasionally. A bodyweight set's volume = (bodyweight on or before the session date + added load) × reps.
@@ -139,12 +139,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SESS-12 | Phase 2 | Pending |
 | SESS-13 | Phase 4 | Pending |
 | LOG-01 | Phase 2 | Pending |
-| LOG-02 | Phase 2 | Pending |
-| LOG-03 | Phase 2 | Pending |
+| LOG-02 | Phase 2 | Complete |
+| LOG-03 | Phase 2 | Complete |
 | LOG-04 | Phase 3 | Pending |
 | LOG-05 | Phase 3 | Pending |
 | LOG-06 | Phase 3 | Pending |
-| EXER-01 | Phase 2 | Pending |
+| EXER-01 | Phase 2 | Complete |
 | EXER-02 | Phase 2 | Pending |
 | EXER-03 | Phase 2 | Pending |
 | EXER-04 | Phase 3 | Pending |
