@@ -2,9 +2,14 @@ import { Box, chakra, Flex, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
-import { addSessionExercise } from '../../app/commands/sessionExercises';
+import {
+  addSessionExercise,
+  removeSessionExercise,
+  swapSessionExercise,
+} from '../../app/commands/sessionExercises';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionCard, type SessionView } from '../../db/sessionRepo';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PlusIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
 import { ExerciseCard } from '../session/ExerciseCard';
@@ -42,9 +47,19 @@ function SessionBody({ view }: { view: SessionView }) {
   // The card to bring into view once its element exists (a just-added card renders a tick later).
   const scrollTarget = useRef<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  // The card being swapped; kept after the sheet closes so its name does not vanish mid-exit.
+  const [swapCardId, setSwapCardId] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  // The card the Remove dialog asks about; kept after the dialog closes for the same reason.
+  const [removeTarget, setRemoveTarget] = useState<{
+    id: string;
+    name: string;
+    sets: number;
+  } | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
-  const adding = useRef(false);
+  const editing = useRef(false);
   const expandedId =
     chosenId !== null && view.cards.some((card) => card.sessionExercise.id === chosenId)
       ? chosenId
@@ -70,23 +85,100 @@ function SessionBody({ view }: { view: SessionView }) {
     setSearchError(null);
   }
 
-  async function onAdd(exerciseId: string) {
-    if (adding.current) return;
-    adding.current = true;
+  function openAdd() {
+    setSwapCardId(null);
+    setSearchError(null);
+    setSearchOpen(true);
+  }
+
+  function openSwap(cardId: string) {
+    setSwapCardId(cardId);
+    setSearchError(null);
+    setSearchOpen(true);
+  }
+
+  async function onSelectExercise(exerciseId: string) {
+    if (editing.current) return;
+    editing.current = true;
     setSearchError(null);
     try {
-      const outcome = await addSessionExercise(db, view.session.id, exerciseId);
-      if (outcome.kind === 'added' || outcome.kind === 'already_in_session') {
+      if (swapCardId === null) {
+        const outcome = await addSessionExercise(db, view.session.id, exerciseId);
+        if (outcome.kind === 'added' || outcome.kind === 'already_in_session') {
+          closeSearch();
+          expand(outcome.sessionExerciseId);
+        } else {
+          setSearchError(sessionCopy.card.addFailed);
+        }
+        return;
+      }
+      const outcome = await swapSessionExercise(db, swapCardId, exerciseId);
+      if (
+        outcome.kind === 'swapped' ||
+        outcome.kind === 'unchanged' ||
+        outcome.kind === 'has_sets'
+      ) {
+        closeSearch();
+      } else if (outcome.kind === 'already_in_session') {
         closeSearch();
         expand(outcome.sessionExerciseId);
       } else {
         setSearchError(sessionCopy.card.addFailed);
       }
     } finally {
-      adding.current = false;
+      editing.current = false;
     }
   }
 
+  /** Removes a card; true when it is gone (removed, or already gone). */
+  async function removeCard(cardId: string): Promise<boolean> {
+    if (editing.current) return false;
+    editing.current = true;
+    try {
+      const outcome = await removeSessionExercise(db, cardId);
+      if (outcome.kind === 'failed') return false;
+      if (outcome.kind === 'removed' && cardId === expandedId) {
+        // Open the card now at the removed card's position, else the last one.
+        const remaining = view.cards.filter((card) => card.sessionExercise.id !== cardId);
+        const index = view.cards.findIndex((card) => card.sessionExercise.id === cardId);
+        const next = remaining[index] ?? remaining[remaining.length - 1];
+        if (next) expand(next.sessionExercise.id);
+        else setChosenId(null);
+      }
+      return true;
+    } finally {
+      editing.current = false;
+    }
+  }
+
+  function onRemove(card: SessionCard) {
+    // A card with no sets loses nothing, so it goes at once; with sets the user confirms first.
+    if (card.sets.length === 0) {
+      void removeCard(card.sessionExercise.id);
+      return;
+    }
+    setRemoveTarget({
+      id: card.sessionExercise.id,
+      name: card.exercise?.name ?? sessionCopy.card.unknownExercise,
+      sets: card.sets.length,
+    });
+    setRemoveError(null);
+    setRemoveOpen(true);
+  }
+
+  async function confirmRemove() {
+    if (removeTarget === null) return;
+    if (await removeCard(removeTarget.id)) {
+      setRemoveOpen(false);
+    } else {
+      setRemoveError(sessionCopy.dialogs.failed);
+    }
+  }
+
+  const swapCard =
+    swapCardId === null
+      ? undefined
+      : view.cards.find((card) => card.sessionExercise.id === swapCardId);
   return (
     <Flex direction="column" h="100dvh">
       <SessionHeader view={view} />
@@ -111,16 +203,19 @@ function SessionBody({ view }: { view: SessionView }) {
                 else cardElements.current.delete(id);
               }}
             >
-              <ExerciseCard card={card} expanded={id === expandedId} onExpand={() => expand(id)} />
+              <ExerciseCard
+                card={card}
+                expanded={id === expandedId}
+                onExpand={() => expand(id)}
+                onSwap={() => openSwap(id)}
+                onRemove={() => onRemove(card)}
+              />
             </Box>
           );
         })}
         <chakra.button
           type="button"
-          onClick={() => {
-            setSearchError(null);
-            setSearchOpen(true);
-          }}
+          onClick={openAdd}
           display="flex"
           alignItems="center"
           justifyContent="center"
@@ -143,11 +238,25 @@ function SessionBody({ view }: { view: SessionView }) {
       </Stack>
       <ExerciseSearchSheet
         open={searchOpen}
-        mode="add"
+        mode={swapCardId === null ? 'add' : 'swap'}
+        replacingName={
+          swapCard ? (swapCard.exercise?.name ?? sessionCopy.card.unknownExercise) : undefined
+        }
         sessionExerciseIds={view.cards.map((card) => card.sessionExercise.exerciseId)}
         error={searchError}
-        onSelect={(exerciseId) => void onAdd(exerciseId)}
+        onSelect={(exerciseId) => void onSelectExercise(exerciseId)}
         onClose={closeSearch}
+      />
+      <ConfirmDialog
+        open={removeOpen}
+        title={sessionCopy.dialogs.remove.title(removeTarget?.name ?? '')}
+        body={sessionCopy.dialogs.remove.body(removeTarget?.sets ?? 0)}
+        cancelLabel={sessionCopy.dialogs.remove.keep}
+        confirmLabel={sessionCopy.dialogs.remove.confirm}
+        tone="danger"
+        error={removeError}
+        onConfirm={confirmRemove}
+        onCancel={() => setRemoveOpen(false)}
       />
     </Flex>
   );
