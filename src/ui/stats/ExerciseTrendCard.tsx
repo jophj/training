@@ -24,7 +24,7 @@ export function ExerciseTrendCard({ trend }: ExerciseTrendCardProps) {
     return (
       <StatCard title={copy.title} caption={copy.caption}>
         <Text fontSize="14px" color="fg.muted">
-          {copy.empty}
+          {exerciseHistoryCopy.e1rm.empty}
         </Text>
       </StatCard>
     );

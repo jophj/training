@@ -397,5 +397,179 @@ describe('Exercise history page (HIST-03)', () => {
       expect(best.getByText(exerciseHistoryCopy.best.heaviest)).toBeTruthy();
       expect(best.getByText('82.5 × 6 · RIR 1')).toBeTruthy();
     });
+
+    function trendCard() {
+      return within(screen.getByRole('region', { name: exerciseHistoryCopy.e1rm.title }));
+    }
+
+    function bestCard() {
+      return within(screen.getByRole('region', { name: exerciseHistoryCopy.best.title }));
+    }
+
+    /** `count` finished sessions, one per day from 1 Jan 2026, each with one 60 x 5 RIR 1 set. */
+    async function seedDaily(count: number) {
+      const sessions: Session[] = [];
+      const sets: SetEntry[] = [];
+      for (let day = 0; day < count; day += 1) {
+        const startedAt = Date.UTC(2026, 0, 1 + day, 18, 0);
+        const id = `daily-${String(day).padStart(2, '0')}`;
+        const localDate = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
+        sessions.push(session(id, localDate, startedAt));
+        sets.push(
+          entry(
+            id,
+            0,
+            { weightCentikg: 6000 + day * 50, reps: 5, rirHalves: 2 },
+            startedAt + MINUTE,
+          ),
+        );
+      }
+      await db.sessions.bulkPut(sessions);
+      await db.sets.bulkPut(sets);
+    }
+
+    it('keeps the title and caption with one line when no set is within 10 effective reps', async () => {
+      await db.sessions.put(session('high', '2026-12-03', DEC3));
+      await db.sets.put(
+        entry('high', 0, { weightCentikg: 4000, reps: 12, rirHalves: 0 }, DEC3 + MINUTE),
+      );
+      open(BENCH.id);
+
+      expect(
+        await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title }),
+      ).toBeTruthy();
+      const card = trendCard();
+      expect(card.getByText(exerciseHistoryCopy.e1rm.caption)).toBeTruthy();
+      expect(card.getByText(exerciseHistoryCopy.e1rm.empty)).toBeTruthy();
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(screen.queryByText(exerciseHistoryCopy.e1rm.info)).toBeNull();
+
+      const best = bestCard();
+      expect(best.queryByText(exerciseHistoryCopy.best.bestE1rm)).toBeNull();
+      expect(best.getByText(exerciseHistoryCopy.best.heaviest)).toBeTruthy();
+      expect(best.getByText('40 × 12 · RIR 0')).toBeTruthy();
+      expect(best.getByText(exerciseHistoryCopy.best.bestVolume)).toBeTruthy();
+      // 40 x 12 = 480 kg
+      expect(best.getByText('480 kg')).toBeTruthy();
+    });
+
+    it('reads 1 session in place of the change line and draws one dot', async () => {
+      await db.sessions.put(session('one', '2026-12-03', DEC3));
+      await db.sets.put(
+        entry('one', 0, { weightCentikg: 8000, reps: 5, rirHalves: 2 }, DEC3 + MINUTE),
+      );
+      open(BENCH.id);
+
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      const card = trendCard();
+      expect(card.getByText(exerciseHistoryCopy.e1rm.oneSession)).toBeTruthy();
+      expect(card.queryByText(/since/)).toBeNull();
+      const chart = card.getByRole('img');
+      expect(chart.querySelectorAll('circle')).toHaveLength(1);
+    });
+
+    it('draws a dot on every point up to 26 and only on the latest above that', async () => {
+      await seedDaily(20);
+      open(BENCH.id);
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      expect(trendCard().getByRole('img').querySelectorAll('circle')).toHaveLength(20);
+
+      cleanup();
+      await clearTables();
+      await db.exercises.put(BENCH);
+      await seedDaily(30);
+      open(BENCH.id);
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      expect(trendCard().getByRole('img').querySelectorAll('circle')).toHaveLength(1);
+    });
+
+    it('names the chart with the sessions, dates and latest value and lists every point in a table', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      const latest = formatTenths(e1rmTenths(8250, 6, 2));
+      const chart = trendCard().getByRole('img', {
+        name: `e1RM per session, 2 sessions from Mon 30 Nov to Thu 3 Dec, latest ${latest} kg.`,
+      });
+      expect(chart).toBeTruthy();
+
+      const table = trendCard().getByRole('table', { name: exerciseHistoryCopy.e1rm.tableCaption });
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Date', 'kg']);
+      const rows = within(table).getAllByRole('row').slice(1);
+      expect(rows.map((row) => row.textContent)).toEqual([
+        `Mon 30 Nov${formatTenths(e1rmTenths(8000, 8, 4))}`,
+        `Thu 3 Dec${latest}`,
+      ]);
+    });
+
+    it('shows the info line under the chart', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      expect(trendCard().getByText(exerciseHistoryCopy.e1rm.info)).toBeTruthy();
+    });
+
+    it('reads a bodyweight lift as BW+load in the heaviest set', async () => {
+      await db.exercises.put({ ...BENCH, equipment: 'body only', loadType: 'bodyweight' });
+      await db.bodyweights.put({
+        id: 'bw',
+        measuredAt: Date.UTC(2026, 10, 1, 8),
+        weightCentikg: 8000,
+      });
+      await db.sessions.put(session('bw1', '2026-12-03', DEC3));
+      await db.sets.put(
+        entry('bw1', 0, { weightCentikg: 1000, reps: 8, rirHalves: 2 }, DEC3 + MINUTE),
+      );
+      open(BENCH.id);
+
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.best.title });
+      const best = bestCard();
+      expect(best.getByText('BW+10 × 8 · RIR 1')).toBeTruthy();
+      // (80 + 10) kg for 8 reps at RIR 1: 9 effective reps.
+      expect(trendCard().getAllByText(formatTenths(e1rmTenths(9000, 8, 2))).length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    it('follows an edit of the latest set and the deletion of the latest session without a reload', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      expect(trendCard().getByText('Latest · Thu 3 Dec')).toBeTruthy();
+
+      await db.sets.update('push-dec-s1', { reps: 8 });
+      const edited = formatTenths(e1rmTenths(8250, 8, 2));
+      await waitFor(() =>
+        expect(
+          trendCard()
+            .getAllByText(edited)
+            .some((node) => node.tagName === 'P'),
+        ).toBe(true),
+      );
+
+      await db.sessions.delete('push-dec');
+      expect(
+        await within(
+          await screen.findByRole('region', { name: exerciseHistoryCopy.e1rm.title }),
+        ).findByText('Latest · Mon 30 Nov'),
+      ).toBeTruthy();
+      expect(trendCard().getByText(exerciseHistoryCopy.e1rm.oneSession)).toBeTruthy();
+    });
+
+    it('marks a new best with nothing but the number', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+
+      await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title });
+      const text =
+        screen.getByRole('region', { name: exerciseHistoryCopy.e1rm.title }).textContent ?? '';
+      expect(text).not.toMatch(/record|best|pr\b|new/i);
+    });
   });
 });
