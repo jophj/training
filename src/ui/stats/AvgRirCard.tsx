@@ -5,11 +5,9 @@ import { formatTenths } from '../../domain/stats/e1rm';
 import type { StatsBase } from '../../domain/stats/statsBase';
 import { dayNumber, fromDayNumber, type RangeId } from '../../domain/stats/weeks';
 import { formatWeekDay, statsCopy } from '../copy/stats';
+import { RIR_TOP_TENTHS } from './charts/lineGeometry';
 import { TrendLine } from './charts/TrendLine';
 import { StatCard } from './StatCard';
-
-/** Session means above 3 RIR (30 tenths) are drawn on the top edge and listed in the name. */
-const AXIS_TOP_TENTHS = 30;
 
 export interface AvgRirCardProps {
   base: StatsBase;
@@ -43,7 +41,7 @@ export function AvgRirCard({ base, range }: AvgRirCardProps) {
     dateText: dateText(point.day),
     valueText: formatTenths(point.tenths),
   }));
-  const above = points.filter((point) => point.tenths > AXIS_TOP_TENTHS);
+  const above = points.filter((point) => point.tenths > RIR_TOP_TENTHS);
   const name =
     copy.chartName(points.length, dateText(first.day), formatTenths(latest.tenths)) +
     (above.length === 0

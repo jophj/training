@@ -86,7 +86,7 @@ export const RIR_HEIGHT = 96;
 export type RirDot = { cx: number; cy: number; clipped: boolean; latest: boolean };
 
 /** The RIR axis tops out at 3 RIR; larger session means are drawn at the top edge, hollow. */
-const RIR_TOP_TENTHS = 30;
+export const RIR_TOP_TENTHS = 30;
 
 /**
  * The path and dots of the average RIR trend on a 300 x 96 viewBox (D-33). x runs from the first
