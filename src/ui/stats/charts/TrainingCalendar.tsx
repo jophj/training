@@ -8,6 +8,8 @@ const LABEL_EVERY = 4;
 export interface TrainingCalendarProps {
   /** The 12 weeks ending with the current week, oldest first. */
   weeks: CalendarWeek[];
+  /** Distinct trained days across `weeks` (the figure the grid's name states). */
+  trainedDays: number;
   /** The display today (names the year of the row labels). */
   today: string;
 }
@@ -28,13 +30,9 @@ function cellStyle(day: CalendarDay) {
  * once, whatever the count; today carries an extra outline. The grid is one image with the totals
  * as its name, and the same facts sit next to it as a visually hidden table.
  */
-export function TrainingCalendar({ weeks, today }: TrainingCalendarProps) {
+export function TrainingCalendar({ weeks, trainedDays, today }: TrainingCalendarProps) {
   const copy = statsCopy.attendance;
   const year = Number(today.slice(0, 4));
-  const trainedDays = weeks.reduce(
-    (sum, week) => sum + week.days.filter((day) => day.state === 'trained').length,
-    0,
-  );
 
   return (
     <Box>

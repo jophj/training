@@ -116,7 +116,11 @@ export function AttendanceCard({ base, range, settings }: AttendanceCardProps) {
         <Text fontSize="13px" color="fg.muted">
           {copy.calendarLabel}
         </Text>
-        <TrainingCalendar weeks={figures.calendar} today={base.today} />
+        <TrainingCalendar
+          weeks={figures.calendar}
+          trainedDays={figures.trainedDays}
+          today={base.today}
+        />
       </Stack>
 
       <HStack gap="4" align="center" justify="space-between" flexWrap="wrap">
