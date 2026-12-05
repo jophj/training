@@ -172,15 +172,16 @@ function pushBlocks(benchKg: number): BlockSeed[] {
       ],
     },
     {
-      // Five-digit weekly volume for the 360 px muscle value block; RIR 4 and over 10 effective
-      // reps, so none of these sets is e1RM-eligible and none is a hard set at the default.
+      // Five-digit weekly volume (21,900 kg a session) for the 360 px muscle value block. Over 10
+      // effective reps, so none of these sets is e1RM-eligible; two are above the default hard-set
+      // threshold.
       exercise: LEG_PRESS,
       sets: [
-        { kg: 220, reps: 10, rir: 2 },
-        { kg: 220, reps: 10, rir: 2 },
-        { kg: 220, reps: 10, rir: 3 },
-        { kg: 200, reps: 12, rir: 4 },
-        { kg: 200, reps: 12, rir: 4 },
+        { kg: 300, reps: 15, rir: 2 },
+        { kg: 300, reps: 15, rir: 2 },
+        { kg: 300, reps: 15, rir: 3 },
+        { kg: 280, reps: 15, rir: 4 },
+        { kg: 280, reps: 15, rir: 4 },
       ],
     },
   ];
@@ -237,6 +238,34 @@ const FIXTURE_SEEDS: Omit<SessionSeed, 'id' | 'startedAt'>[] = [
   },
   { date: '2026-11-16', label: 'Push', blocks: pushBlocks(75) },
   {
+    // Two short extra sessions make the week of 2026-11-16 a three-session week, so the weekly
+    // target (3 or 4) decides whether that week is at target.
+    date: '2026-11-19',
+    label: 'Pull',
+    blocks: [
+      {
+        exercise: ROW,
+        sets: [
+          { kg: 50, reps: 8, rir: 2 },
+          { kg: 50, reps: 8, rir: 2 },
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-11-21',
+    label: 'Push',
+    blocks: [
+      {
+        exercise: BENCH,
+        sets: [
+          { kg: 65, reps: 8, rir: 2 },
+          { kg: 65, reps: 8, rir: 2 },
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-11-23',
     label: 'Pull',
     blocks: [
@@ -260,17 +289,18 @@ const FIXTURE_SEEDS: Omit<SessionSeed, 'id' | 'startedAt'>[] = [
   },
   { date: '2026-11-30', label: 'Push', blocks: pushBlocks(77.5) },
   {
-    // The current week. Set 1 of Row is its top set (55 x 8, RIR 1), and one more rep keeps it
-    // e1RM-eligible (9 + 1 = 10 effective reps), so an edit of that set moves the Row figures.
+    // The current week. Set 1 of Row is its top set (57.5 x 6, RIR 2: 8 effective reps against 8
+    // and 8.5 at a lighter load), and one more rep keeps it e1RM-eligible, so an edit of that set
+    // moves the Row figures.
     date: '2026-12-07',
     label: 'Pull',
     blocks: [
       {
         exercise: ROW,
         sets: [
-          { kg: 55, reps: 8, rir: 1 },
-          { kg: 55, reps: 8, rir: 2 },
-          { kg: 55, reps: 7, rir: 3 },
+          { kg: 57.5, reps: 6, rir: 2 },
+          { kg: 55, reps: 6, rir: 2 },
+          { kg: 55, reps: 6, rir: 2.5 },
           { kg: 30, reps: 10, rir: 3, kind: 'warmup' },
         ],
       },
@@ -289,7 +319,7 @@ const FIXTURE_SEEDS: Omit<SessionSeed, 'id' | 'startedAt'>[] = [
 
 /**
  * The imported history as the rows the backup holds: four custom exercises, one bodyweight entry
- * (80 kg on 2026-10-01) and eight finished sessions of nine weeks, with no session in the week of
+ * (80 kg on 2026-10-01) and ten finished sessions over nine weeks (one week holds three), with no session in the week of
  * 2026-10-26 (one zero week). Push sessions carry E2E Bench and E2E Leg Press, Pull sessions E2E Row
  * and E2E Pull-up. Specs derive every expectation from this object with the domain functions.
  */
@@ -324,6 +354,13 @@ export function statsBackup(data: AllData = statsFixture()): string {
       timezone: PHASE5_TIMEZONE,
     }),
   );
+}
+
+/** The number of finished sessions of `data` that hold at least one set of `exerciseId`. */
+export function sessionsWithExercise(data: AllData, exerciseId: string): number {
+  return new Set(
+    data.sets.filter((entry) => entry.exerciseId === exerciseId).map((entry) => entry.sessionId),
+  ).size;
 }
 
 /** A copy of `data` without the session of `date` (its exercise blocks and sets go with it). */
@@ -419,10 +456,23 @@ export async function overflowing(root: Locator): Promise<string[]> {
   return root.evaluate((element) => {
     const bad: string[] = [];
     const viewport = window.innerWidth;
+    // Content inside a clipping box of 1px (the hidden data tables) is never painted and adds no
+    // scrollable overflow to the ancestors, so its own geometry says nothing.
+    const clipped = (node: Element): boolean => {
+      for (let up = node.parentElement; up !== null && up !== element.parentElement; ) {
+        const box = up.getBoundingClientRect();
+        if (box.width < 2 && box.height < 2 && getComputedStyle(up).overflow !== 'visible') {
+          return true;
+        }
+        up = up.parentElement;
+      }
+      return false;
+    };
     for (const node of [element, ...Array.from(element.querySelectorAll('*'))]) {
       if (!(node instanceof HTMLElement)) continue;
       const rect = node.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2) continue;
+      if (clipped(node)) continue;
       const style = getComputedStyle(node);
       const describe = `${node.tagName.toLowerCase()} "${(node.textContent ?? '').trim().slice(0, 40)}"`;
       if (rect.left < -1 || rect.right > viewport + 1) {
