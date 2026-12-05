@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushBackupNow, reconcileBackup } from './app/backup/scheduler';
+import { seedBundledExercises } from './app/commands/seedExercises';
+import { db } from './db/schema';
 import './ui/theme/global.css';
 import { App } from './ui/App';
 import { AppProvider } from './ui/AppProvider';
@@ -17,6 +19,8 @@ if (!rootElement) {
  * flushed), and a flush whenever the app goes to the background. Neither blocks the UI.
  */
 function onDatabaseReady() {
+  // The bundled catalogue is put into the exercises table on every boot (cheap skip when present).
+  void seedBundledExercises(db);
   void reconcileBackup();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void flushBackupNow();
