@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   formatDate,
   formatDateTime,
   formatEyebrowDate,
   localDay,
+  localDaysBetween,
   localStamp,
   localStampSeconds,
 } from './time';
@@ -45,5 +46,62 @@ describe('time helpers', () => {
   it('uses the local calendar day just after local midnight', () => {
     const justAfterMidnight = new Date(2026, 11, 4, 0, 5, 0);
     expect(localDay(justAfterMidnight)).toBe('2026-12-04');
+  });
+});
+
+describe('localDaysBetween', () => {
+  const originalZone = process.env.TZ;
+
+  afterEach(() => {
+    if (originalZone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalZone;
+    }
+  });
+
+  it('is 0 for the same instant and for two instants on the same local day', () => {
+    const t = new Date(2026, 11, 4, 18, 42).getTime();
+    expect(localDaysBetween(t, t)).toBe(0);
+    expect(
+      localDaysBetween(
+        new Date(2026, 11, 4, 0, 1).getTime(),
+        new Date(2026, 11, 4, 23, 59).getTime(),
+      ),
+    ).toBe(0);
+  });
+
+  it('is 1 from 23:59 to 00:01 the next local day', () => {
+    const then = new Date(2026, 11, 3, 23, 59).getTime();
+    const now = new Date(2026, 11, 4, 0, 1).getTime();
+    expect(localDaysBetween(then, now)).toBe(1);
+  });
+
+  it('counts calendar days, not 24-hour blocks, across the spring DST change', () => {
+    process.env.TZ = 'Europe/Rome';
+    // 2026-03-29 has 23 hours in Europe/Rome.
+    const then = new Date(2026, 2, 28, 12, 0).getTime();
+    const now = new Date(2026, 2, 30, 12, 0).getTime();
+    expect(localDaysBetween(then, now)).toBe(2);
+    expect(
+      localDaysBetween(
+        new Date(2026, 2, 28, 23, 30).getTime(),
+        new Date(2026, 2, 29, 23, 30).getTime(),
+      ),
+    ).toBe(1);
+  });
+
+  it('counts calendar days, not 24-hour blocks, across the autumn DST change', () => {
+    process.env.TZ = 'Europe/Rome';
+    // 2026-10-25 has 25 hours in Europe/Rome.
+    const then = new Date(2026, 9, 24, 12, 0).getTime();
+    const now = new Date(2026, 9, 26, 12, 0).getTime();
+    expect(localDaysBetween(then, now)).toBe(2);
+    expect(
+      localDaysBetween(
+        new Date(2026, 9, 25, 0, 30).getTime(),
+        new Date(2026, 9, 26, 0, 30).getTime(),
+      ),
+    ).toBe(1);
   });
 });
