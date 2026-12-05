@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
-import { db, type Exercise, type Template } from '../../db/schema';
+import { db, type Exercise, type Session, type SetEntry, type Template } from '../../db/schema';
 import { App } from '../App';
+import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
 import { render } from '../test/render';
 
@@ -104,5 +105,174 @@ describe('Start a session from a saved workout (SESS-03)', () => {
       [B.id, 'slot-b'],
       [C.id, 'slot-c'],
     ]);
+  });
+});
+
+function finishedSession(
+  id: string,
+  label: string,
+  localDate: string,
+  startedAt: number,
+  sourceTemplateId: string | null = null,
+): Session {
+  return {
+    id,
+    label,
+    labelKey: label.toLowerCase(),
+    status: 'finished',
+    startedAt,
+    endedAt: startedAt + 3_600_000,
+    localDate,
+    timezone: 'UTC',
+    sourceTemplateId,
+    baseSlots: null,
+    baseTemplateUpdatedAt: null,
+  };
+}
+
+/** Sets for one session on exercise A: each pair is [kg, reps]. */
+function setsFor(
+  sessionId: string,
+  pairs: readonly (readonly [number, number])[],
+  kind = 'normal',
+) {
+  return pairs.map(
+    ([kg, reps], index): SetEntry => ({
+      id: `${sessionId}-set-${index}`,
+      sessionId,
+      sessionExerciseId: `${sessionId}-card`,
+      exerciseId: A.id,
+      index,
+      weightCentikg: kg * 100,
+      reps,
+      rirHalves: 2,
+      kind: kind as SetEntry['kind'],
+      loggedAt: 1_000 + index,
+    }),
+  );
+}
+
+// 5 x 100 kg x 10, 3 x 70 kg x 10, 1 x 75 kg x 10: 7,850 kg.
+const PUSH_PAIRS: (readonly [number, number])[] = [
+  [100, 10],
+  [100, 10],
+  [100, 10],
+  [100, 10],
+  [100, 10],
+  [70, 10],
+  [70, 10],
+  [70, 10],
+  [75, 10],
+];
+
+describe('Saved row meta and the Start pill states (SESS-04, SESS-03)', () => {
+  beforeEach(async () => {
+    window.location.hash = '#/';
+    await bootDatabase(db, () => new Date(2026, 11, 5, 18, 42).getTime());
+    await db.exercises.bulkPut([A, B, C]);
+    await db.templates.put(PUSH);
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 5, 12, 0) });
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('shows the last finished date and volume, skipping a newer warm-up-only session', async () => {
+    await db.sessions.bulkPut([
+      finishedSession('old', 'push', '2026-11-30', 1_000_000),
+      finishedSession('warm', 'Push', '2026-12-03', 2_000_000),
+    ]);
+    await db.sets.bulkPut([
+      ...setsFor('old', PUSH_PAIRS),
+      ...setsFor('warm', [[40, 10]], 'warmup'),
+    ]);
+    render(<App />);
+
+    expect(
+      await screen.findByText('3 exercises \u00b7 last Mon 30 Nov \u00b7 7,850 kg'),
+    ).toBeTruthy();
+  });
+
+  it('counts an improvised session with the same label key like one started from the workout', async () => {
+    await db.sessions.bulkPut([
+      // Older, started from the workout.
+      finishedSession('from-tpl', 'Push', '2026-11-23', 1_000_000, PUSH.id),
+      // Newer, improvised, same label key: this one decides.
+      finishedSession('improv', 'push', '2026-11-30', 2_000_000, null),
+      // Newest, started from the workout but relabelled: another label key, so it is ignored.
+      finishedSession('relabelled', 'Pull', '2026-12-02', 3_000_000, PUSH.id),
+    ]);
+    await db.sets.bulkPut([
+      ...setsFor('from-tpl', [[50, 10]]),
+      ...setsFor('improv', PUSH_PAIRS),
+      ...setsFor('relabelled', [[60, 10]]),
+    ]);
+    render(<App />);
+
+    expect(
+      await screen.findByText('3 exercises \u00b7 last Mon 30 Nov \u00b7 7,850 kg'),
+    ).toBeTruthy();
+  });
+
+  it('says not done yet for a label with no finished session', async () => {
+    await db.sessions.put(finishedSession('other', 'Pull', '2026-11-30', 1_000_000));
+    await db.sets.bulkPut(setsFor('other', PUSH_PAIRS));
+    render(<App />);
+
+    expect(await screen.findByText('3 exercises \u00b7 not done yet')).toBeTruthy();
+  });
+
+  it('hides the Start pills while a session is active and keeps the rows as links', async () => {
+    await db.sessions.put({
+      ...finishedSession('live', 'Pull', '2026-12-05', Date.now()),
+      status: 'active',
+      endedAt: null,
+    });
+    render(<App />);
+
+    expect(await screen.findByRole('button', { name: sessionCopy.train.resume })).toBeTruthy();
+    expect(
+      await screen.findByRole('link', { name: workoutsCopy.list.editLabel('Push') }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: workoutsCopy.list.startLabel('Push') })).toBeNull();
+  });
+
+  it('shows the failure under the list, stays on Train, and clears it on the next tap', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(db.sessions, 'add').mockRejectedValueOnce(new Error('boom'));
+    render(<App />);
+
+    const pill = await screen.findByRole('button', { name: workoutsCopy.list.startLabel('Push') });
+    fireEvent.click(pill);
+    // Disabled while the write is in flight.
+    expect((pill as HTMLButtonElement).disabled).toBe(true);
+
+    expect(await screen.findByText(sessionCopy.start.failed)).toBeTruthy();
+    expect(window.location.hash).toBe('#/');
+    expect(await db.sessions.count()).toBe(0);
+    await waitFor(() => expect((pill as HTMLButtonElement).disabled).toBe(false));
+
+    // The next tap works (the spy rejected once) and the line is gone with the screen.
+    fireEvent.click(pill);
+    await waitFor(() => expect(window.location.hash).toBe('#/session'));
+    expect(screen.queryByText(sessionCopy.start.failed)).toBeNull();
+  });
+
+  it('lets the meta wrap to two lines instead of one truncated line (360px)', async () => {
+    render(<App />);
+
+    const meta = await screen.findByText(workoutsCopy.exerciseCount(3) + ' \u00b7 not done yet');
+    const style = getComputedStyle(meta);
+    expect(style.whiteSpace).not.toBe('nowrap');
+    const clamp = style.getPropertyValue('-webkit-line-clamp');
+    expect(clamp).toBe('2');
+    expect(meta.id).not.toBe('');
+    const link = screen.getByRole('link', { name: workoutsCopy.list.editLabel('Push') });
+    expect(link.getAttribute('aria-describedby')).toBe(meta.id);
   });
 });
