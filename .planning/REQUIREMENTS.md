@@ -13,7 +13,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **SESS-02**: User picks or types a session label at start (existing labels suggested). Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other.
 - [ ] **SESS-03**: User can start a session from a saved workout, and its exercises appear in the saved order
 - [ ] **SESS-04**: Start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration)
-- [ ] **SESS-05**: During a session, user sees a volume bar comparing current volume against the last finished session with the same label, with kg remaining and a marker at last session's total. The first session of a label shows a clear no-baseline state.
+- [x] **SESS-05**: During a session, user sees a volume bar comparing current volume against the last finished session with the same label, with kg remaining and a marker at last session's total. The first session of a label shows a clear no-baseline state.
 - [x] **SESS-06**: User can add an exercise mid-session via the autocomplete
 - [x] **SESS-07**: User can swap an exercise that has no logged sets yet for another one (this session only). Once sets exist, the user adds a new exercise instead.
 - [x] **SESS-08**: User can remove an exercise from the current session
@@ -28,8 +28,8 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **LOG-01**: User logs a set with rotating wheel selectors: kg (2.5 kg steps), reps (1 step) and RIR (0.5 steps, 0–5). A value still settling after a flick is never logged.
 - [x] **LOG-02**: Wheels prefill from the same set number of that exercise last time, otherwise from the previous set in this session, otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
 - [x] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
-- [ ] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
-- [ ] **LOG-05**: A rest timer starts automatically after a set is logged and shows the correct remaining time after the app is backgrounded and reopened
+- [x] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
+- [x] **LOG-05**: A rest timer starts automatically after a set is logged and shows the correct remaining time after the app is backgrounded and reopened
 - [ ] **LOG-06**: On Android, when rest ends, the user gets a notification/vibration even with the screen locked
 
 ### Exercises
@@ -37,7 +37,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EXER-01**: The app bundles an open-licensed exercise dataset (strength exercises from free-exercise-db: name, equipment, primary muscle) that works offline
 - [x] **EXER-02**: The autocomplete matches by prefix and fuzzily, and ranks exercises done before (with last numbers and when) above dataset results
 - [x] **EXER-03**: User can create a custom exercise (name, equipment, primary muscle, load type) from the autocomplete when nothing matches
-- [ ] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight occasionally. A bodyweight set's volume = (bodyweight on or before the session date + added load) × reps.
+- [x] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight occasionally. A bodyweight set's volume = (bodyweight on or before the session date + added load) × reps.
 
 ### Workouts
 
@@ -129,7 +129,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SESS-02 | Phase 2 | Complete |
 | SESS-03 | Phase 4 | Pending |
 | SESS-04 | Phase 4 | Pending |
-| SESS-05 | Phase 3 | Pending |
+| SESS-05 | Phase 3 | Complete |
 | SESS-06 | Phase 2 | Complete |
 | SESS-07 | Phase 2 | Complete |
 | SESS-08 | Phase 2 | Complete |
@@ -141,13 +141,13 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOG-01 | Phase 2 | Pending |
 | LOG-02 | Phase 2 | Complete |
 | LOG-03 | Phase 2 | Complete |
-| LOG-04 | Phase 3 | Pending |
-| LOG-05 | Phase 3 | Pending |
+| LOG-04 | Phase 3 | Complete |
+| LOG-05 | Phase 3 | Complete |
 | LOG-06 | Phase 3 | Pending |
 | EXER-01 | Phase 2 | Complete |
 | EXER-02 | Phase 2 | Complete |
 | EXER-03 | Phase 2 | Complete |
-| EXER-04 | Phase 3 | Pending |
+| EXER-04 | Phase 3 | Complete |
 | TMPL-01 | Phase 4 | Pending |
 | TMPL-02 | Phase 4 | Pending |
 | TMPL-03 | Phase 4 | Pending |
