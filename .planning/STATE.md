@@ -4,10 +4,10 @@ current_phase: 5
 current_phase_name: Stats & attendance
 status: awaiting_human_verification
 stopped_at: All phases executed; 02-12 and 03-11 await human package approval; phone UAT pending for 01-05
-last_updated: "2026-12-05T10:46:21.621Z"
+last_updated: "2026-12-05T15:29:27.892Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 05 verified (human_needed)
-state_head: 1f7359c43ff719358c56bd9f1ee6d75029837b50
+state_head: 01f95dbeb5d709bbbd02bf4878fa02e4f5440705
 progress:
   total_phases: 5
   completed_phases: 0
@@ -90,6 +90,7 @@ None yet.
 | 261205-gnq | Dev-only seed data for local development | 2026-12-05 | 5a83fef | .planning/quick-batches/261205-gnp |
 | 261205-gnr | README screenshots from seed data plus screenshots script | 2026-12-05 | 6941d4c | .planning/quick-batches/261205-gnp |
 | 261205-gns | Create GitHub repo, push, deploy PWA to GitHub Pages | 2026-12-05 | 46eafc7 | .planning/quick-batches/261205-gnp |
+| 261205-mh4 | Publish a /training/demo instance of the PWA, seeded; seed excluded from the standard build; README updated | 2026-12-05 | 01f95db | [261205-mh4-publish-a-training-demo-instance-of-the-](./quick/261205-mh4-publish-a-training-demo-instance-of-the-/) |
 
 ## Deferred Items
 
