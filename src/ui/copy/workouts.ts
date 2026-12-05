@@ -7,6 +7,11 @@ export function exerciseCount(n: number): string {
 }
 
 export const workoutsCopy = {
+  segments: {
+    label: 'Workouts view',
+    saved: 'Saved',
+    history: 'History',
+  },
   list: {
     heading: 'Saved workouts',
     newButton: 'New workout',

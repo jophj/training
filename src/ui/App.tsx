@@ -67,6 +67,7 @@ export function App() {
           <TabLayout>
             <Switch>
               <Route path="/workouts" component={Workouts} />
+              <Route path="/history" component={Workouts} />
               <Route path="/stats" component={Stats} />
               <Route component={Train} />
             </Switch>

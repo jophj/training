@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDuration, formatStatDuration, historyCopy } from '../ui/copy/history';
-import { lastFinishedSession, summarizeSessions } from './historyRepo';
+import { lastFinishedSession, loadHistoryPage, summarizeSessions } from './historyRepo';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
 
 const opened: TrainingDb[] = [];
@@ -227,6 +227,90 @@ describe('summarizeSessions', () => {
     const [summary] = await summarizeSessions(database, [entry]);
 
     expect(summary?.figures).toEqual({ volumeCentikg: 0, workingSets: 0, durationMinutes: 0 });
+  });
+});
+
+describe('loadHistoryPage', () => {
+  /** `count` finished sessions with ascending start times: s000 is the oldest. */
+  async function seedFinished(database: TrainingDb, count: number) {
+    await database.sessions.bulkPut(
+      Array.from({ length: count }, (_, index) =>
+        session(`s${String(index).padStart(3, '0')}`, { startedAt: 1_000 + index }),
+      ),
+    );
+  }
+
+  it('returns no rows and no more for an empty database', async () => {
+    const database = await openDb();
+
+    expect(await loadHistoryPage(database, 30)).toEqual({ rows: [], hasMore: false });
+  });
+
+  it('returns the newest 30 of 31 finished sessions and reports more', async () => {
+    const database = await openDb();
+    await seedFinished(database, 31);
+
+    const page = await loadHistoryPage(database, 30);
+
+    expect(page.rows).toHaveLength(30);
+    expect(page.hasMore).toBe(true);
+    expect(page.rows[0]?.session.id).toBe('s030');
+    expect(page.rows[29]?.session.id).toBe('s001');
+  });
+
+  it('reports no more when exactly 30 finished sessions exist', async () => {
+    const database = await openDb();
+    await seedFinished(database, 30);
+
+    const page = await loadHistoryPage(database, 30);
+
+    expect(page.rows).toHaveLength(30);
+    expect(page.hasMore).toBe(false);
+  });
+
+  it('breaks equal startedAt by the larger id first', async () => {
+    const database = await openDb();
+    await database.sessions.bulkPut([
+      session('a', { startedAt: 7_000 }),
+      session('c', { startedAt: 7_000 }),
+      session('b', { startedAt: 7_000 }),
+    ]);
+
+    const page = await loadHistoryPage(database, 30);
+
+    expect(page.rows.map((row) => row.session.id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('never lists the active session and does not count it toward more', async () => {
+    const database = await openDb();
+    await database.sessions.bulkPut([
+      session('done-1', { startedAt: 1_000 }),
+      session('done-2', { startedAt: 2_000 }),
+      session('live', { startedAt: 9_000, status: 'active', endedAt: null }),
+    ]);
+
+    const page = await loadHistoryPage(database, 2);
+
+    expect(page.rows.map((row) => row.session.id)).toEqual(['done-2', 'done-1']);
+    expect(page.hasMore).toBe(false);
+  });
+
+  it('carries the figures of each row', async () => {
+    const database = await openDb();
+    await database.exercises.put(exercise('bench'));
+    await database.sessions.put(session('only'));
+    await database.sets.bulkPut([
+      setRow('only', { weightCentikg: 8_000, reps: 5 }),
+      setRow('only', { weightCentikg: 4_000, reps: 10, kind: 'warmup' }),
+    ]);
+
+    const page = await loadHistoryPage(database, 30);
+
+    expect(page.rows[0]?.figures).toEqual({
+      volumeCentikg: 40_000,
+      workingSets: 1,
+      durationMinutes: 30,
+    });
   });
 });
 

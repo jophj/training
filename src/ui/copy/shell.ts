@@ -11,7 +11,6 @@ export const shellCopy = {
   },
   workouts: {
     title: 'Workouts',
-    empty: 'No saved workouts yet.',
   },
   stats: {
     title: 'Stats',

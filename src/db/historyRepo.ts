@@ -69,6 +69,28 @@ export async function lastFinishedSession(database: TrainingDb): Promise<History
   return summary ?? null;
 }
 
+/** One page of the history list: finished sessions newest first, and whether more exist. */
+export type HistoryPage = { rows: HistorySummary[]; hasMore: boolean };
+
+/**
+ * The first `limit` finished sessions by `startedAt`, newest first, with their figures (D-25). One
+ * extra row is read to tell whether more sessions exist, so the list never offers an empty "Show
+ * more". Reverse index order breaks equal `startedAt` values by the larger id, the same tie rule as
+ * `lastFinishedSession`. The active session never counts. Throws on Dexie errors; callers catch.
+ */
+export async function loadHistoryPage(database: TrainingDb, limit: number): Promise<HistoryPage> {
+  const found = await database.sessions
+    .orderBy('startedAt')
+    .reverse()
+    .filter((entry) => entry.status === 'finished')
+    .limit(limit + 1)
+    .toArray();
+  return {
+    rows: await summarizeSessions(database, found.slice(0, limit)),
+    hasMore: found.length > limit,
+  };
+}
+
 /** Everything the history detail shows for one session. */
 export type SessionDetailData = {
   view: SessionView;

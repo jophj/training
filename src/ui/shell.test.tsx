@@ -5,6 +5,7 @@ import { startSession } from '../app/commands/startSession';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
+import { historyCopy } from './copy/history';
 import { sessionCopy } from './copy/session';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
@@ -82,7 +83,7 @@ describe('bottom-nav shell', () => {
     expect(main.textContent).not.toContain('No sessions yet.');
   });
 
-  it('opens Workouts from the nav with its title and one empty line', async () => {
+  it('opens Workouts from the nav with its title and the empty saved list', async () => {
     render(<App />);
     fireEvent.click(navLink(shellCopy.nav.workouts));
 
@@ -90,9 +91,48 @@ describe('bottom-nav shell', () => {
       expect(screen.getByRole('heading', { name: shellCopy.workouts.title })).toBeTruthy(),
     );
     expect(window.location.hash).toBe('#/workouts');
-    expect(screen.getByText(shellCopy.workouts.empty)).toBeTruthy();
+    expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
     expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBe('page');
     expect(navLink(shellCopy.nav.train).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('opens Workouts on the Saved segment with the empty saved list and no Phase 1 line', async () => {
+    render(<App />);
+    fireEvent.click(navLink(shellCopy.nav.workouts));
+
+    expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.saved }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.history }).checked,
+    ).toBe(false);
+    expect(screen.getByRole('radiogroup', { name: workoutsCopy.segments.label })).toBeTruthy();
+    expect(screen.getByRole('main').textContent).not.toContain('No saved workouts yet.');
+    expect('empty' in shellCopy.workouts).toBe(false);
+  });
+
+  it('switches Workouts to History with replace, so the tab adds one history entry', async () => {
+    render(<App />);
+    fireEvent.click(navLink(shellCopy.nav.workouts));
+    await screen.findByText(workoutsCopy.list.emptyHeading);
+    const lengthOnSaved = window.history.length;
+
+    fireEvent.click(screen.getByRole('radio', { name: workoutsCopy.segments.history }));
+
+    expect(await screen.findByText(historyCopy.list.emptyHeading)).toBeTruthy();
+    expect(window.location.hash).toBe('#/history');
+    expect(window.history.length).toBe(lengthOnSaved);
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.history }).checked,
+    ).toBe(true);
+    expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBe('page');
+
+    fireEvent.click(screen.getByRole('radio', { name: workoutsCopy.segments.saved }));
+
+    expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
+    expect(window.location.hash).toBe('#/workouts');
+    expect(window.history.length).toBe(lengthOnSaved);
   });
 
   it('opens Stats from the nav with its title and one empty line', async () => {
@@ -107,23 +147,19 @@ describe('bottom-nav shell', () => {
     expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBe('page');
   });
 
-  it('shows a date eyebrow and exactly one empty-state line on Workouts and Stats', async () => {
+  it('shows a date eyebrow and exactly one empty-state line on Stats', async () => {
     render(<App />);
-    const tabs = [
-      { tab: shellCopy.nav.workouts, empty: shellCopy.workouts.empty },
-      { tab: shellCopy.nav.stats, empty: shellCopy.stats.empty },
-    ];
 
-    for (const { tab, empty } of tabs) {
-      fireEvent.click(navLink(tab));
-      await waitFor(() => expect(screen.getByRole('heading', { name: tab })).toBeTruthy());
+    fireEvent.click(navLink(shellCopy.nav.stats));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: shellCopy.nav.stats })).toBeTruthy(),
+    );
 
-      const main = screen.getByRole('main');
-      const eyebrow = within(main).getByRole('heading', { level: 1 }).previousElementSibling;
-      expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
-      expect(within(main).getAllByText(empty)).toHaveLength(1);
-      expect(main.querySelectorAll('section')).toHaveLength(1);
-    }
+    const main = screen.getByRole('main');
+    const eyebrow = within(main).getByRole('heading', { level: 1 }).previousElementSibling;
+    expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
+    expect(within(main).getAllByText(shellCopy.stats.empty)).toHaveLength(1);
+    expect(main.querySelectorAll('section')).toHaveLength(1);
   });
 
   it('opens Settings from the Train gear without the bottom nav', async () => {
