@@ -195,13 +195,13 @@ Plans:
   3. User sees hard sets per week per muscle group and average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts.
   4. User sees average sessions per week, weeks at target, longest gap (including the current open gap), a 12-week training-day calendar, and the current week against a weekly session target they can configure. Every finished session counts toward the target.
   5. Weeks follow the local date frozen at session start (correct across midnight, DST changes and ISO week 53), weeks without sessions show as zero, and editing or deleting a past session updates every stat.
-**Plans:** 10 plans
+**Plans:** 3/10 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Stats tracer: week algebra, read-only loader, live hook, screen states, Weekly volume headline and change vs the range average, full Stats copy (W1)
-- [ ] 05-02-PLAN.md — Stats settings: weekly session target and hard-set RIR threshold readers, clamped commands, stepper sheets, Settings 'Stats' section (W1)
-- [ ] 05-03-PLAN.md — Exercise history tracer: #/exercises/:exerciseId route, loader, every past session and set, paging and states, muscle-group lookup (W1)
+- [x] 05-01-PLAN.md — Stats tracer: week algebra, read-only loader, live hook, screen states, Weekly volume headline and change vs the range average, full Stats copy (W1)
+- [x] 05-02-PLAN.md — Stats settings: weekly session target and hard-set RIR threshold readers, clamped commands, stepper sheets, Settings 'Stats' section (W1)
+- [x] 05-03-PLAN.md — Exercise history tracer: #/exercises/:exerciseId route, loader, every past session and set, paging and states, muscle-group lookup (W1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-04-PLAN.md — Range chips and view store, useToday rollover, calendar matrix (DST, W53, midnight, three time zones), loader tests, 'No stats yet.' (W2)
@@ -230,4 +230,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 2. Improvised Workout Logging | 11/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
 | 4. Saved Workouts & History | 10/11 | In Progress | - |
-| 5. Stats & Attendance | 0/TBD | Not started | - |
+| 5. Stats & Attendance | 3/10 | In Progress | - |
