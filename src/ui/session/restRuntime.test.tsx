@@ -66,6 +66,7 @@ async function seedRunningRest(sessionId = 'live'): Promise<RestTimerRow> {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
   await db.sessions.put(session);
   await db.sessionExercises.put({

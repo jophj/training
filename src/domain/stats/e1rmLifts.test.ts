@@ -34,6 +34,7 @@ function session(id: string, localDate: string, startedAt = 0): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

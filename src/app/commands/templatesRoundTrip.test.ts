@@ -124,13 +124,13 @@ describe('workouts and template sessions survive export and import (D-01)', () =
     );
   });
 
-  it('keeps the schema at version 1 and the export format at 1', async () => {
+  it('keeps the schema at version 2 and the export format at 2', async () => {
     const { database } = await workoutWithFinishedSession();
     const { json } = await exportData(database, () => 10_000);
 
-    expect(JSON.parse(json).formatVersion).toBe(1);
-    expect(CURRENT_FORMAT_VERSION).toBe(1);
-    expect(database.verno).toBe(1);
+    expect(JSON.parse(json).formatVersion).toBe(2);
+    expect(CURRENT_FORMAT_VERSION).toBe(2);
+    expect(database.verno).toBe(2);
   });
 
   it('still exports and imports when the workout was deleted first, leaving a dangling sourceTemplateId', async () => {

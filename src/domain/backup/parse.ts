@@ -1,4 +1,4 @@
-import { BackupSchema, type BackupV1, CURRENT_FORMAT_VERSION } from './format';
+import { type Backup, BackupSchema, CURRENT_FORMAT_VERSION } from './format';
 import { migrateToCurrent } from './migrations';
 
 export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
@@ -22,7 +22,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 export function parseBackup(
   text: string,
-): { ok: true; backup: BackupV1 } | { ok: false; reason: ImportRejection } {
+): { ok: true; backup: Backup } | { ok: false; reason: ImportRejection } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);

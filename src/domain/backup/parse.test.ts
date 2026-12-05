@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { type Migration, migrateToCurrent } from './migrations';
+import { MIGRATIONS, type Migration, migrateToCurrent } from './migrations';
 import { checkImportSize, MAX_IMPORT_BYTES, parseBackup } from './parse';
+import { toBackupJson } from './serialize';
 import { summarizeBackup } from './summary';
 
 const sampleText = readFileSync('fixtures/export-v1-sample.json', 'utf8');
@@ -148,5 +149,116 @@ describe('prototype pollution', () => {
     parseBackup(text);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(Object.getPrototypeOf({})).toBe(Object.prototype);
+  });
+});
+
+describe('formatVersion 1 files (durationSeconds migration)', () => {
+  type RawSession = Record<string, unknown>;
+
+  function v1WithSessions(change: (sessions: RawSession[]) => void): string {
+    return withChange((raw) => change(raw.sessions as RawSession[]));
+  }
+
+  it('parses the v1 sample as formatVersion 2 with durationSeconds 3600 on both sessions', () => {
+    const backup = parsedOk(sampleText);
+    expect(backup.formatVersion).toBe(2);
+    expect(backup.sessions.map((s) => s.durationSeconds)).toEqual([3600, 3600]);
+  });
+
+  it('gives an active session null', () => {
+    const text = v1WithSessions((sessions) => {
+      const second = sessions[1] as RawSession;
+      second.status = 'active';
+      second.endedAt = null;
+    });
+    expect(parsedOk(text).sessions.map((s) => s.durationSeconds)).toEqual([3600, null]);
+  });
+
+  it('floors a finished v1 session of 1_999 ms to 1', () => {
+    const text = v1WithSessions((sessions) => {
+      const first = sessions[0] as RawSession;
+      first.endedAt = (first.startedAt as number) + 1_999;
+    });
+    expect(parsedOk(text).sessions[0]?.durationSeconds).toBe(1);
+  });
+
+  it('MIGRATIONS[1] returns new objects and leaves its input unchanged', () => {
+    const raw = JSON.parse(sampleText) as Record<string, unknown>;
+    const before = JSON.stringify(raw);
+    const out = (MIGRATIONS[1] as Migration)(raw);
+    expect(JSON.stringify(raw)).toBe(before);
+    expect(out).not.toBe(raw);
+    expect(out.sessions).not.toBe(raw.sessions);
+    expect((out.sessions as RawSession[])[0]).not.toBe((raw.sessions as RawSession[])[0]);
+  });
+
+  it('passes a non-array sessions value and non-object entries through for the schema to reject', () => {
+    const migrate = MIGRATIONS[1] as Migration;
+    expect(migrate({ sessions: 'nope' })).toEqual({ sessions: 'nope' });
+    expect(migrate({ sessions: [5, null, 'x'] })).toEqual({ sessions: [5, null, 'x'] });
+    expect(
+      reasonOf(
+        withChange((raw) => {
+          raw.sessions = [5];
+        }),
+      ),
+    ).toBe('invalid');
+    expect(
+      reasonOf(
+        withChange((raw) => {
+          raw.sessions = 'nope';
+        }),
+      ),
+    ).toBe('invalid');
+  });
+});
+
+describe('formatVersion 2 files', () => {
+  function v2Text(change: (session: Record<string, unknown>) => void): string {
+    const raw = JSON.parse(toBackupJson(parsedOk(sampleText))) as Record<string, unknown>;
+    change((raw.sessions as Record<string, unknown>[])[0] as Record<string, unknown>);
+    return JSON.stringify(raw);
+  }
+
+  it('round-trips through toBackupJson as formatVersion 2 with durationSeconds', () => {
+    const raw = JSON.parse(toBackupJson(parsedOk(sampleText))) as Record<string, unknown>;
+    expect(raw.formatVersion).toBe(2);
+    expect((raw.sessions as Record<string, unknown>[])[0]?.durationSeconds).toBe(3600);
+  });
+
+  it('rejects a session without durationSeconds as invalid', () => {
+    expect(
+      reasonOf(
+        v2Text((session) => {
+          delete session.durationSeconds;
+        }),
+      ),
+    ).toBe('invalid');
+  });
+
+  it('rejects a negative and a fractional durationSeconds as invalid', () => {
+    expect(
+      reasonOf(
+        v2Text((session) => {
+          session.durationSeconds = -1;
+        }),
+      ),
+    ).toBe('invalid');
+    expect(
+      reasonOf(
+        v2Text((session) => {
+          session.durationSeconds = 1.5;
+        }),
+      ),
+    ).toBe('invalid');
+  });
+
+  it('accepts null on an active session', () => {
+    const text = v2Text((session) => {
+      session.status = 'active';
+      session.endedAt = null;
+      session.durationSeconds = null;
+    });
+    expect(parsedOk(text).sessions[0]?.durationSeconds).toBeNull();
   });
 });

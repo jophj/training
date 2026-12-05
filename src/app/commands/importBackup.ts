@@ -1,6 +1,6 @@
 import { readAllData, replaceAllData } from '../../db/backupRepo';
 import type { TrainingDb } from '../../db/schema';
-import type { BackupV1 } from '../../domain/backup/format';
+import type { Backup } from '../../domain/backup/format';
 import { buildBackup, flattenBackup, toBackupJson } from '../../domain/backup/serialize';
 
 export type ImportOutcome =
@@ -22,7 +22,7 @@ export interface ImportDeps {
  */
 export async function importBackup(
   database: TrainingDb,
-  backup: BackupV1,
+  backup: Backup,
   deps: ImportDeps,
 ): Promise<ImportOutcome> {
   const now = deps.now ?? Date.now;

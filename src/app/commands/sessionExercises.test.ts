@@ -46,6 +46,7 @@ function session(id: string, status: Session['status']): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

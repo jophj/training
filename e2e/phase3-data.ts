@@ -11,6 +11,7 @@ import type {
 import { type AllData, buildBackup, toBackupJson } from '../src/domain/backup/serialize';
 import { newId } from '../src/domain/ids';
 import { normalizeKey } from '../src/domain/keys';
+import { sessionDurationSeconds } from '../src/domain/session/sessionClock';
 import { dataCopy } from '../src/ui/copy/data';
 import { loggingCopy } from '../src/ui/copy/logging';
 import { sessionCopy } from '../src/ui/copy/session';
@@ -69,6 +70,8 @@ function buildSession(options: {
     status,
     startedAt,
     endedAt: status === 'finished' ? startedAt + 60 * MINUTE : null,
+    durationSeconds:
+      status === 'finished' ? sessionDurationSeconds(startedAt, startedAt + 60 * MINUTE) : null,
     localDate,
     timezone,
     sourceTemplateId: null,

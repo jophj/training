@@ -39,6 +39,7 @@ function session(id: string, status: Session['status'] = 'active'): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

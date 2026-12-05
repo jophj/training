@@ -42,6 +42,7 @@ function session(id: string, status: Session['status'] = 'active'): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -157,6 +158,7 @@ describe('finishSession with saved-workout changes', () => {
       sourceTemplateId: 'tpl',
       baseSlots: SLOTS,
       baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+      durationSeconds: null,
     });
     for (const [order, card] of [
       { slotId: 's1', exerciseId: 'A' },
@@ -303,6 +305,7 @@ describe('finishSession with saved-workout changes', () => {
       sourceTemplateId: 'tpl',
       baseSlots: SLOTS,
       baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+      durationSeconds: null,
     });
     // s1 now holds B and s2 holds A.
     for (const [order, card] of [

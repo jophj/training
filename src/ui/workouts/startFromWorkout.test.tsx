@@ -104,6 +104,7 @@ describe('Start a session from a saved workout (SESS-03)', () => {
       sourceTemplateId: PUSH.id,
       baseSlots: PUSH.slots,
       baseTemplateUpdatedAt: PUSH.updatedAt,
+      durationSeconds: null,
     });
     const cards = (await db.sessionExercises.toArray()).sort((x, y) => x.order - y.order);
     expect(cards.map((card) => [card.exerciseId, card.slotId])).toEqual([
@@ -133,6 +134,7 @@ function finishedSession(
     sourceTemplateId,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

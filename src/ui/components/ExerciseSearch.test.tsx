@@ -43,6 +43,7 @@ function finishedSession(id: string, startedAt: number): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

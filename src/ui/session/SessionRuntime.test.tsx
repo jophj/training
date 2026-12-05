@@ -29,6 +29,7 @@ const ACTIVE: Session = {
   sourceTemplateId: null,
   baseSlots: null,
   baseTemplateUpdatedAt: null,
+  durationSeconds: null,
 };
 
 function setVisibility(state: 'visible' | 'hidden') {

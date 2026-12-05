@@ -9,7 +9,7 @@ import {
   type Session,
   type TrainingDb,
 } from '../../db/schema';
-import type { BackupV1 } from '../../domain/backup/format';
+import type { Backup } from '../../domain/backup/format';
 import { parseBackup } from '../../domain/backup/parse';
 import { buildBackup, flattenBackup, toBackupJson } from '../../domain/backup/serialize';
 import { exportData } from './exportData';
@@ -37,7 +37,7 @@ afterEach(async () => {
 
 const FIXED_NOW = new Date(2026, 11, 4, 18, 42, 5).getTime();
 
-function loadFixture(name: string): BackupV1 {
+function loadFixture(name: string): Backup {
   const text = readFileSync(new URL(`../../../fixtures/${name}`, import.meta.url), 'utf8');
   const parsed = parseBackup(text);
   if (!parsed.ok) throw new Error(`fixture ${name} must parse`);
@@ -72,6 +72,7 @@ function session(id: string, status: Session['status']): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -118,7 +119,7 @@ describe('importBackup', () => {
     // Built after validation: a duplicate primary key can only fail inside the transaction.
     const firstExercise = sample.exercises[0];
     if (!firstExercise) throw new Error('sample must hold an exercise');
-    const duplicate: BackupV1 = { ...sample, exercises: [firstExercise, firstExercise] };
+    const duplicate: Backup = { ...sample, exercises: [firstExercise, firstExercise] };
     const afterImport = vi.fn();
 
     const outcome = await importBackup(database, duplicate, {
@@ -215,8 +216,22 @@ describe('importBackup', () => {
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
     const info = { exportedAt: FIXED_NOW, appVersion: 'x', timezone: 'UTC' };
-    const canonical = (backup: BackupV1) => toBackupJson(buildBackup(flattenBackup(backup), info));
+    const canonical = (backup: Backup) => toBackupJson(buildBackup(flattenBackup(backup), info));
     expect(canonical(exported.backup)).toBe(canonical(sample));
+  });
+
+  it('imports a formatVersion 1 file with durationSeconds filled from endedAt - startedAt', async () => {
+    const database = freshDb();
+    await bootDatabase(database, () => FIXED_NOW);
+
+    const outcome = await importBackup(database, loadFixture('export-v1-sample.json'), {
+      writeSnapshot: okSnapshot(),
+    });
+
+    expect(outcome).toEqual({ ok: true, sessions: 2 });
+    const sessions = await database.sessions.toArray();
+    expect(sessions).toHaveLength(2);
+    expect(sessions.map((session) => session.durationSeconds)).toEqual([3600, 3600]);
   });
 
   it('importing the empty fixture over existing rows empties every data table and keeps meta', async () => {

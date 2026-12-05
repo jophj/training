@@ -12,6 +12,7 @@ import type {
 import { type AllData, buildBackup, toBackupJson } from '../src/domain/backup/serialize';
 import { newId } from '../src/domain/ids';
 import { normalizeKey } from '../src/domain/keys';
+import { sessionDurationSeconds } from '../src/domain/session/sessionClock';
 import { E2E_NOW } from './phase3-data';
 
 // Fixtures for the Phase 4 specs (saved workouts and history). Like the Phase 3 fixtures they are
@@ -102,6 +103,9 @@ function buildSession(seed: SessionSeed): {
     status: finished ? 'finished' : 'active',
     startedAt,
     endedAt: finished ? startedAt + durationMinutes * MINUTE : null,
+    durationSeconds: finished
+      ? sessionDurationSeconds(startedAt, startedAt + durationMinutes * MINUTE)
+      : null,
     localDate,
     timezone: TIMEZONE,
     sourceTemplateId: source ? source.template.id : null,

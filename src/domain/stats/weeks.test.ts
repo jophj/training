@@ -213,6 +213,7 @@ function finishedSession(id: string, localDate: string, startedAt: number): Sess
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

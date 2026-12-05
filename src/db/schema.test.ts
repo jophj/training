@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bootDatabase, ensureFirstLaunch } from './boot';
 import { createDb, DATA_TABLE_NAMES, DB_NAME, type TrainingDb } from './schema';
@@ -22,11 +23,11 @@ describe('database identity', () => {
   });
 });
 
-describe('schema v1', () => {
-  it('opens at version 1 with exactly the eight tables', async () => {
+describe('schema v2', () => {
+  it('opens at version 2 with exactly the eight tables', async () => {
     const database = freshDb();
     await database.open();
-    expect(database.verno).toBe(1);
+    expect(database.verno).toBe(2);
     expect(database.tables.map((table) => table.name).sort()).toEqual(
       [...DATA_TABLE_NAMES, 'meta'].sort(),
     );
@@ -60,16 +61,109 @@ describe('schema v1', () => {
   });
 });
 
+describe('schema v2 upgrade', () => {
+  it('backfills durationSeconds on sessions and leaves every other row and index alone', async () => {
+    const name = `t-${Math.random().toString(36).slice(2)}`;
+    // A literal copy of the shipped version(1) stores: it mirrors the block in createDb.
+    const legacy = new Dexie(name);
+    legacy.version(1).stores({
+      exercises: 'id, nameKey, primaryMuscle, source',
+      templates: 'id, updatedAt',
+      sessions: 'id, status, startedAt, localDate, [labelKey+startedAt], sourceTemplateId',
+      sessionExercises: 'id, sessionId, exerciseId',
+      sets: 'id, sessionId, sessionExerciseId, [exerciseId+loggedAt]',
+      bodyweights: 'id, measuredAt',
+      settings: 'key',
+      meta: 'key',
+    });
+    const base = {
+      label: 'Push',
+      labelKey: 'push',
+      localDate: '2026-12-01',
+      timezone: 'UTC',
+      sourceTemplateId: null,
+      baseSlots: null,
+      baseTemplateUpdatedAt: null,
+    };
+    const finished = {
+      ...base,
+      id: 's-finished',
+      status: 'finished',
+      startedAt: 1_000_000,
+      endedAt: 4_723_400,
+    };
+    const active = {
+      ...base,
+      id: 's-active',
+      status: 'active',
+      startedAt: 9_000_000,
+      endedAt: null,
+    };
+    const backwards = {
+      ...base,
+      id: 's-backwards',
+      status: 'finished',
+      startedAt: 5_000_000,
+      endedAt: 4_000_000,
+    };
+    const exercise = { id: 'e1', name: 'Press', nameKey: 'press', primaryMuscle: 'chest' };
+    const sessionExercise = { id: 'se1', sessionId: 's-finished', exerciseId: 'e1', order: 0 };
+    const set = {
+      id: 'set1',
+      sessionId: 's-finished',
+      sessionExerciseId: 'se1',
+      exerciseId: 'e1',
+      loggedAt: 2_000_000,
+    };
+    await legacy.table('sessions').bulkPut([finished, active, backwards]);
+    await legacy.table('exercises').put(exercise);
+    await legacy.table('sessionExercises').put(sessionExercise);
+    await legacy.table('sets').put(set);
+    await legacy.table('meta').put({ key: 'firstLaunchAt', value: 1 });
+    legacy.close();
+
+    const database = createDb(name);
+    opened.push(database);
+    await database.open();
+
+    expect(database.verno).toBe(2);
+    expect(database.tables.map((table) => table.name).sort()).toEqual(
+      [...DATA_TABLE_NAMES, 'meta'].sort(),
+    );
+    expect(database.table('sessions').schema.idxByName['[labelKey+startedAt]']).toBeDefined();
+    expect(database.table('sets').schema.idxByName['[exerciseId+loggedAt]']).toBeDefined();
+    expect(await database.table('sessions').get('s-finished')).toEqual({
+      ...finished,
+      durationSeconds: 3723,
+    });
+    expect(await database.table('sessions').get('s-active')).toEqual({
+      ...active,
+      durationSeconds: null,
+    });
+    expect(await database.table('sessions').get('s-backwards')).toEqual({
+      ...backwards,
+      durationSeconds: 0,
+    });
+    expect(await database.table('exercises').get('e1')).toEqual(exercise);
+    expect(await database.table('sessionExercises').get('se1')).toEqual(sessionExercise);
+    expect(await database.table('sets').get('set1')).toEqual(set);
+    expect(await database.table('meta').get('firstLaunchAt')).toEqual({
+      key: 'firstLaunchAt',
+      value: 1,
+    });
+  });
+});
+
 describe('write durability', () => {
   it("opens with chromeTransactionDurability 'strict' so a logged set survives a kill (SESS-10)", () => {
     const database = freshDb();
     expect(database._options.chromeTransactionDurability).toBe('strict');
   });
 
-  it('keeps schema version 1 (durability is not a schema change)', async () => {
+  it('keeps schema version 2 (durability is not a schema change)', async () => {
     const database = freshDb();
     await database.open();
-    expect(database.verno).toBe(1);
+    expect(database.verno).toBe(2);
   });
 });
 

@@ -19,6 +19,7 @@ function session(id: string, localDate: YMD, status: Session['status'] = 'finish
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

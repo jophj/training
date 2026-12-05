@@ -43,6 +43,7 @@ function pull(patch: Partial<Session> = {}): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
     ...patch,
   };
 }

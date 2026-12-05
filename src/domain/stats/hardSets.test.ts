@@ -39,6 +39,7 @@ function session(id: string, localDate: YMD): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

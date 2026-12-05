@@ -50,6 +50,7 @@ function session(id: string, localDate: string, startedAt: number, patch: Partia
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
     ...patch,
   } satisfies Session;
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CURRENT_FORMAT_VERSION } from '../domain/backup/format';
 import { buildBackup, flattenBackup } from '../domain/backup/serialize';
 import { readAllData, replaceAllData } from './backupRepo';
 import { createDb, type TrainingDb } from './schema';
@@ -146,7 +147,7 @@ describe('loadStatsSettings', () => {
     expect(await loadStatsSettings(testDb)).toEqual(DEFAULT_STATS_SETTINGS);
   });
 
-  it('keeps the two Stats keys in an export and import round trip under formatVersion 1', async () => {
+  it('keeps the two Stats keys in an export and import round trip under the current format', async () => {
     await testDb.settings.bulkPut([
       { key: 'weeklySessionTarget', value: 5 },
       { key: 'hardSetMaxRirHalves', value: 4 },
@@ -156,7 +157,7 @@ describe('loadStatsSettings', () => {
       appVersion: 'test',
       timezone: 'UTC',
     });
-    expect(backup.formatVersion).toBe(1);
+    expect(backup.formatVersion).toBe(CURRENT_FORMAT_VERSION);
     expect(backup.settings).toMatchObject({ weeklySessionTarget: 5, hardSetMaxRirHalves: 4 });
 
     counter += 1;
@@ -170,7 +171,7 @@ describe('loadStatsSettings', () => {
 });
 
 describe('export and import round trip', () => {
-  it('keeps keepAwake, and an old restSeconds row, under formatVersion 1', async () => {
+  it('keeps keepAwake, and an old restSeconds row, under the current format', async () => {
     await saveSetting(testDb, 'keepAwake', false);
     await testDb.settings.put({ key: 'restSeconds', value: 90 });
 
@@ -179,7 +180,7 @@ describe('export and import round trip', () => {
       appVersion: 'test',
       timezone: 'UTC',
     });
-    expect(backup.formatVersion).toBe(1);
+    expect(backup.formatVersion).toBe(CURRENT_FORMAT_VERSION);
     expect(backup.settings).toMatchObject({ keepAwake: false, restSeconds: 90 });
 
     counter += 1;

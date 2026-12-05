@@ -44,6 +44,7 @@ function session(id: string, localDate: string, patch: Partial<Session> = {}): S
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
     ...patch,
   };
 }

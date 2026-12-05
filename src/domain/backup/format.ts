@@ -9,8 +9,9 @@ import type {
 } from '../../db/schema';
 
 // D-07: ONE versioned format for manual export, the rolling backup and the pre-import snapshot.
-// Any new field later means formatVersion 2 plus a migration step in the importer.
-export const CURRENT_FORMAT_VERSION = 1;
+// formatVersion 2 added sessions[].durationSeconds, and MIGRATIONS[1] fills it for version 1 files.
+// Any further field means the next version plus a migration step and a fixture test.
+export const CURRENT_FORMAT_VERSION = 2;
 
 const id = z.string().min(1);
 const epochMs = z.number().int().nonnegative();
@@ -77,6 +78,7 @@ const SessionRow = z.strictObject({
   status: z.enum(['active', 'finished']),
   startedAt: epochMs,
   endedAt: epochMs.nullable(),
+  durationSeconds: z.number().int().nonnegative().nullable(),
   localDate,
   timezone: z.string(),
   sourceTemplateId: z.string().nullable(),
@@ -226,7 +228,7 @@ export const BackupSchema = BackupObject.superRefine((backup, ctx) => {
   });
 });
 
-export type BackupV1 = z.infer<typeof BackupSchema>;
+export type Backup = z.infer<typeof BackupSchema>;
 
 type ExerciseRowType = z.infer<typeof ExerciseRow>;
 type TemplateRowType = z.infer<typeof TemplateRow>;
@@ -251,4 +253,4 @@ export type RowTypeDriftChecks = [
   MustBeTrue<Mutual<BodyweightRowType, Bodyweight>>,
 ];
 
-export type BackupSessionRow = BackupV1['sessions'][number];
+export type BackupSessionRow = Backup['sessions'][number];

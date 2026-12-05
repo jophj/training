@@ -61,6 +61,7 @@ function session(
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -106,6 +107,7 @@ describe('startFromTemplate', () => {
       sourceTemplateId: 't1',
       baseSlots: THREE,
       baseTemplateUpdatedAt: 200,
+      durationSeconds: null,
     });
     expect(row?.localDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(row?.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);

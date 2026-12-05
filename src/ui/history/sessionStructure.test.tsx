@@ -58,6 +58,7 @@ function session(id: string, label: string, labelKey: string, startedAt: number)
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

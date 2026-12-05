@@ -120,6 +120,7 @@ function finishedSession(id: string, label: string, startedAt: number): Session 
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

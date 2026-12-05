@@ -11,6 +11,7 @@ import {
   type TrainingDb,
 } from '../../db/schema';
 import { BackupSchema } from './format';
+import { migrateToCurrent } from './migrations';
 import { type AllData, buildBackup, flattenBackup, toBackupJson } from './serialize';
 
 const opened: TrainingDb[] = [];
@@ -58,6 +59,7 @@ describe('export of a populated database', () => {
       sourceTemplateId: null,
       baseSlots: null,
       baseTemplateUpdatedAt: null,
+      durationSeconds: 3000,
     });
     await database.sessionExercises.add({
       id: 'sx-1',
@@ -88,7 +90,8 @@ describe('export of a populated database', () => {
 
     const parsed = BackupSchema.parse(JSON.parse(json));
     expect(parsed.app).toBe('training');
-    expect(parsed.formatVersion).toBe(1);
+    expect(parsed.formatVersion).toBe(2);
+    expect(parsed.sessions[0]?.durationSeconds).toBe(3000);
     expect(parsed.exportedAt).toBe(FIXED_NOW);
     expect(parsed.settings).toEqual({ restSeconds: 120 });
     expect(parsed.exercises.map((row) => row.id)).toEqual(['ex-custom-1']);
@@ -149,6 +152,7 @@ function session(id: string, startedAt: number): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -252,7 +256,7 @@ function reversed(data: AllData): AllData {
 }
 
 describe('export of an empty database', () => {
-  it('parses, holds empty arrays and settings {}, and equals the v1 fixture after normalising the header', async () => {
+  it('parses, holds empty arrays and settings {}, and equals the v1 fixture migrated to the current format', async () => {
     const database = freshDb();
     await bootDatabase(database, () => FIXED_NOW);
 
@@ -268,9 +272,13 @@ describe('export of an empty database', () => {
       new URL('../../../fixtures/export-v1-empty.json', import.meta.url),
       'utf8',
     );
+    // With no sessions, the only difference from the version 1 file is formatVersion 2.
+    const migrated = migrateToCurrent(JSON.parse(fixtureText));
     const normalised = { ...parsed, ...EMPTY_INFO };
-    expect(normalised).toEqual(JSON.parse(fixtureText));
-    expect(toBackupJson(buildBackup(emptyData(), EMPTY_INFO))).toBe(fixtureText);
+    expect(normalised).toEqual(migrated);
+    expect(toBackupJson(buildBackup(emptyData(), EMPTY_INFO))).toBe(
+      fixtureText.replace('"formatVersion": 1', '"formatVersion": 2'),
+    );
   });
 });
 
