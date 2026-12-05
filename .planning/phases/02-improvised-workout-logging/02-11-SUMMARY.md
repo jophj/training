@@ -179,7 +179,7 @@ None. T-02-23 (test data mixed with real data on the device of record) is mitiga
 
 - Files exist: `e2e/session.spec.ts`, `02-MANUAL-TESTS.md`, `src/ui/shell.test.tsx`, `src/ui/session/LogSetSheet.tsx`, `RELEASING.md` (all committed).
 - Commits `4e61e21`, `ce74285`, `fcfc211` are ancestors of HEAD; `git rev-list --count 2196e1a..HEAD` was 3 before this SUMMARY.
-- Acceptance criteria re-run: `setOffline(true)` 2, `reload` 2, `#/session` in shell.test 2, `force-stop com.jophj.training` 1, `Export data` 1, `0 custom exercises` 1 in RELEASING.md.
+- Acceptance criteria re-run: `setOffline(true)` 1, `reload` 4, `#/session` in shell.test 1, `force-stop com.jophj.training` 1, `Export data` 1, `0 custom exercises` 1 in RELEASING.md.
 - `npm run check`, `E2E_PORT=4174 npm run test:e2e` (6 passed), `npm run build:android`, `! grep -rq wheel-harness dist`, `npx cap sync android` all exit 0.
 
 ---
