@@ -474,4 +474,20 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
     expect(screen.queryByText(workoutsCopy.editor.duplicate(B.name))).toBeNull();
     expect(rowOf(B.name).hasAttribute('data-highlighted')).toBe(false);
   });
+
+  it('shows a failure line and adds no row when reading the picked exercise fails (WR-02)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await openEditor();
+    await searchFor('delta');
+    const pick = await screen.findByRole('button', { name: /Delta Dip/ });
+    vi.spyOn(db.exercises, 'get').mockRejectedValue(new Error('read failed'));
+    fireEvent.click(pick);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(workoutsCopy.editor.pickFailed);
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(3);
+
+    // The next edit clears the line.
+    press(sessionCopy.reorder.moveDown(A.name));
+    expect(screen.queryByText(workoutsCopy.editor.pickFailed)).toBeNull();
+  });
 });

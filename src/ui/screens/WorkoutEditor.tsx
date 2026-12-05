@@ -125,6 +125,7 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const [announcement, setAnnouncement] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [duplicateName, setDuplicateName] = useState<string | null>(null);
+  const [pickFailed, setPickFailed] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -184,10 +185,11 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
     navigate('/workouts', { replace: true });
   }
 
-  /** Any edit clears the duplicate outline and its note. */
+  /** Any edit clears the duplicate outline and its note, and a failed pick's line. */
   function clearHint() {
     setHighlightedKey(null);
     setDuplicateName(null);
+    setPickFailed(false);
   }
 
   function setName(name: string) {
@@ -278,7 +280,15 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
       return;
     }
     clearHint();
-    const row = await db.exercises.get(exerciseId);
+    let row: Exercise | undefined;
+    try {
+      row = await db.exercises.get(exerciseId);
+    } catch (error) {
+      // Only the error name is logged: never an exercise name. The pick is not added.
+      console.warn('Exercise could not be read:', error instanceof Error ? error.name : 'Error');
+      setPickFailed(true);
+      return;
+    }
     if (row) setKnown((current) => new Map(current).set(row.id, row));
     const key = nextDraftKey();
     setDraft((current) =>
@@ -615,6 +625,11 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
               {workoutsCopy.editor.duplicate(duplicateName)}
             </Text>
           )}
+          {pickFailed ? (
+            <Text role="alert" fontSize="13px" color="danger.fg">
+              {workoutsCopy.editor.pickFailed}
+            </Text>
+          ) : null}
         </Stack>
       </Stack>
 

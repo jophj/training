@@ -48,6 +48,7 @@ export const workoutsCopy = {
     remove: (name: string) => `Remove ${name}`,
     duplicate: (name: string) => `${name} is already in this workout.`,
     saveFailed: 'Workout not saved. Try again.',
+    pickFailed: 'Exercise not added. Try again.',
     loadFailed: 'This workout could not be loaded. Restart the app to retry.',
     missing: 'This workout no longer exists.',
     backToWorkouts: 'Back to workouts',
