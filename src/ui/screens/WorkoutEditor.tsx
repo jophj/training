@@ -13,11 +13,17 @@ import {
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
-import { useLocation } from 'wouter';
+import { useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
-import { createTemplate } from '../../app/commands/templates';
+import {
+  type CreateTemplateOutcome,
+  createTemplate,
+  type UpdateTemplateOutcome,
+  updateTemplate,
+} from '../../app/commands/templates';
 import { db, type Exercise } from '../../db/schema';
 import { recentLabels } from '../../db/sessionRepo';
+import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
 import { BackIcon, PlusIcon } from '../components/icons';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
@@ -32,6 +38,8 @@ const NO_IDS: readonly string[] = [];
 interface DraftSlot {
   /** React key: survives moves; a client id for a row that has no stored slot yet. */
   key: string;
+  /** The stored slotId of a loaded row; null for a row added in this editor. */
+  slotId: string | null;
   exerciseId: string;
 }
 
@@ -45,6 +53,11 @@ interface Draft {
 
 type FieldErrors = { name: boolean; label: boolean; exercises: boolean };
 const NO_ERRORS: FieldErrors = { name: false, label: false, exercises: false };
+
+const EMPTY_DRAFT: Draft = { name: '', label: '', labelTouched: false, slots: [] };
+const NO_EXERCISES: ReadonlyMap<string, Exercise> = new Map();
+const LOADING = 'loading' as const;
+const FAILED = 'error' as const;
 
 let draftKeyCounter = 0;
 function nextDraftKey(): string {
@@ -81,15 +94,37 @@ function ExerciseRow({ exercise }: { exercise: Exercise | undefined }) {
   );
 }
 
-export function WorkoutEditor() {
+interface EditorFormProps {
+  /** The stored workout being edited; null on /workouts/new. */
+  templateId: string | null;
+  initial: Draft;
+  initialExercises: ReadonlyMap<string, Exercise>;
+}
+
+/** A neutral screen for a workout that was deleted or never existed. */
+function MissingWorkout() {
+  const [, navigate] = useLocation();
+  return (
+    <Stack as="main" gap="4" px="4" pt={insetTop} pb={`calc(${insetBottom} + 16px)`} minH="100dvh">
+      <Text fontSize="16px">{workoutsCopy.editor.missing}</Text>
+      <Button
+        type="button"
+        colorPalette="gray"
+        variant="subtle"
+        onClick={() => navigate('/workouts', { replace: true })}
+      >
+        {workoutsCopy.editor.backToWorkouts}
+      </Button>
+    </Stack>
+  );
+}
+
+function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) {
   const leave = useLeave();
-  const [draft, setDraft] = useState<Draft>({
-    name: '',
-    label: '',
-    labelTouched: false,
-    slots: [],
-  });
-  const [known, setKnown] = useState<Map<string, Exercise>>(() => new Map());
+  const isNew = templateId === null;
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [known, setKnown] = useState<Map<string, Exercise>>(() => new Map(initialExercises));
+  const [gone, setGone] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [saveFailed, setSaveFailed] = useState(false);
   const [running, setRunning] = useState(false);
@@ -132,7 +167,10 @@ export function WorkoutEditor() {
     setDraft((current) =>
       current.slots.some((slot) => slot.exerciseId === exerciseId)
         ? current
-        : { ...current, slots: [...current.slots, { key: nextDraftKey(), exerciseId }] },
+        : {
+            ...current,
+            slots: [...current.slots, { key: nextDraftKey(), slotId: null, exerciseId }],
+          },
     );
     setErrors((current) => ({ ...current, exercises: false }));
   }
@@ -158,15 +196,30 @@ export function WorkoutEditor() {
     saving.current = true;
     setRunning(true);
     try {
-      const outcome = await createTemplate(db, {
-        name,
-        label,
-        exerciseIds: draft.slots.map((slot) => slot.exerciseId),
-      });
-      if (outcome.kind === 'created') {
+      const outcome: CreateTemplateOutcome | UpdateTemplateOutcome =
+        templateId === null
+          ? await createTemplate(db, {
+              name,
+              label,
+              exerciseIds: draft.slots.map((slot) => slot.exerciseId),
+            })
+          : await updateTemplate(db, templateId, {
+              name,
+              label,
+              slots: draft.slots.map((slot) => ({
+                slotId: slot.slotId,
+                exerciseId: slot.exerciseId,
+              })),
+            });
+      if (outcome.kind === 'created' || outcome.kind === 'updated') {
         void requestBackup('workout-change');
         setAnnouncement(workoutsCopy.editor.saved(name));
         leave();
+      } else if (outcome.kind === 'unchanged') {
+        // Nothing differs from the stored workout: leave without a write or a backup.
+        leave();
+      } else if (outcome.kind === 'not_found') {
+        setGone(true);
       } else if (outcome.kind === 'invalid_name') {
         setErrors({ ...NO_ERRORS, name: true });
         nameInput.current?.focus();
@@ -183,6 +236,8 @@ export function WorkoutEditor() {
       setRunning(false);
     }
   }
+
+  if (gone) return <MissingWorkout />;
 
   return (
     <Flex direction="column" h="100dvh">
@@ -218,7 +273,7 @@ export function WorkoutEditor() {
           pt="2"
           overflowWrap="anywhere"
         >
-          {workoutsCopy.editor.titleNew}
+          {isNew ? workoutsCopy.editor.titleNew : workoutsCopy.editor.titleEdit}
         </Heading>
         {saveFailed ? (
           <Text role="alert" fontSize="13px" color="danger.fg" pt="1">
@@ -243,7 +298,7 @@ export function WorkoutEditor() {
           </Field.Label>
           <Input
             ref={nameInput}
-            autoFocus
+            autoFocus={isNew}
             value={draft.name}
             maxLength={LABEL_MAX}
             onChange={(event) => setName(event.currentTarget.value)}
@@ -390,4 +445,64 @@ export function WorkoutEditor() {
       />
     </Flex>
   );
+}
+
+/** Loads a stored workout once, then hands the editor a draft that later live updates never touch. */
+function ExistingWorkout({ templateId }: { templateId: string }) {
+  const result = useLiveQuery(
+    async () => {
+      try {
+        return await loadTemplate(db, templateId);
+      } catch {
+        return FAILED;
+      }
+    },
+    [templateId],
+    LOADING,
+  );
+  // Seeded once (Pattern 9): a later emission, for example this very Save, must not overwrite typing.
+  const seed = useRef<TemplateDetail | null>(null);
+  if (seed.current === null && result !== LOADING && result !== FAILED && result !== null) {
+    seed.current = result;
+  }
+
+  if (seed.current !== null) {
+    const { template, exercises } = seed.current;
+    return (
+      <EditorForm
+        templateId={templateId}
+        initial={{
+          name: template.name,
+          label: template.label,
+          labelTouched: true,
+          slots: template.slots.map((slot) => ({
+            key: slot.slotId,
+            slotId: slot.slotId,
+            exerciseId: slot.exerciseId,
+          })),
+        }}
+        initialExercises={exercises}
+      />
+    );
+  }
+  if (result === FAILED) {
+    return (
+      <Stack as="main" px="4" pt={insetTop} minH="100dvh">
+        <Text role="alert" fontSize="16px">
+          {workoutsCopy.editor.loadFailed}
+        </Text>
+      </Stack>
+    );
+  }
+  if (result === null) return <MissingWorkout />;
+  return null;
+}
+
+/** `#/workouts/new` and `#/workouts/:templateId`: one full-screen editor for both. */
+export function WorkoutEditor() {
+  const { templateId } = useParams<{ templateId?: string }>();
+  if (templateId === undefined) {
+    return <EditorForm templateId={null} initial={EMPTY_DRAFT} initialExercises={NO_EXERCISES} />;
+  }
+  return <ExistingWorkout key={templateId} templateId={templateId} />;
 }

@@ -261,6 +261,9 @@ describe('Edit a saved workout and the list and editor states (TMPL-02, SESS-04)
     render(<App />);
 
     expect(await screen.findByText(workoutsCopy.list.error)).toBeTruthy();
-    expect(screen.getByRole('button', { name: sessionCopy.train.improviseName })).toBeTruthy();
+    // The failure stays local to the list: the Improvise block above it still renders.
+    expect(
+      await screen.findByRole('button', { name: sessionCopy.train.improviseName }),
+    ).toBeTruthy();
   });
 });
