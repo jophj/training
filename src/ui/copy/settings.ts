@@ -19,7 +19,7 @@ export const settingsCopy = {
     heading: 'Data',
     sessions: 'Sessions',
     sets: 'Sets',
-    exercises: 'Exercises',
+    exercises: 'Custom exercises',
     firstOpened: 'First opened',
   },
 } as const;

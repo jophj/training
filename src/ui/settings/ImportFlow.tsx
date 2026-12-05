@@ -2,6 +2,7 @@ import { Button, Text } from '@chakra-ui/react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import { type ImportOutcome, importBackup } from '../../app/commands/importBackup';
+import { seedBundledExercises } from '../../app/commands/seedExercises';
 import { db } from '../../db/schema';
 import type { BackupV1 } from '../../domain/backup/format';
 import { checkImportSize, type ImportRejection, parseBackup } from '../../domain/backup/parse';
@@ -101,6 +102,11 @@ export function ImportFlow() {
           void requestBackup('import');
         },
       });
+      if (outcome.ok) {
+        // An import replaces the exercises table: put the bundled catalogue back before the
+        // done line shows (never throws; a failure is retried on the next boot).
+        await seedBundledExercises(db);
+      }
       setState({ kind: 'outcome', outcome });
     } catch {
       setState({ kind: 'outcome', outcome: { ok: false, reason: 'write_failed' } });
