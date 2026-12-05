@@ -317,6 +317,34 @@ describe('Log-a-set sheet prefill (LOG-02, LOG-03)', () => {
     ).toBe(true);
   });
 
+  it('opens set 2 on the previous set of this session, not set 2 of last time', async () => {
+    await seedFinishedSession();
+    await db.sets.put(
+      setRow('l0', 'live', 'se0', 0, { weightCentikg: 6000, reps: 10, rirHalves: 4 }, Date.now()),
+    );
+    render(<App />);
+    const dialog = await openSheet(2);
+
+    expect(
+      await within(dialog).findByText(loggingCopy.sheet.prefillPrevious('60', 10, '2')),
+    ).toBeTruthy();
+    expect(wheelValue(dialog, loggingCopy.wheelNames.kg)).toBe('60');
+    expect(wheelValue(dialog, loggingCopy.wheelNames.reps)).toBe('10');
+    expect(wheelValue(dialog, loggingCopy.wheelNames.rir)).toBe('2');
+    expect(
+      within(dialog).queryByText(loggingCopy.sheet.prefillLastTime(2, '70', 5, '0.5')),
+    ).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Log / }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const rows = await db.sets.where('sessionId').equals('live').toArray();
+    const written = rows.find((row) => row.index === 1);
+    expect(written?.weightCentikg).toBe(6000);
+    expect(written?.reps).toBe(10);
+    expect(written?.rirHalves).toBe(4);
+  });
+
   it('starts the first set of an exercise as Normal', async () => {
     render(<App />);
     const dialog = await openSheet(1);

@@ -71,22 +71,25 @@ describe('prefillSet', () => {
     expect(result.source.kind).toBe('last-time');
   });
 
-  it('prefers last time over a previous set of this session', () => {
-    const lastTime = [entry(0, 6000, 10, 3)];
+  it('prefers the previous set of this session over the same set last time', () => {
+    const lastTime = [entry(0, 6000, 10, 3), entry(1, 8250, 7, 1)];
     const session = [entry(0, 9000, 5, 0)];
 
     const result = prefillSet({
       lastTimeSets: lastTime,
       sessionSets: session,
-      setIndex: 0,
+      setIndex: 1,
       exercise: BARBELL,
     });
 
-    expect(result.weightCentikg).toBe(6000);
+    expect(result.weightCentikg).toBe(9000);
+    expect(result.reps).toBe(5);
+    expect(result.rirHalves).toBe(0);
+    expect(result.source.kind).toBe('previous');
   });
 
-  it('falls through to the highest-index set of this session when last time had fewer sets', () => {
-    const lastTime = [entry(0, 6000, 10, 3)];
+  it('copies kg, reps and RIR of the highest-index set of this session', () => {
+    const lastTime = [entry(3, 9500, 3, 0)];
     const session = [entry(0, 6000, 10, 3), entry(2, 7000, 6, 2), entry(1, 6500, 8, 2)];
 
     const result = prefillSet({
@@ -98,7 +101,40 @@ describe('prefillSet', () => {
 
     expect(result.weightCentikg).toBe(7000);
     expect(result.reps).toBe(6);
+    expect(result.rirHalves).toBe(2);
     expect(result.source.kind).toBe('previous');
+    expect(result.source.kind === 'previous' ? result.source.set.index : -1).toBe(2);
+  });
+
+  it('falls back to the equipment default when last time has no set with this index', () => {
+    const lastTime = [entry(1, 8250, 7, 1)];
+
+    const result = prefillSet({
+      lastTimeSets: lastTime,
+      sessionSets: [],
+      setIndex: 0,
+      exercise: BARBELL,
+    });
+
+    expect(result.weightCentikg).toBe(2000);
+    expect(result.reps).toBe(8);
+    expect(result.rirHalves).toBe(4);
+    expect(result.source.kind).toBe('default');
+  });
+
+  it('snaps an off-grid previous set of this session to the wheel grid', () => {
+    const session = [entry(0, 8125, 0, 4)];
+
+    const result = prefillSet({
+      lastTimeSets: [],
+      sessionSets: session,
+      setIndex: 1,
+      exercise: BARBELL,
+    });
+
+    expect(result.weightCentikg).toBe(8250);
+    expect(result.reps).toBe(1);
+    expect(result.source.kind === 'previous' ? result.source.set.weightCentikg : -1).toBe(8125);
   });
 
   it('uses the previous set of this session when there is no history', () => {

@@ -25,10 +25,11 @@ function onGrid(set: Pick<SetEntry, 'weightCentikg' | 'reps' | 'rirHalves'>) {
 }
 
 /**
- * The values the wheels open on for the next set (LOG-02), applied literally: the set with the same
- * index in the last finished session containing this exercise (any set type), else the latest set
- * of this exercise in this session, else the equipment default. A recorded value that is off the
- * wheel grid (an import) snaps to the nearest wheel item.
+ * The values the wheels open on for the next set (LOG-02), applied literally: the latest
+ * (highest-index) set of this exercise in this session, any set type, copying its kg, reps and RIR.
+ * For the first set of the exercise in this session, the set with the same index in the last
+ * finished session containing this exercise (any set type), else the equipment default. A recorded
+ * value that is off the wheel grid (an import) snaps to the nearest wheel item.
  */
 export function prefillSet(input: {
   lastTimeSets: readonly SetEntry[];
@@ -36,14 +37,6 @@ export function prefillSet(input: {
   setIndex: number;
   exercise: Pick<Exercise, 'equipment' | 'loadType'> | undefined;
 }): Prefill {
-  const sameIndex = input.lastTimeSets.find((entry) => entry.index === input.setIndex);
-  if (sameIndex) {
-    return {
-      ...onGrid(sameIndex),
-      source: { kind: 'last-time', setNumber: input.setIndex + 1, set: sameIndex },
-    };
-  }
-
   let previous: SetEntry | undefined;
   for (const entry of input.sessionSets) {
     if (previous === undefined || entry.index > previous.index) {
@@ -52,6 +45,14 @@ export function prefillSet(input: {
   }
   if (previous) {
     return { ...onGrid(previous), source: { kind: 'previous', set: previous } };
+  }
+
+  const sameIndex = input.lastTimeSets.find((entry) => entry.index === input.setIndex);
+  if (sameIndex) {
+    return {
+      ...onGrid(sameIndex),
+      source: { kind: 'last-time', setNumber: input.setIndex + 1, set: sameIndex },
+    };
   }
 
   const fallback = defaultLoad(input.exercise ?? { equipment: null, loadType: 'external' });
