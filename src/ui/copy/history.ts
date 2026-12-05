@@ -106,6 +106,7 @@ export const historyCopy = {
     },
   },
   menu: {
+    exerciseHistory: 'Exercise history',
     renameLabel: 'Rename label',
     saveAsWorkout: 'Save as workout',
     changeExercise: 'Change exercise',

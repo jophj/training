@@ -1,5 +1,5 @@
 import { Box, Flex, Heading, IconButton, Menu, Portal, Stack, Text } from '@chakra-ui/react';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import {
   changeSessionExerciseExercise,
@@ -31,6 +31,8 @@ export interface HistoryExerciseCardProps {
   onAnnounce: (text: string) => void;
   /** The session was deleted along with this card. */
   onSessionDeleted: () => void;
+  /** Menu content rendered before 'Add set': the first item of the card menu. */
+  menuLeading?: ReactNode;
 }
 
 /**
@@ -47,6 +49,7 @@ export function HistoryExerciseCard({
   sessionSetCount,
   onAnnounce,
   onSessionDeleted,
+  menuLeading,
 }: HistoryExerciseCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
@@ -170,6 +173,7 @@ export function HistoryExerciseCard({
           <Portal>
             <Menu.Positioner>
               <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                {menuLeading}
                 <Menu.Item
                   value="add-set"
                   minH="12"
