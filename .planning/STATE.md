@@ -103,3 +103,4 @@ Resume file: .planning/phases/02-improvised-workout-logging/02-CONTEXT.md
 | 02 | verification_deferred_human (+ 02-12 blocking-human haptics install) | /gsd-verify-work 02 |
 | 03 | verification_deferred_human (+ 03-11 blocking-human notifications/keep-awake install) | /gsd-verify-work 03 |
 | 04 | verification_deferred_human | /gsd-verify-work 04 |
+| 05 | verification_deferred_human | /gsd-verify-work 05 |
