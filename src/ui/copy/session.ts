@@ -1,0 +1,95 @@
+// Session, Train improvise block, Start sheet, card and dialog copy (02-UI-SPEC Copywriting
+// Contract). Neutral and descriptive: no praise, no exclamation marks. kg only; RIR only.
+
+function setCountText(n: number): string {
+  return n === 1 ? '1 set' : `${n} sets`;
+}
+
+export const sessionCopy = {
+  train: {
+    improviseLabel: 'Improvise — start with any exercise',
+    improviseField: 'Bench press, squat, row…',
+    improviseName: 'Start an improvised session',
+    activeHeading: 'Active session',
+    activeMeta: (label: string, sets: number, minutes: number) =>
+      `${label} · ${setCountText(sets)} · ${minutes} min`,
+    resume: 'Resume session',
+  },
+  start: {
+    title: 'Start session',
+    labelField: 'Session label',
+    labelPlaceholder: 'Push, Pull, Legs…',
+    recentLabels: 'Recent labels',
+    exerciseField: 'Exercise name',
+    exercisePlaceholder: 'Bench press, squat, row…',
+    labelRequired: 'Enter a session label.',
+    failed: 'Session could not be started. Try again.',
+    close: 'Close',
+  },
+  header: {
+    meta: (minutes: number, sets: number) => `${minutes} min · ${setCountText(sets)}`,
+    finish: 'Finish session',
+    menu: 'Session menu',
+    discard: 'Discard session',
+  },
+  setCount: setCountText,
+  card: {
+    collapsedMeta: (n: number) => (n === 0 ? 'No sets' : setCountText(n)),
+    empty: 'No sets logged.',
+    columns: {
+      set: 'SET',
+      kg: 'KG',
+      reps: 'REPS',
+      rir: 'RIR',
+    },
+    tags: {
+      warmup: 'Warm-up',
+      drop: 'Drop',
+    },
+    logged: 'Logged',
+    logSet: (n: number) => `Log set ${n}`,
+    swap: 'Swap exercise',
+    remove: 'Remove exercise',
+    add: 'Add exercise',
+    unknownExercise: 'Unknown exercise',
+    addFailed: 'Exercise could not be added. Try again.',
+  },
+  dialogs: {
+    discard: {
+      title: 'Discard session?',
+      body: (sets: number) =>
+        sets === 0
+          ? 'This session has no sets.'
+          : `${setCountText(sets)} will be deleted. This cannot be undone.`,
+      keep: 'Keep session',
+      confirm: 'Discard session',
+    },
+    remove: {
+      title: (name: string) => `Remove ${name}?`,
+      body: (sets: number) =>
+        `Its ${sets} logged ${sets === 1 ? 'set' : 'sets'} in this session will be deleted.`,
+      keep: 'Keep exercise',
+      confirm: 'Remove exercise',
+    },
+    finish: {
+      title: 'Finish session?',
+      body: (sets: number, minutes: number) =>
+        `${setCountText(sets)} · ${minutes} min, measured to the last set.`,
+      keep: 'Keep logging',
+      confirm: 'Finish session',
+    },
+    finishEmpty: {
+      title: 'Discard session?',
+      body: 'No sets were logged, so this session will not be saved.',
+      keep: 'Keep logging',
+      confirm: 'Discard session',
+    },
+    stale: {
+      title: 'Session still open',
+      body: (label: string, lastActivity: string) => `${label}, last activity ${lastActivity}.`,
+      resume: 'Resume session',
+      finishAtLastSet: 'Finish at last set',
+      discard: 'Discard session',
+    },
+  },
+} as const;
