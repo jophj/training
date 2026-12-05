@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04)
 Phase: 5 (Stats & attendance) — EXECUTED, verification human_needed
 Plan: 57 of 59 executed (02-12 haptics install and 03-11 notifications/keep-awake install wait at a blocking-human package check)
 Status: Awaiting human verification (see Deferred Verification below)
-Last activity: 2026-12-05 - Completed quick task 261205-fb9: Log set wheels prefill from this session's previous set
+Last activity: 2026-12-05 - Completed quick batch 261205-f5l: edit a logged set on the session screen; session duration timer
 
 Progress: [█████████░] 97%
 
@@ -84,6 +84,8 @@ None yet.
 | 261205-d6n | One-tap improvised start: Start opens the live session with no label or exercise required; label optional, set later | 2026-12-05 | 0c2bf2d | .planning/quick/261205-d6n-one-tap-improvised-start-on-train-starting-a-new-workout-mus |
 | 4 | Fix session set-grid layout (REPS wrap, header spacing, column widths) and card menu alignment | 2026-12-05 | c0526f4 | — |
 | 261205-fb9 | Log set wheels prefill from this session's previous set; set 1 uses set 1 of the last session | 2026-12-05 | 1d936b2 | [261205-fb9-log-set-wheels-prefill-from-this-session](./quick/261205-fb9-log-set-wheels-prefill-from-this-session/) |
+| 261205-f5n | Edit or delete a logged set by tapping its row on the session screen | 2026-12-05 | f1bc7a5 | /Users/jop/Documents/Projects/jophj/training/.planning/quick/261205-f5n-allow-editing-a-logged-set-from-the-active-session-screen-ta |
+| 261205-f5m | Session duration timer on the right of the bottom bar; duration stored on finished sessions (Dexie v2, backup v2) | 2026-12-05 | 9bb94de | /Users/jop/Documents/Projects/jophj/training/.planning/quick/261205-f5m-add-a-session-duration-timer-to-the-active-session-screen-a |
 
 ## Deferred Items
 
