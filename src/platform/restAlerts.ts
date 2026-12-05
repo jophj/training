@@ -211,16 +211,6 @@ export function createAndroidRestAlerts(
 const androidAvailable = () =>
   Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('LocalNotifications');
 
-/** Stands in off Android until the web adapter exists: reports nothing available. */
-const unavailablePort: RestAlertsPort = {
-  status: async () => ({ display: 'unavailable', exact: 'unavailable' }),
-  requestPermission: async () => 'unavailable',
-  openExactAlarmSettings: async () => {},
-  schedule: async () => 'none',
-  cancel: async () => {},
-  onTap: async () => () => {},
-};
-
 export interface WebRestAlertsDeps {
   now?: () => number;
   setTimer?: (callback: () => void, ms: number) => unknown;
@@ -241,12 +231,97 @@ export interface WebRestAlertsDeps {
     | undefined;
 }
 
-export function createWebRestAlerts(_deps: WebRestAlertsDeps): RestAlertsPort {
-  return unavailablePort;
+/**
+ * The web (PWA) adapter, best effort only: a timer at `endsAt` that shows a service-worker
+ * notification when the page is hidden at that moment and the user granted permission. A visible
+ * page gets the in-app end state instead, so this port always answers 'none'. Android Chrome throws
+ * on `new Notification()`, hence the service-worker registration. The app never registers a service
+ * worker for this; it only uses the one the PWA build already has.
+ */
+export function createWebRestAlerts({
+  now = () => Date.now(),
+  setTimer = (callback, ms) => setTimeout(callback, ms),
+  clearTimer = (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  getNotification,
+  getDocument,
+  getServiceWorker,
+}: WebRestAlertsDeps): RestAlertsPort {
+  const reportOnce = createReporter();
+  let timer: unknown;
+  let armed = false;
+
+  function disarm() {
+    if (armed) clearTimer(timer);
+    armed = false;
+  }
+
+  async function show(title: string, body: string) {
+    try {
+      if (getNotification()?.permission !== 'granted') return;
+      if (getDocument()?.visibilityState !== 'hidden') return;
+      const registration = await getServiceWorker()?.ready;
+      await registration?.showNotification(title, { body, tag: 'rest-timer' });
+    } catch (error) {
+      reportOnce(error);
+    }
+  }
+
+  return {
+    async status() {
+      const notification = getNotification();
+      if (notification === undefined) return { display: 'unavailable', exact: 'granted' };
+      const permission = notification.permission;
+      return { display: permission === 'default' ? 'prompt' : permission, exact: 'granted' };
+    },
+
+    async requestPermission() {
+      const notification = getNotification();
+      if (notification === undefined) return 'unavailable';
+      try {
+        const permission = await notification.requestPermission();
+        return permission === 'default' ? 'prompt' : permission;
+      } catch (error) {
+        reportOnce(error);
+        return 'unavailable';
+      }
+    },
+
+    // Exact alarms are an Android concept.
+    async openExactAlarmSettings() {},
+
+    async schedule(endsAt, title, body) {
+      disarm();
+      if (endsAt <= now()) return 'none';
+      timer = setTimer(() => {
+        armed = false;
+        void show(title, body);
+      }, endsAt - now());
+      armed = true;
+      return 'none';
+    },
+
+    async cancel() {
+      disarm();
+    },
+
+    // A web notification tap focuses the page through the browser itself.
+    async onTap() {
+      return () => {};
+    },
+  };
 }
+
+const webAlerts = createWebRestAlerts({
+  getNotification: () => (typeof Notification === 'undefined' ? undefined : Notification),
+  getDocument: () => (typeof document === 'undefined' ? undefined : document),
+  getServiceWorker: () =>
+    typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+      ? navigator.serviceWorker
+      : undefined,
+});
 
 export const restAlerts: RestAlertsPort = Capacitor.isNativePlatform()
   ? createAndroidRestAlerts(registerPlugin<LocalNotificationsNative>('LocalNotifications'), {
       available: androidAvailable,
     })
-  : unavailablePort;
+  : webAlerts;

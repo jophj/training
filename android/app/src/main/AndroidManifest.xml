@@ -38,4 +38,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Normal install-time permission: lets the WebView honour navigator.vibrate, the fallback for
+         the in-app rest-end vibration while the Haptics plugin is not installed. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>
