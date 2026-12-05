@@ -245,12 +245,14 @@ test('two sessions logged on one day fill one cell and raise this week; an open 
   await page.goto('./');
   await importBackupFile(page, statsBackup(data));
 
-  const logged: SetSeed[] = [];
-  for (let index = 0; index < 2; index += 1) {
-    await startSession(page, 'Push', BENCH_NAME);
-    logged.push(await logFirstSet(page));
-    await finishSession(page);
-  }
+  // The first session, then the second on the same day: each finished through the Finish dialog.
+  await startSession(page, 'Push', BENCH_NAME);
+  const firstLogged = await logFirstSet(page);
+  await finishSession(page);
+  await startSession(page, 'Push', BENCH_NAME);
+  const secondLogged = await logFirstSet(page);
+  await finishSession(page);
+  const logged: SetSeed[] = [firstLogged, secondLogged];
   // The third session stays open with a set logged: it is not a finished session.
   await startSession(page, 'Push', BENCH_NAME);
   await logFirstSet(page);
