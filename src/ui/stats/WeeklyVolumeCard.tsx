@@ -5,7 +5,7 @@ import type { WeeklyVolume } from '../../domain/stats/weeklyVolume';
 import type { RangeId, YMD } from '../../domain/stats/weeks';
 import { formatWeekDay, statsCopy } from '../copy/stats';
 import { formatVolumeKg } from '../copy/volume';
-import { WeekBars } from './charts/WeekBars.tsx';
+import { WeekBars } from './charts/WeekBars';
 import { StatCard } from './StatCard';
 
 export interface WeeklyVolumeCardProps {

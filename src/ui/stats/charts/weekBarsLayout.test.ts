@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { indexAtX, nextSelection, weekBarsLayout } from './weekBars';
+import { indexAtX, nextSelection, weekBarsLayout } from './weekBarsLayout';
 
 describe('weekBarsLayout', () => {
   it('scales three weeks against the largest and places the average line', () => {

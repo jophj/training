@@ -1,7 +1,7 @@
 import { Box, chakra, VisuallyHidden } from '@chakra-ui/react';
 import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
 import { statsCopy } from '../../copy/stats';
-import { indexAtX, nextSelection, weekBarsLayout } from './weekBars';
+import { indexAtX, nextSelection, weekBarsLayout } from './weekBarsLayout';
 
 const Svg = chakra('svg');
 const Rect = chakra('rect');
