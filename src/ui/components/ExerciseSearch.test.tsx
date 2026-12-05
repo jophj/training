@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Router } from 'wouter';
+import { useHashLocation } from 'wouter/use-hash-location';
 import { bundledExerciseId, seedBundledExercises } from '../../app/commands/seedExercises';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { exercisesCopy } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
+import { StartSheet } from '../session/StartSheet';
 import { render } from '../test/render';
 import { ExerciseSearch } from './ExerciseSearch';
 
@@ -294,5 +297,29 @@ describe('ExerciseSearch Create row (EXER-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: exercisesCopy.create.submit }));
 
     expect(await screen.findByText(exercisesCopy.create.nameRequired)).toBeTruthy();
+  });
+
+  it('starts a session on the new exercise when used inside the Start sheet', async () => {
+    window.location.hash = '#/';
+    render(
+      <Router hook={useHashLocation}>
+        <StartSheet open onClose={() => {}} />
+      </Router>,
+    );
+
+    fireEvent.change(await screen.findByLabelText(sessionCopy.start.labelField), {
+      target: { value: 'Push' },
+    });
+    const name = await openCreate('landmine press');
+    expect(name.value).toBe('landmine press');
+    fireEvent.click(screen.getByRole('button', { name: exercisesCopy.create.submit }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/session'));
+    const custom = await db.exercises.where('source').equals('custom').toArray();
+    expect(custom).toHaveLength(1);
+    const cards = await db.sessionExercises.toArray();
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.exerciseId).toBe(custom[0]?.id);
+    window.location.hash = '#/';
   });
 });

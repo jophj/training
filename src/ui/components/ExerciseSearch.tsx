@@ -14,7 +14,8 @@ import { formatKg } from '../../domain/units';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { relativeDay } from '../copy/relative';
 import { sessionCopy } from '../copy/session';
-import { CloseIcon, SearchIcon } from './icons';
+import { CreateExerciseSheet } from './CreateExerciseSheet';
+import { CloseIcon, PlusIcon, SearchIcon } from './icons';
 
 export interface ExerciseSearchProps {
   onSelect: (exerciseId: string) => void;
@@ -136,6 +137,7 @@ function SectionHeading({ children }: { children: string }) {
  */
 export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: ExerciseSearchProps) {
   const [query, setQuery] = useState('');
+  const [creating, setCreating] = useState(false);
   const docs = useLiveQuery(() => loadSearchDocs(db), [], undefined);
   const doneBefore = useLiveQuery(() => loadDoneBefore(db), [], undefined);
   const exerciseIndex = useMemo(() => (docs ? createExerciseIndex(docs) : undefined), [docs]);
@@ -253,9 +255,47 @@ export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: Exercise
                 ))}
               </>
             ) : null}
+            {results.showCreate ? (
+              <chakra.button
+                type="button"
+                onClick={() => setCreating(true)}
+                display="flex"
+                alignItems="center"
+                gap="3"
+                w="full"
+                minH="14"
+                mt="3"
+                px="4"
+                py="2"
+                textAlign="left"
+                borderWidth="1px"
+                borderStyle="dashed"
+                borderColor="border.emphasized"
+                borderRadius="2xl"
+                fontSize="16px"
+                fontWeight="semibold"
+                cursor="pointer"
+                touchAction="manipulation"
+              >
+                <PlusIcon flexShrink="0" />
+                <Text as="span" overflowWrap="anywhere" lineClamp="2">
+                  {exercisesCopy.search.create(query.trim())}
+                </Text>
+              </chakra.button>
+            ) : null}
           </>
         )}
       </Stack>
+
+      <CreateExerciseSheet
+        open={creating}
+        initialName={query.trim()}
+        onClose={() => setCreating(false)}
+        onCreated={(exerciseId) => {
+          setCreating(false);
+          onSelect(exerciseId);
+        }}
+      />
     </Stack>
   );
 }
