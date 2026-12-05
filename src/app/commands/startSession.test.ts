@@ -52,6 +52,7 @@ function session(
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -82,6 +83,7 @@ describe('startSession', () => {
       sourceTemplateId: null,
       baseSlots: null,
       baseTemplateUpdatedAt: null,
+      durationSeconds: null,
     });
     const cards = await database.sessionExercises.toArray();
     expect(cards).toEqual([

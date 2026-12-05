@@ -61,6 +61,7 @@ async function seedActiveSession(exerciseIds: readonly string[]) {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
   await db.sessions.put(session);
   await db.sessionExercises.bulkPut(

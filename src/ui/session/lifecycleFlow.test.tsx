@@ -76,6 +76,7 @@ async function seedActiveSession(setTimes: readonly number[]) {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
   await db.sessions.put(session);
   await db.sessionExercises.put({

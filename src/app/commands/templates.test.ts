@@ -59,6 +59,7 @@ function session(id: string, status: Session['status'], sourceTemplateId: string
     sourceTemplateId,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

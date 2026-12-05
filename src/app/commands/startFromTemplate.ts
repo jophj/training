@@ -61,6 +61,7 @@ export async function startFromTemplate(
         status: 'active',
         startedAt,
         endedAt: null,
+        durationSeconds: null,
         localDate: localDay(new Date(startedAt)),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         sourceTemplateId: template.id,

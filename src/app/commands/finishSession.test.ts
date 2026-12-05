@@ -42,6 +42,7 @@ function session(id: string, status: Session['status'] = 'active'): Session {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
@@ -86,6 +87,49 @@ describe('finishSession', () => {
     expect(await database.sessions.get('s1')).toMatchObject({ status: 'finished', endedAt: 9_000 });
     expect(await database.sessionExercises.count()).toBe(1);
     expect(await database.sets.count()).toBe(2);
+  });
+
+  it('stores durationSeconds from the start to the last logged set', async () => {
+    const database = await freshDb();
+    await seed(database, 's1', 'active', [500_000, 3_724_400]);
+
+    expect(await finishSession(database, 's1')).toEqual({
+      kind: 'finished',
+      endedAt: 3_724_400,
+      appliedChanges: 0,
+    });
+    expect(await database.sessions.get('s1')).toMatchObject({
+      status: 'finished',
+      endedAt: 3_724_400,
+      durationSeconds: 3723,
+    });
+  });
+
+  it('stores durationSeconds 8 for sets at 5_000 and 9_000 from a start at 1_000', async () => {
+    const database = await freshDb();
+    await seed(database, 's1', 'active', [5_000, 9_000]);
+
+    await finishSession(database, 's1');
+
+    expect((await database.sessions.get('s1'))?.durationSeconds).toBe(8);
+  });
+
+  it('stores durationSeconds 0 when the last set was logged before startedAt', async () => {
+    const database = await freshDb();
+    await seed(database, 's1', 'active', [400]);
+
+    await finishSession(database, 's1');
+
+    expect((await database.sessions.get('s1'))?.durationSeconds).toBe(0);
+  });
+
+  it('leaves the stored durationSeconds of an already finished session unchanged', async () => {
+    const database = await freshDb();
+    await seed(database, 's1', 'finished', [1_200]);
+    await database.sessions.update('s1', { durationSeconds: 77 });
+
+    expect(await finishSession(database, 's1')).toEqual({ kind: 'not_active' });
+    expect((await database.sessions.get('s1'))?.durationSeconds).toBe(77);
   });
 
   it('ends at the largest loggedAt even when a later index has an earlier loggedAt', async () => {
@@ -157,6 +201,7 @@ describe('finishSession with saved-workout changes', () => {
       sourceTemplateId: 'tpl',
       baseSlots: SLOTS,
       baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+      durationSeconds: null,
     });
     for (const [order, card] of [
       { slotId: 's1', exerciseId: 'A' },
@@ -303,6 +348,7 @@ describe('finishSession with saved-workout changes', () => {
       sourceTemplateId: 'tpl',
       baseSlots: SLOTS,
       baseTemplateUpdatedAt: TEMPLATE.updatedAt,
+      durationSeconds: null,
     });
     // s1 now holds B and s2 holds A.
     for (const [order, card] of [

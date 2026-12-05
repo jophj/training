@@ -10,6 +10,7 @@ import type {
 } from '../src/db/schema';
 import { type AllData, buildBackup, toBackupJson } from '../src/domain/backup/serialize';
 import { normalizeKey } from '../src/domain/keys';
+import { sessionDurationSeconds } from '../src/domain/session/sessionClock';
 import { prepareStats, type StatsBase, type StatsInput } from '../src/domain/stats/statsBase';
 import {
   isValidYmd,
@@ -120,6 +121,7 @@ function buildSession(seed: SessionSeed): {
     status: 'finished',
     startedAt: seed.startedAt,
     endedAt: seed.startedAt + 60 * MINUTE,
+    durationSeconds: sessionDurationSeconds(seed.startedAt, seed.startedAt + 60 * MINUTE),
     localDate: seed.date,
     timezone: PHASE5_TIMEZONE,
     sourceTemplateId: null,

@@ -50,6 +50,7 @@ const ACTIVE: Session = {
   sourceTemplateId: null,
   baseSlots: null,
   baseTemplateUpdatedAt: null,
+  durationSeconds: null,
 };
 
 async function clearTables() {

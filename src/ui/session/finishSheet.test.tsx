@@ -83,6 +83,7 @@ async function seedSession(options: {
     sourceTemplateId: options.improvised ? null : 'tpl',
     baseSlots: options.improvised ? null : options.slots,
     baseTemplateUpdatedAt: options.improvised ? null : template.updatedAt,
+    durationSeconds: null,
   };
   await db.sessions.put(session);
   let time = STARTED_AT + 10 * MINUTE;

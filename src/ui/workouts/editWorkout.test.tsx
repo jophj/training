@@ -301,6 +301,7 @@ function finishedFromPush(): Session {
     sourceTemplateId: PUSH.id,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 

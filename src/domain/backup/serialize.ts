@@ -7,7 +7,7 @@ import type {
   SettingRow,
   Template,
 } from '../../db/schema';
-import { type BackupSessionRow, type BackupV1, CURRENT_FORMAT_VERSION } from './format';
+import { type Backup, type BackupSessionRow, CURRENT_FORMAT_VERSION } from './format';
 
 /** Rows of the seven data tables (settings as key/value rows). The meta table is never included. */
 export interface AllData {
@@ -103,6 +103,7 @@ function sessionRow(
     status: row.status,
     startedAt: row.startedAt,
     endedAt: row.endedAt,
+    durationSeconds: row.durationSeconds,
     localDate: row.localDate,
     timezone: row.timezone,
     sourceTemplateId: row.sourceTemplateId,
@@ -136,13 +137,13 @@ function groupBySession<T extends { sessionId: string }>(rows: T[]): Map<string,
  * index then id; settings keys sorted. Rows that name a session missing from `data.sessions`
  * have nowhere to nest in the format and are left out; the app never writes such rows.
  */
-export function buildBackup(data: AllData, info: BackupInfo): BackupV1 {
+export function buildBackup(data: AllData, info: BackupInfo): Backup {
   const exercisesBySession = groupBySession(data.sessionExercises);
   const setsBySession = groupBySession(data.sets);
 
-  const settings: Record<string, BackupV1['settings'][string]> = {};
+  const settings: Record<string, Backup['settings'][string]> = {};
   for (const row of [...data.settings].sort((a, b) => compareText(a.key, b.key))) {
-    settings[row.key] = (row.value ?? null) as BackupV1['settings'][string];
+    settings[row.key] = (row.value ?? null) as Backup['settings'][string];
   }
 
   return {
@@ -169,12 +170,12 @@ export function buildBackup(data: AllData, info: BackupInfo): BackupV1 {
 }
 
 /** The export text: two-space JSON plus a trailing newline. */
-export function toBackupJson(backup: BackupV1): string {
+export function toBackupJson(backup: Backup): string {
   return `${JSON.stringify(backup, null, 2)}\n`;
 }
 
 /** The seven table row arrays of a validated backup, for the import replace. */
-export function flattenBackup(backup: BackupV1): AllData {
+export function flattenBackup(backup: Backup): AllData {
   const sessionExercises: SessionExercise[] = [];
   const sets: SetEntry[] = [];
   const sessions: Session[] = backup.sessions.map((row) => {

@@ -1,6 +1,7 @@
 import type { TrainingDb } from '../../db/schema';
 import { newId } from '../../domain/ids';
 import { finishEndedAt } from '../../domain/session/lifecycle';
+import { sessionDurationSeconds } from '../../domain/session/sessionClock';
 import { resolveTemplateChanges } from '../../domain/templates/apply';
 import { offeredChanges } from '../../domain/templates/diff';
 
@@ -18,7 +19,8 @@ export type FinishOptions = {
 
 /**
  * Finishes the session in one read-write transaction. The end time is the last logged set, never
- * the moment of the tap. A session with no sets is deleted with its cards instead of being saved
+ * the moment of the tap, and the stored duration runs from the start to that same last set. A
+ * session with no sets is deleted with its cards instead of being saved
  * (the accepted keys are ignored then). A session that is no longer active (finished, discarded,
  * or gone) changes nothing.
  *
@@ -47,7 +49,11 @@ export async function finishSession(
         await database.sessions.delete(sessionId);
         return { kind: 'discarded' };
       }
-      await database.sessions.update(sessionId, { status: 'finished', endedAt });
+      await database.sessions.update(sessionId, {
+        status: 'finished',
+        endedAt,
+        durationSeconds: sessionDurationSeconds(session.startedAt, endedAt),
+      });
 
       let appliedChanges = 0;
       const keys = new Set(options.acceptedChangeKeys ?? []);

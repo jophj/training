@@ -18,9 +18,12 @@ import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { RestBar } from '../session/RestBar';
 import { SessionHeader } from '../session/SessionHeader';
 import { SessionVolumeCard } from '../session/SessionVolumeCard';
-import { insetBottom } from '../theme/insets';
 
 const LOADING = 'loading' as const;
+
+// The bottom bar always shows during a session, so the scroller ends 16px above it and the sticky
+// Log button follows through --session-sticky-bottom (the card keeps a fallback it no longer uses).
+const ROOT_STYLE = { '--session-sticky-bottom': '16px' } as CSSProperties;
 
 /**
  * The card that opens expanded: the one with the most recently logged set, else the lowest order
@@ -195,27 +198,13 @@ function SessionBody({ view }: { view: SessionView }) {
     swapCardId === null
       ? undefined
       : view.cards.find((card) => card.sessionExercise.id === swapCardId);
-  // While the rest bar shows, the scroller ends 16px above it and the sticky Log button follows
-  // through --session-sticky-bottom (the card falls back to today's offset when it is unset).
-  const restVisible = rest.phase.kind !== 'hidden';
-  const rootStyle = restVisible
-    ? ({ '--session-sticky-bottom': '16px' } as CSSProperties)
-    : undefined;
   return (
-    <Flex direction="column" h="100dvh" style={rootStyle}>
+    <Flex direction="column" h="100dvh" style={ROOT_STYLE}>
       <SessionHeader view={view} />
       <Box px="4" pt="4" pb="2" flexShrink="0">
         <SessionVolumeCard view={view} />
       </Box>
-      <Stack
-        as="main"
-        flex="1"
-        minH="0"
-        overflowY="auto"
-        px="4"
-        pb={restVisible ? '4' : `calc(${insetBottom} + 16px)`}
-        gap="2"
-      >
+      <Stack as="main" flex="1" minH="0" overflowY="auto" px="4" pb="4" gap="2">
         {view.cards.map((card) => {
           const id = card.sessionExercise.id;
           return (
@@ -264,7 +253,7 @@ function SessionBody({ view }: { view: SessionView }) {
           {sessionCopy.card.add}
         </chakra.button>
       </Stack>
-      <RestBar state={rest} />
+      <RestBar state={rest} sessionStartedAt={view.session.startedAt} />
       <ExerciseSearchSheet
         open={searchOpen}
         mode={swapCardId === null ? 'add' : 'swap'}

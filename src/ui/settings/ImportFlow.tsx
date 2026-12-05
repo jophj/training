@@ -4,7 +4,7 @@ import { requestBackup } from '../../app/backup/scheduler';
 import { type ImportOutcome, importBackup } from '../../app/commands/importBackup';
 import { seedBundledExercises } from '../../app/commands/seedExercises';
 import { db } from '../../db/schema';
-import type { BackupV1 } from '../../domain/backup/format';
+import type { Backup } from '../../domain/backup/format';
 import { checkImportSize, type ImportRejection, parseBackup } from '../../domain/backup/parse';
 import { summarizeBackup } from '../../domain/backup/summary';
 import { formatDate } from '../../domain/time';
@@ -12,7 +12,7 @@ import { writePreImportSnapshot } from '../../platform/snapshotStore';
 import { dataCopy } from '../copy/data';
 
 type Pending = {
-  backup: BackupV1;
+  backup: Backup;
   sessions: number;
   lastStartedAt: number | null;
   current: number;

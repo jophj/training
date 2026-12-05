@@ -31,6 +31,7 @@ function session(id: string, status: Session['status']): Session {
           ]
         : null,
     baseTemplateUpdatedAt: status === 'active' ? 500 : null,
+    durationSeconds: null,
   };
 }
 

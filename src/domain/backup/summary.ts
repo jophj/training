@@ -1,7 +1,7 @@
-import type { BackupV1 } from './format';
+import type { Backup } from './format';
 
 /** What the import confirmation shows (D-08): session count and the latest session start. */
-export function summarizeBackup(b: BackupV1): { sessions: number; lastStartedAt: number | null } {
+export function summarizeBackup(b: Backup): { sessions: number; lastStartedAt: number | null } {
   let lastStartedAt: number | null = null;
   for (const session of b.sessions) {
     if (lastStartedAt === null || session.startedAt > lastStartedAt) {

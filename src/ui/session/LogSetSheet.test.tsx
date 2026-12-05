@@ -52,6 +52,7 @@ async function seedActiveSession() {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
   await db.sessions.put(session);
   await db.sessionExercises.put({
@@ -221,6 +222,7 @@ async function seedFinishedSession() {
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   });
   await db.sessionExercises.put({
     id: 'pse0',
@@ -417,6 +419,7 @@ describe('Log-a-set sheet for a bodyweight exercise (EXER-04)', () => {
       sourceTemplateId: null,
       baseSlots: null,
       baseTemplateUpdatedAt: null,
+      durationSeconds: null,
     });
     await db.sessionExercises.put({
       id: 'pse0',

@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { sessionDurationSeconds } from '../domain/session/sessionClock';
 
 // One-way: the database name is the on-device identity of the data. Changing it orphans every
 // stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
@@ -42,6 +43,11 @@ export interface Session {
   status: 'active' | 'finished';
   startedAt: number;
   endedAt: number | null;
+  /**
+   * Whole seconds from startedAt to endedAt (the last logged set). Written when the session is
+   * finished and kept in step with endedAt by History edits; null while the session is active.
+   */
+  durationSeconds: number | null;
   /** YYYY-MM-DD in the device's local time, frozen when the session starts. */
   localDate: string;
   /** IANA time zone name, frozen when the session starts. */
@@ -133,8 +139,8 @@ export function createDb(name: string = DB_NAME): TrainingDb {
   // logged set survives an app kill or a phone restart (SESS-10). One write per set, so the cost
   // is negligible. It is a constructor option, not a schema change.
   const database = new Dexie(name, { chromeTransactionDurability: 'strict' }) as TrainingDb;
-  // db.version(1) is the shipped block: never edit it. A later schema change adds db.version(2)
-  // with an upgrade.
+  // db.version(1) is the shipped block: never edit it. Version 2 adds Session.durationSeconds and
+  // backfills it; a later schema change adds db.version(3) with an upgrade.
   // archivedAt is deliberately unindexed: IndexedDB cannot index null, so the roughly one thousand
   // exercises are filtered in memory.
   database.version(1).stores({
@@ -147,6 +153,21 @@ export function createDb(name: string = DB_NAME): TrainingDb {
     settings: 'key',
     meta: 'key',
   });
+  // Data-only upgrade: no stores change, so Dexie carries every table and index forward. The callback
+  // returns the Dexie collection promise and awaits nothing else (a non-Dexie await would commit the
+  // upgrade transaction early).
+  database.version(2).upgrade((tx) =>
+    tx
+      .table('sessions')
+      .toCollection()
+      .modify((session: Record<string, unknown>) => {
+        const { status, startedAt, endedAt } = session;
+        session.durationSeconds =
+          status === 'finished' && typeof startedAt === 'number' && typeof endedAt === 'number'
+            ? sessionDurationSeconds(startedAt, endedAt)
+            : null;
+      }),
+  );
   return database;
 }
 

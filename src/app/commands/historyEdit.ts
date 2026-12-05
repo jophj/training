@@ -9,6 +9,7 @@ import {
 } from '../../domain/history/invariants';
 import { cleanLabel, normalizeKey } from '../../domain/keys';
 import { finishEndedAt } from '../../domain/session/lifecycle';
+import { sessionDurationSeconds } from '../../domain/session/sessionClock';
 import { isValidSetValues, nextSetIndex } from '../../domain/session/sets';
 
 export type { SetPatch };
@@ -100,14 +101,17 @@ async function editableSession(database: TrainingDb, sessionId: string): Promise
 }
 
 /**
- * Brings a session's `endedAt` back in line with its sets after a set was added or removed: the
- * last logged set, never the moment of the edit (D-12). Writes only when the value differs.
+ * Brings a session's `endedAt` and `durationSeconds` back in line with its sets after a set was
+ * added or removed: the last logged set, never the moment of the edit (D-12). Both are written
+ * together, and only when either differs (which also repairs a missing or stale duration).
  */
 async function syncEndedAt(database: TrainingDb, session: Session): Promise<void> {
   const sets = await database.sets.where('sessionId').equals(session.id).toArray();
   const endedAt = finishEndedAt(sets);
-  if (endedAt !== null && endedAt !== session.endedAt) {
-    await database.sessions.update(session.id, { endedAt });
+  if (endedAt === null) return;
+  const durationSeconds = sessionDurationSeconds(session.startedAt, endedAt);
+  if (endedAt !== session.endedAt || durationSeconds !== session.durationSeconds) {
+    await database.sessions.update(session.id, { endedAt, durationSeconds });
   }
 }
 

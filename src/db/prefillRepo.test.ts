@@ -38,6 +38,7 @@ function session(id: string, status: Session['status'], startedAt: number): Sess
     sourceTemplateId: null,
     baseSlots: null,
     baseTemplateUpdatedAt: null,
+    durationSeconds: null,
   };
 }
 
