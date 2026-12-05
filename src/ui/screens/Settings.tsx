@@ -9,6 +9,7 @@ import { SectionCard } from '../components/SectionCard';
 import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
 import { BackupSection } from '../settings/BackupSection';
+import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { insetTop } from '../theme/insets';
@@ -87,6 +88,8 @@ export function Settings() {
       </Flex>
 
       <SessionSettingsSection />
+
+      <BodyweightSection />
 
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">
