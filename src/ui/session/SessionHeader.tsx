@@ -17,6 +17,7 @@ import { settingsCopy } from '../copy/settings';
 import { useBackClose } from '../hooks/useBackClose';
 import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
+import { FinishSheet, useOfferedChanges } from './FinishSheet';
 
 type Dialog = 'none' | 'finish' | 'discard';
 
@@ -32,6 +33,9 @@ export function SessionHeader({ view }: { view: SessionView }) {
   const [dialog, setDialog] = useState<Dialog>('none');
   const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  // The switches of the Finish sheet: kept when the sheet is closed and opened again.
+  const [accepted, setAccepted] = useState<ReadonlySet<string>>(() => new Set());
+  const offered = useOfferedChanges(view);
   const { keepAwake } = useLiveQuery(() => loadSessionSettings(db), []) ?? DEFAULT_SESSION_SETTINGS;
 
   useBackClose(menuOpen, () => setMenuOpen(false));
@@ -52,9 +56,23 @@ export function SessionHeader({ view }: { view: SessionView }) {
     if (outcome === 'saved') void requestBackup('settings-change');
   }
 
+  function toggleChange(key: string, on: boolean) {
+    setAccepted((current) => {
+      const next = new Set(current);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
   async function confirmFinish() {
     setFailed(false);
-    const outcome = await finishSession(db, view.session.id);
+    // Only keys of changes the sheet offers; the transaction checks them again.
+    const acceptedChangeKeys =
+      offered === 'none'
+        ? []
+        : offered.changes.filter((change) => accepted.has(change.key)).map((change) => change.key);
+    const outcome = await finishSession(db, view.session.id, { acceptedChangeKeys });
     if (outcome.kind === 'failed') {
       setFailed(true);
       return;
@@ -167,8 +185,25 @@ export function SessionHeader({ view }: { view: SessionView }) {
           </Portal>
         </Menu.Root>
       </Flex>
+      {offered === 'none' ? null : (
+        <FinishSheet
+          open={dialog === 'finish'}
+          workoutName={offered.template.name}
+          changes={offered.changes}
+          names={offered.names}
+          accepted={accepted}
+          onToggle={toggleChange}
+          summary={sessionCopy.dialogs.finish.body(
+            sets.length,
+            elapsedMinutes(startedAt, lastSetAt),
+          )}
+          error={failed ? sessionCopy.finishSheet.failed : null}
+          onConfirm={confirmFinish}
+          onCancel={closeDialog}
+        />
+      )}
       <ConfirmDialog
-        open={dialog === 'finish'}
+        open={dialog === 'finish' && offered === 'none'}
         title={finishCopy.title}
         body={
           noSets

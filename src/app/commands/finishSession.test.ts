@@ -76,7 +76,7 @@ describe('finishSession', () => {
 
     const outcome = await finishSession(database, 's1');
 
-    expect(outcome).toEqual({ kind: 'finished', endedAt: 9_000 });
+    expect(outcome).toEqual({ kind: 'finished', endedAt: 9_000, appliedChanges: 0 });
     expect(await database.sessions.get('s1')).toMatchObject({ status: 'finished', endedAt: 9_000 });
     expect(await database.sessionExercises.count()).toBe(1);
     expect(await database.sets.count()).toBe(2);
@@ -86,7 +86,11 @@ describe('finishSession', () => {
     const database = await freshDb();
     await seed(database, 's1', 'active', [9_000, 5_000, 7_000]);
 
-    expect(await finishSession(database, 's1')).toEqual({ kind: 'finished', endedAt: 9_000 });
+    expect(await finishSession(database, 's1')).toEqual({
+      kind: 'finished',
+      endedAt: 9_000,
+      appliedChanges: 0,
+    });
   });
 
   it('returns not_active for a finished session and changes nothing', async () => {
