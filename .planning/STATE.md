@@ -80,6 +80,8 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261204-skj | Rewrite the UI layer with Chakra UI v3 (dark-only system from design tokens), same behaviour, copy, routing and tests | 2026-12-04 | a52fd40 | [261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d](./quick/261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d/) |
+| 261205-d6m | Rest timer counts up from 0:00 with no configuration (no rest settings, no alert or notification) | 2026-12-05 | e0bd0a4 | .planning/quick/261205-d6m-rest-timer-counts-up-with-no-configuration-remove-the-rest-t |
+| 261205-d6n | One-tap improvised start: Start opens the live session with no label or exercise required; label optional, set later | 2026-12-05 | 0c2bf2d | .planning/quick/261205-d6n-one-tap-improvised-start-on-train-starting-a-new-workout-mus |
 
 ## Deferred Items
 
@@ -100,7 +102,7 @@ Resume file: .planning/OVERNIGHT-SUMMARY.md
 | Phase | State | Resume |
 |-------|-------|--------|
 | 01 | verification_deferred_human | /gsd-verify-work 01 |
-| 02 | verification_deferred_human (+ 02-12 blocking-human haptics install) | /gsd-verify-work 02 |
-| 03 | verification_deferred_human (+ 03-11 blocking-human notifications/keep-awake install) | /gsd-verify-work 03 |
+| 02 | verification_deferred_human (02-12 haptics installed 2026-12-05) | /gsd-verify-work 02 |
+| 03 | verification_deferred_human (03-11 installed 2026-12-05; rest alert since replaced by count-up timer, quick 261205-d6m) | /gsd-verify-work 03 |
 | 04 | verification_deferred_human | /gsd-verify-work 04 |
 | 05 | verification_deferred_human | /gsd-verify-work 05 |

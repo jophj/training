@@ -4,13 +4,13 @@
   "created_at": "2026-12-05T08:29:30.174Z",
   "options": {},
   "base_revision": "337842d8e8313b30e347eb7c22c492f1481974c1",
-  "head_revision": null,
+  "head_revision": "00b8fd589d79dc47d16d69c829d19ae2f74cd086",
   "items": [
     {
       "quick_id": "261205-d6m",
       "client_id": null,
       "description": "Rest timer counts up with no configuration: remove the rest-timer settings (default rest duration and any rest-alert settings in Settings and in the session) and turn the rest timer into a stopwatch that starts at 0:00 when a set is logged (same trigger as today) and counts up until the next set is logged; drop the countdown, the \"rest over\" alert, its scheduled notification and vibration, since a count-up timer has no end; keep the screen-awake behaviour during a session; leave the installed npm packages in place.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src/domain/session/restTimer.ts",
@@ -43,14 +43,14 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "e0bd0a4",
       "failure_reason": null
     },
     {
       "quick_id": "261205-d6n",
       "client_id": null,
       "description": "One-tap improvised start: on Train, starting a new workout must go straight into the live session with nothing required first (no mandatory label, no exercise pick in a Start sheet), so the user can immediately add exercises and log sets on the fly; the session label becomes optional and can be set later (for example from the session header or at finish); the session can still be saved as a workout afterwards through the existing save-as flow, or simply finished as a one-shot; starting from a saved workout keeps working as today.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src/app/commands/startSession.ts",
@@ -90,7 +90,7 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "0c2bf2d",
       "failure_reason": null
     }
   ]
