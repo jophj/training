@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Session, type SetEntry } from '../../db/schema';
@@ -8,6 +8,7 @@ import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { Stats } from '../screens/Stats';
 import { render } from '../test/render';
+import { resetStatsView } from './viewState';
 
 // The loader is the real one unless a case sets `override`, so a pending or failing query can be
 // simulated while every other case reads the fake-indexeddb database.
@@ -81,6 +82,7 @@ async function clearTrainingRows() {
 describe('Stats screen', () => {
   beforeEach(async () => {
     mocks.override = null;
+    resetStatsView();
     window.location.hash = '#/stats';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
     await clearTrainingRows();
@@ -137,6 +139,66 @@ describe('Stats screen', () => {
     await waitFor(() => expect(screen.getByText('800')).toBeTruthy());
     expect(screen.getByText('−47%')).toBeTruthy();
   });
+
+  it('switches the range to 4w and keeps the choice across tabs', async () => {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    await db.sessions.bulkPut([
+      finished('s0', '2026-10-26'),
+      finished('s1', '2026-11-23'),
+      finished('s2', '2026-11-30'),
+      finished('s3', '2026-12-07'),
+    ]);
+    await db.sets.bulkPut([
+      setRow('z1', 's0', 0, 100, 5),
+      setRow('a1', 's1', 0, 100, 10),
+      setRow('b1', 's2', 0, 100, 10),
+      setRow('b2', 's2', 1, 100, 10),
+      setRow('c1', 's3', 0, 100, 8),
+    ]);
+
+    render(<App />);
+
+    expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(6, '583'))).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('12w').trim())).toBeTruthy();
+    const group = screen.getByRole('radiogroup', { name: statsCopy.range.group });
+    expect(
+      (within(group).getByRole('radio', { name: statsCopy.range.long['12w'] }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+
+    fireEvent.click(within(group).getByRole('radio', { name: statsCopy.range.long['4w'] }));
+
+    expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(3, '1,000'))).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('4w').trim())).toBeTruthy();
+    expect(window.location.hash).toBe('#/stats');
+
+    fireEvent.click(
+      within(screen.getByRole('navigation')).getByRole('link', { name: shellCopy.nav.train }),
+    );
+    await waitFor(() => expect(screen.queryByRole('radiogroup')).toBeNull());
+    fireEvent.click(
+      within(screen.getByRole('navigation')).getByRole('link', { name: shellCopy.nav.stats }),
+    );
+
+    const again = await screen.findByRole('radiogroup', { name: statsCopy.range.group });
+    expect(
+      (within(again).getByRole('radio', { name: statsCopy.range.long['4w'] }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(3, '1,000'))).toBeTruthy();
+  });
+
   async function seedExercise() {
     await db.exercises.put({
       id: EXERCISE_ID,
