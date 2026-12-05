@@ -9,18 +9,18 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Session
 
-- [ ] **SESS-01**: User can start an improvised session by typing an exercise name and selecting it from the autocomplete, without creating a plan first
+- [x] **SESS-01**: User can start an improvised session by typing an exercise name and selecting it from the autocomplete, without creating a plan first
 - [x] **SESS-02**: User picks or types a session label at start (existing labels suggested). Labels are compared case- and whitespace-insensitively, and sessions with the same label are compared with each other.
 - [ ] **SESS-03**: User can start a session from a saved workout, and its exercises appear in the saved order
 - [ ] **SESS-04**: Start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration)
 - [ ] **SESS-05**: During a session, user sees a volume bar comparing current volume against the last finished session with the same label, with kg remaining and a marker at last session's total. The first session of a label shows a clear no-baseline state.
-- [ ] **SESS-06**: User can add an exercise mid-session via the autocomplete
-- [ ] **SESS-07**: User can swap an exercise that has no logged sets yet for another one (this session only). Once sets exist, the user adds a new exercise instead.
-- [ ] **SESS-08**: User can remove an exercise from the current session
+- [x] **SESS-06**: User can add an exercise mid-session via the autocomplete
+- [x] **SESS-07**: User can swap an exercise that has no logged sets yet for another one (this session only). Once sets exist, the user adds a new exercise instead.
+- [x] **SESS-08**: User can remove an exercise from the current session
 - [ ] **SESS-09**: User can reorder exercises in the current session
 - [ ] **SESS-10**: Every logged set is saved immediately. If the app is killed or the phone restarts, reopening the app returns to the active session with no sets lost.
 - [ ] **SESS-11**: The screen stays awake during an active session (setting to turn this off)
-- [ ] **SESS-12**: User can finish a session. Its duration is measured to the last logged set.
+- [x] **SESS-12**: User can finish a session. Its duration is measured to the last logged set.
 - [ ] **SESS-13**: When finishing a session started from a saved workout that was modified, user is offered per-change toggles to update the saved workout. The default is to keep the workout as it is.
 
 ### Logging
@@ -35,8 +35,8 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Exercises
 
 - [x] **EXER-01**: The app bundles an open-licensed exercise dataset (strength exercises from free-exercise-db: name, equipment, primary muscle) that works offline
-- [ ] **EXER-02**: The autocomplete matches by prefix and fuzzily, and ranks exercises done before (with last numbers and when) above dataset results
-- [ ] **EXER-03**: User can create a custom exercise (name, equipment, primary muscle, load type) from the autocomplete when nothing matches
+- [x] **EXER-02**: The autocomplete matches by prefix and fuzzily, and ranks exercises done before (with last numbers and when) above dataset results
+- [x] **EXER-03**: User can create a custom exercise (name, equipment, primary muscle, load type) from the autocomplete when nothing matches
 - [ ] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight occasionally. A bodyweight set's volume = (bodyweight on or before the session date + added load) × reps.
 
 ### Workouts
@@ -125,18 +125,18 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SESS-01 | Phase 2 | Pending |
+| SESS-01 | Phase 2 | Complete |
 | SESS-02 | Phase 2 | Complete |
 | SESS-03 | Phase 4 | Pending |
 | SESS-04 | Phase 4 | Pending |
 | SESS-05 | Phase 3 | Pending |
-| SESS-06 | Phase 2 | Pending |
-| SESS-07 | Phase 2 | Pending |
-| SESS-08 | Phase 2 | Pending |
+| SESS-06 | Phase 2 | Complete |
+| SESS-07 | Phase 2 | Complete |
+| SESS-08 | Phase 2 | Complete |
 | SESS-09 | Phase 4 | Pending |
 | SESS-10 | Phase 2 | Pending |
 | SESS-11 | Phase 3 | Pending |
-| SESS-12 | Phase 2 | Pending |
+| SESS-12 | Phase 2 | Complete |
 | SESS-13 | Phase 4 | Pending |
 | LOG-01 | Phase 2 | Pending |
 | LOG-02 | Phase 2 | Complete |
@@ -145,8 +145,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOG-05 | Phase 3 | Pending |
 | LOG-06 | Phase 3 | Pending |
 | EXER-01 | Phase 2 | Complete |
-| EXER-02 | Phase 2 | Pending |
-| EXER-03 | Phase 2 | Pending |
+| EXER-02 | Phase 2 | Complete |
+| EXER-03 | Phase 2 | Complete |
 | EXER-04 | Phase 3 | Pending |
 | TMPL-01 | Phase 4 | Pending |
 | TMPL-02 | Phase 4 | Pending |
