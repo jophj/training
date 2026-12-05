@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readAllData } from '../../db/backupRepo';
 import { createDb, type Session, type SetEntry, type TrainingDb } from '../../db/schema';
 import { buildBackup } from '../../domain/backup/serialize';
-import { readAllData } from '../../db/backupRepo';
 import { discardSession } from './discardSession';
 import { importBackup } from './importBackup';
 

@@ -55,6 +55,17 @@ const config = defineConfig({
           border: fixed('#C6F432'),
           focusRing: fixed('#C6F432'),
         },
+        // Destructive actions only: colorPalette="danger" (Discard session, Remove exercise).
+        danger: {
+          solid: fixed('#E5484D'),
+          contrast: fixed('#0E0F11'),
+          fg: fixed('#FF7B7F'),
+          subtle: fixed('rgba(229, 72, 77, 0.12)'),
+          muted: fixed('rgba(229, 72, 77, 0.2)'),
+          emphasized: fixed('rgba(229, 72, 77, 0.3)'),
+          border: fixed('#E5484D'),
+          focusRing: fixed('#FF7B7F'),
+        },
       },
     },
     recipes: {

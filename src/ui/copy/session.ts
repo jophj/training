@@ -84,7 +84,7 @@ export const sessionCopy = {
       keep: 'Keep logging',
       confirm: 'Discard session',
     },
-    failed: 'Session could not be saved. Try again.',
+    failed: 'Session was not changed. Try again.',
     stale: {
       title: 'Session still open',
       body: (label: string, lastActivity: string) => `${label}, last activity ${lastActivity}.`,

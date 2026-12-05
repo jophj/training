@@ -64,7 +64,9 @@ async function seed(database: TrainingDb, id: string, status: Session['status'],
     slotId: null,
     swappedFromExerciseId: null,
   });
-  await database.sets.bulkPut(times.map((time, index) => set(`${id}-set${index}`, id, index, time)));
+  await database.sets.bulkPut(
+    times.map((time, index) => set(`${id}-set${index}`, id, index, time)),
+  );
 }
 
 describe('finishSession', () => {

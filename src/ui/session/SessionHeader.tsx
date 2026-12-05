@@ -1,33 +1,44 @@
-import { Box, Button, Flex, Heading, Text } from '@chakra-ui/react';
+import { Box, Button, Flex, Heading, IconButton, Menu, Portal, Text } from '@chakra-ui/react';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
+import { discardSession } from '../../app/commands/discardSession';
 import { finishSession } from '../../app/commands/finishSession';
 import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
 import { elapsedMinutes, finishEndedAt } from '../../domain/session/lifecycle';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MoreIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
+import { useBackClose } from '../hooks/useBackClose';
 import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
 
+type Dialog = 'none' | 'finish' | 'discard';
+
 /**
- * The live header: the session label, "{min} min · {n} sets" and Finish session. Finish asks
- * once. Confirming ends the session at its last set, requests the rolling backup and returns to
- * Train. Nothing is ended without that confirmation.
+ * The live header: the session label, "{min} min · {n} sets", Finish session and the session
+ * menu. Finish and Discard each ask once. Confirming Finish ends the session at its last set,
+ * requests the rolling backup and returns to Train; with no sets it asks to discard instead,
+ * because an empty session is never saved. Nothing is ended or deleted without a confirmation.
  */
 export function SessionHeader({ view }: { view: SessionView }) {
   const [, navigate] = useLocation();
   const now = useNow();
-  const [finishOpen, setFinishOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>('none');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  useBackClose(menuOpen, () => setMenuOpen(false));
 
   const sets = view.cards.flatMap((card) => card.sets);
   const { startedAt } = view.session;
   const lastSetAt = finishEndedAt(sets) ?? startedAt;
+  const noSets = sets.length === 0;
+  const finishCopy = noSets ? sessionCopy.dialogs.finishEmpty : sessionCopy.dialogs.finish;
 
-  function closeFinish() {
-    setFinishOpen(false);
+  function closeDialog() {
+    setDialog('none');
     setFailed(false);
   }
 
@@ -44,9 +55,19 @@ export function SessionHeader({ view }: { view: SessionView }) {
     navigate('/', { replace: true });
   }
 
+  async function confirmDiscard() {
+    setFailed(false);
+    const outcome = await discardSession(db, view.session.id);
+    if (outcome.kind === 'failed') {
+      setFailed(true);
+      return;
+    }
+    navigate('/', { replace: true });
+  }
+
   return (
     <Box as="header" px="4" pt={insetTop} pb="2">
-      <Flex align="center" gap="3">
+      <Flex align="center" gap="2">
         <Box flex="1" minW="0">
           <Heading
             as="h1"
@@ -67,20 +88,75 @@ export function SessionHeader({ view }: { view: SessionView }) {
           variant="outline"
           colorPalette="gray"
           size="xl"
-          onClick={() => setFinishOpen(true)}
+          flexShrink="0"
+          onClick={() => setDialog('finish')}
         >
           {sessionCopy.header.finish}
         </Button>
+        <Menu.Root
+          open={menuOpen}
+          onOpenChange={(details) => setMenuOpen(details.open)}
+          positioning={{ placement: 'bottom-end' }}
+        >
+          <Menu.Trigger asChild>
+            <IconButton
+              type="button"
+              variant="ghost"
+              boxSize="12"
+              borderRadius="full"
+              flexShrink="0"
+              aria-label={sessionCopy.header.menu}
+            >
+              <MoreIcon />
+            </IconButton>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                <Menu.Item
+                  value="discard"
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  color="danger.fg"
+                  cursor="pointer"
+                  onSelect={() => {
+                    setMenuOpen(false);
+                    setDialog('discard');
+                  }}
+                >
+                  {sessionCopy.header.discard}
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu.Root>
       </Flex>
       <ConfirmDialog
-        open={finishOpen}
-        title={sessionCopy.dialogs.finish.title}
-        body={sessionCopy.dialogs.finish.body(sets.length, elapsedMinutes(startedAt, lastSetAt))}
-        cancelLabel={sessionCopy.dialogs.finish.keep}
-        confirmLabel={sessionCopy.dialogs.finish.confirm}
-        tone="accent"
+        open={dialog === 'finish'}
+        title={finishCopy.title}
+        body={
+          noSets
+            ? sessionCopy.dialogs.finishEmpty.body
+            : sessionCopy.dialogs.finish.body(sets.length, elapsedMinutes(startedAt, lastSetAt))
+        }
+        cancelLabel={finishCopy.keep}
+        confirmLabel={finishCopy.confirm}
+        tone={noSets ? 'danger' : 'accent'}
         onConfirm={confirmFinish}
-        onCancel={closeFinish}
+        onCancel={closeDialog}
+        error={failed ? sessionCopy.dialogs.failed : null}
+      />
+      <ConfirmDialog
+        open={dialog === 'discard'}
+        title={sessionCopy.dialogs.discard.title}
+        body={sessionCopy.dialogs.discard.body(sets.length)}
+        cancelLabel={sessionCopy.dialogs.discard.keep}
+        confirmLabel={sessionCopy.dialogs.discard.confirm}
+        tone="danger"
+        onConfirm={confirmDiscard}
+        onCancel={closeDialog}
         error={failed ? sessionCopy.dialogs.failed : null}
       />
     </Box>
