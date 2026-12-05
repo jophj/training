@@ -12,8 +12,10 @@ import { loadActiveSessionView, type SessionCard, type SessionView } from '../..
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PlusIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
+import { useRestTimer } from '../hooks/useRestTimer';
 import { ExerciseCard } from '../session/ExerciseCard';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
+import { RestBar } from '../session/RestBar';
 import { SessionHeader } from '../session/SessionHeader';
 import { SessionVolumeCard } from '../session/SessionVolumeCard';
 import { insetBottom } from '../theme/insets';
@@ -44,6 +46,7 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
 
 function SessionBody({ view }: { view: SessionView }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const rest = useRestTimer(view.session.id);
   const cardElements = useRef(new Map<string, HTMLElement>());
   // The card to bring into view once its element exists (a just-added card renders a tick later).
   const scrollTarget = useRef<string | null>(null);
@@ -248,6 +251,7 @@ function SessionBody({ view }: { view: SessionView }) {
           {sessionCopy.card.add}
         </chakra.button>
       </Stack>
+      <RestBar state={rest} />
       <ExerciseSearchSheet
         open={searchOpen}
         mode={swapCardId === null ? 'add' : 'swap'}

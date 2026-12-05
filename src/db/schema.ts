@@ -95,7 +95,8 @@ export type MetaKey =
   | 'backupLastError'
   | 'lastSnapshotAt'
   | 'lastSnapshotRef'
-  | 'bundledDatasetVersion';
+  | 'bundledDatasetVersion'
+  | 'restTimer';
 
 /** Device-local rows: never exported, never cleared by an import. */
 export interface MetaRow {
