@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readAllData } from '../../db/backupRepo';
 import { createDb, type Exercise, type SetEntry, type TrainingDb } from '../../db/schema';
 import { parseRestTimerRow, type RestTimerRow } from '../../domain/session/restTimer';
-import type { RestAlertsPort } from '../../platform/restAlerts';
+import type { RestAlertStatus, RestAlertsPort } from '../../platform/restAlerts';
 import { createRestService } from './restService';
 
 const LOGGED_AT = 5_000_000;
@@ -16,8 +16,9 @@ interface AlertCall {
 /** A recording alert port. `result` is what every schedule resolves to. */
 function fakeAlerts(result: 'native' | 'none' = 'native') {
   const calls: AlertCall[] = [];
+  const state: { status: RestAlertStatus } = { status: { display: 'granted', exact: 'granted' } };
   const port: RestAlertsPort = {
-    status: async () => ({ display: 'granted', exact: 'granted' }),
+    status: async () => state.status,
     requestPermission: async () => 'granted',
     openExactAlarmSettings: async () => {},
     schedule: async (...args) => {
@@ -29,7 +30,13 @@ function fakeAlerts(result: 'native' | 'none' = 'native') {
     },
     onTap: async () => () => {},
   };
-  return { port, calls };
+  return {
+    port,
+    calls,
+    setStatus(next: RestAlertStatus) {
+      state.status = next;
+    },
+  };
 }
 
 function freshDb(): TrainingDb {
@@ -316,5 +323,158 @@ describe('restService alerts (LOG-06)', () => {
 
     const scheduled = calls.filter((call) => call.name === 'schedule');
     expect(scheduled.at(-1)?.args[0]).toBe(LOGGED_AT + 5_000 + 120_000);
+  });
+});
+
+describe('restService.reconcile (LOG-05, LOG-06)', () => {
+  function row(sessionId: string, endsAt: number): RestTimerRow {
+    return { sessionId, setId: 'set1', startedAt: endsAt - 120_000, endsAt };
+  }
+
+  async function seeded(value: unknown, result: 'native' | 'none' = 'native') {
+    const database = freshDb();
+    await database.exercises.put(BENCH);
+    await database.sets.put(setAt(LOGGED_AT));
+    await database.meta.put({ key: 'restTimer', value });
+    const alerts = fakeAlerts(result);
+    const service = createRestService({ database, alerts: alerts.port, now: () => LOGGED_AT });
+    return { database, service, ...alerts };
+  }
+
+  it('deletes the row and cancels the alert when no session is active', async () => {
+    const { database, service, calls } = await seeded(row('live', LOGGED_AT + 60_000));
+
+    await service.reconcile(null);
+
+    expect(await database.meta.get('restTimer')).toBeUndefined();
+    expect(calls.map((call) => call.name)).toEqual(['cancel']);
+    expect(service.alertMode()).toBe('none');
+  });
+
+  it('deletes the row and cancels the alert when another session is active', async () => {
+    const { database, service, calls } = await seeded(row('live', LOGGED_AT + 60_000));
+
+    await service.reconcile('other');
+
+    expect(await database.meta.get('restTimer')).toBeUndefined();
+    expect(calls.map((call) => call.name)).toEqual(['cancel']);
+  });
+
+  it('cancels then schedules the same end for the active session with 60 s left', async () => {
+    const { database, service, calls } = await seeded(row('live', LOGGED_AT + 60_000));
+
+    await service.reconcile('live');
+
+    expect(calls).toEqual([
+      { name: 'cancel', args: [] },
+      { name: 'schedule', args: [LOGGED_AT + 60_000, 'Rest over', 'Bench press · 2:00 rest'] },
+    ]);
+    expect(await storedRow(database)).toEqual(row('live', LOGGED_AT + 60_000));
+    expect(service.alertMode()).toBe('native');
+  });
+
+  it('falls back to the length alone when the set of the row is gone', async () => {
+    const { database, service, calls } = await seeded(row('live', LOGGED_AT + 60_000));
+    await database.sets.clear();
+
+    await service.reconcile('live');
+
+    expect(calls.at(-1)?.args[2]).toBe('2:00 rest');
+  });
+
+  it('adds no alert for a past end and keeps the row', async () => {
+    const { database, service, calls } = await seeded(row('live', LOGGED_AT - 5_000));
+
+    await service.reconcile('live');
+
+    expect(calls).toEqual([]);
+    expect(await storedRow(database)).toEqual(row('live', LOGGED_AT - 5_000));
+    expect(service.alertMode()).toBe('none');
+  });
+
+  it('adds no alert for an end within one second of now', async () => {
+    const { service, calls } = await seeded(row('live', LOGGED_AT + 1_000));
+
+    await service.reconcile('live');
+
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps alertMode none when the port schedules nothing', async () => {
+    const { service } = await seeded(row('live', LOGGED_AT + 60_000), 'none');
+
+    await service.reconcile('live');
+
+    expect(service.alertMode()).toBe('none');
+  });
+
+  it('does nothing without a row and leaves a junk row alone', async () => {
+    const database = freshDb();
+    const alerts = fakeAlerts();
+    const service = createRestService({ database, alerts: alerts.port, now: () => LOGGED_AT });
+
+    await service.reconcile('live');
+    expect(alerts.calls).toEqual([]);
+
+    await database.meta.put({ key: 'restTimer', value: 'junk' });
+    await service.reconcile('live');
+    expect(alerts.calls).toEqual([]);
+    expect((await database.meta.get('restTimer'))?.value).toBe('junk');
+  });
+
+  it('resolves when the database rejects', async () => {
+    const database = freshDb();
+    const service = createRestService({ database, alerts: fakeAlerts().port });
+    database.close();
+
+    await expect(service.reconcile('live')).resolves.toBeUndefined();
+  });
+});
+
+describe('restService alert status store', () => {
+  it('is null before the first read, then holds what the port reported', async () => {
+    const database = freshDb();
+    const alerts = fakeAlerts();
+    const service = createRestService({ database, alerts: alerts.port });
+    expect(service.getAlertStatus()).toBeNull();
+
+    await service.refreshAlertStatus();
+
+    expect(service.getAlertStatus()).toEqual({ display: 'granted', exact: 'granted' });
+  });
+
+  it('notifies subscribers once per change and not for an unchanged read', async () => {
+    const database = freshDb();
+    const alerts = fakeAlerts();
+    const service = createRestService({ database, alerts: alerts.port });
+    const listener = vi.fn();
+    const unsubscribe = service.subscribeAlertStatus(listener);
+
+    await service.refreshAlertStatus();
+    await service.refreshAlertStatus();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    alerts.setStatus({ display: 'denied', exact: 'granted' });
+    await service.refreshAlertStatus();
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(service.getAlertStatus()?.display).toBe('denied');
+
+    unsubscribe();
+    alerts.setStatus({ display: 'granted', exact: 'denied' });
+    await service.refreshAlertStatus();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves when the port rejects and keeps the last status', async () => {
+    const database = freshDb();
+    const alerts = fakeAlerts();
+    const service = createRestService({ database, alerts: alerts.port });
+    await service.refreshAlertStatus();
+    alerts.port.status = async () => {
+      throw new Error('x');
+    };
+
+    await expect(service.refreshAlertStatus()).resolves.toBeUndefined();
+    expect(service.getAlertStatus()?.display).toBe('granted');
   });
 });
