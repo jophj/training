@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { logSet } from '../../app/commands/logSet';
 import { appRestService } from '../../app/rest/restService';
 import { lastTimeSets } from '../../db/prefillRepo';
-import { db, type SetEntry, type SetKind } from '../../db/schema';
+import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { newId } from '../../domain/ids';
 import { type Prefill, prefillSet } from '../../domain/session/prefill';
@@ -35,6 +35,7 @@ import { hapticLogged } from '../../platform/haptics';
 import { Wheel, type WheelHandle } from '../components/Wheel';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
+import { formatLoad } from '../copy/volume';
 import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom } from '../theme/insets';
 
@@ -43,6 +44,7 @@ const kgFormat = (index: number) => formatKg(index * KG_STEP_CENTI);
 const repsFormat = (index: number) => String(index + 1);
 const rirFormat = (index: number) => formatRir(index);
 const kgValueText = (index: number) => loggingCopy.valueText.kg(kgFormat(index));
+const addedKgValueText = (index: number) => loggingCopy.valueText.addedKg(kgFormat(index));
 const repsValueText = (index: number) => loggingCopy.valueText.reps(index + 1);
 const rirValueText = (index: number) => loggingCopy.valueText.rir(rirFormat(index));
 const kgNumeric = (index: number) => (index * KG_STEP_CENTI) / 100;
@@ -59,22 +61,36 @@ function wheelAreaHeight(): number {
 }
 
 /** The prefill-source line: where the wheel values came from, as recorded, and nothing else. */
-function sourceLine(prefill: Prefill): string {
+function sourceLine(prefill: Prefill, loadType: LoadType): string {
   const { source } = prefill;
+  const bodyweight = loadType === 'bodyweight';
   switch (source.kind) {
     case 'last-time':
-      return loggingCopy.sheet.prefillLastTime(
-        source.setNumber,
-        formatKg(source.set.weightCentikg),
-        source.set.reps,
-        formatRir(source.set.rirHalves),
-      );
+      return bodyweight
+        ? loggingCopy.sheet.prefillLastTimeLoad(
+            source.setNumber,
+            formatLoad(loadType, source.set.weightCentikg),
+            source.set.reps,
+            formatRir(source.set.rirHalves),
+          )
+        : loggingCopy.sheet.prefillLastTime(
+            source.setNumber,
+            formatKg(source.set.weightCentikg),
+            source.set.reps,
+            formatRir(source.set.rirHalves),
+          );
     case 'previous':
-      return loggingCopy.sheet.prefillPrevious(
-        formatKg(source.set.weightCentikg),
-        source.set.reps,
-        formatRir(source.set.rirHalves),
-      );
+      return bodyweight
+        ? loggingCopy.sheet.prefillPreviousLoad(
+            formatLoad(loadType, source.set.weightCentikg),
+            source.set.reps,
+            formatRir(source.set.rirHalves),
+          )
+        : loggingCopy.sheet.prefillPrevious(
+            formatKg(source.set.weightCentikg),
+            source.set.reps,
+            formatRir(source.set.rirHalves),
+          );
     default:
       return loggingCopy.sheet.prefillDefault;
   }
@@ -143,6 +159,7 @@ interface BodyProps {
  */
 function LogSetBody({ card, onClose, onLogged }: BodyProps) {
   const name = card.exercise?.name ?? sessionCopy.card.unknownExercise;
+  const loadType: LoadType = card.exercise?.loadType ?? 'external';
   // The card as it was when the sheet opened: the set number, the prefill and the set type are
   // decided once, not on every live update (the card re-renders as soon as the set is written).
   const opening = useRef(card);
@@ -199,7 +216,7 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
           </Heading>
         </Drawer.Title>
         <Text fontSize="13px" color="fg.muted" minH="16px">
-          {prefill ? sourceLine(prefill) : null}
+          {prefill ? sourceLine(prefill, loadType) : null}
         </Text>
       </Stack>
       {prefill ? (
@@ -226,6 +243,7 @@ interface FormProps extends BodyProps {
 
 /** The wheels, the set type, the hints and the Log button. */
 function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: FormProps) {
+  const bodyweight = card.exercise?.loadType === 'bodyweight';
   const kgRef = useRef<WheelHandle>(null);
   const repsRef = useRef<WheelHandle>(null);
   const rirRef = useRef<WheelHandle>(null);
@@ -320,12 +338,12 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
         <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="2" position="relative">
           <Wheel
             ref={kgRef}
-            label={loggingCopy.columns.kg}
-            ariaName={loggingCopy.wheelNames.kg}
+            label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
+            ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
             count={KG_ITEMS}
             initialIndex={initial.kg}
             format={kgFormat}
-            valueText={kgValueText}
+            valueText={bodyweight ? addedKgValueText : kgValueText}
             numeric={kgNumeric}
             onIndexChange={onKgIndex}
             onMovingChange={onKgMoving}
@@ -409,7 +427,13 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
           onClick={() => void onLog()}
         >
           <chakra.span opacity={moving ? 0.6 : 1}>
-            {loggingCopy.log(kgFormat(indexes.kg), indexes.reps + 1, rirFormat(indexes.rir))}
+            {loggingCopy.log(
+              bodyweight
+                ? formatLoad('bodyweight', indexes.kg * KG_STEP_CENTI)
+                : kgFormat(indexes.kg),
+              indexes.reps + 1,
+              rirFormat(indexes.rir),
+            )}
           </chakra.span>
         </Button>
       </Flex>

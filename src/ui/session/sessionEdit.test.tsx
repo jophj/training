@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session } from '../../db/schema';
 import { dispatchBack } from '../../platform/backButton';
@@ -8,6 +8,13 @@ import { App } from '../App';
 import { exercisesCopy } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
+
+const requestBackup = vi.fn();
+vi.mock('../../app/backup/scheduler', () => ({
+  requestBackup: (...args: unknown[]) => requestBackup(...args),
+  flushBackupNow: vi.fn(async () => {}),
+  reconcileBackup: vi.fn(async () => {}),
+}));
 
 const PRESS: Exercise = {
   id: 'test:press',
@@ -77,6 +84,17 @@ function collapsedCards(): HTMLElement[] {
   return screen
     .getAllByRole('button', { expanded: false })
     .filter((button) => button.getAttribute('aria-haspopup') === null);
+}
+
+/** Opens the expanded card's Exercise menu. */
+async function openExerciseMenu() {
+  fireEvent.click(await screen.findByRole('button', { name: sessionCopy.card.menu }));
+}
+
+/** Picks Remove exercise from the card's Exercise menu. */
+async function chooseRemove() {
+  await openExerciseMenu();
+  fireEvent.click(await screen.findByRole('menuitem', { name: sessionCopy.card.remove }));
 }
 
 /** Types a query into the open search sheet and taps the row for `name`. */
@@ -208,7 +226,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: sessionCopy.card.swap })).toBeNull();
-    expect(screen.getByRole('button', { name: sessionCopy.card.remove })).toBeTruthy();
+    expect(screen.getByRole('button', { name: sessionCopy.card.menu })).toBeTruthy();
   });
 
   it('closes the search sheet with Back and changes nothing', async () => {
@@ -232,7 +250,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
 
     // Test Row (highest order) is expanded.
     expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: sessionCopy.card.remove }));
+    await chooseRemove();
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -246,7 +264,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
     await seedSet('se0', PRESS.id, 1);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: sessionCopy.card.remove }));
+    await chooseRemove();
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(sessionCopy.dialogs.remove.title('Test Press'))).toBeTruthy();
     expect(within(dialog).getByText(sessionCopy.dialogs.remove.body(2))).toBeTruthy();
@@ -264,7 +282,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
     await seedSet('se1', ROW.id, 0);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole('button', { name: sessionCopy.card.remove }));
+    await chooseRemove();
     const dialog = await screen.findByRole('alertdialog');
     fireEvent.click(
       within(dialog).getByRole('button', { name: sessionCopy.dialogs.remove.confirm }),
@@ -274,5 +292,87 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(await db.sessionExercises.get('se1')).toBeUndefined();
     expect(await db.sets.count()).toBe(0);
+  });
+});
+
+describe('Count as bodyweight (EXER-04)', () => {
+  beforeEach(async () => {
+    requestBackup.mockReset();
+    requestBackup.mockResolvedValue(undefined);
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([PRESS, ROW]);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  async function seedHeavySet() {
+    await db.sets.put({
+      id: 'set-heavy',
+      sessionId: 'live',
+      sessionExerciseId: 'se0',
+      exerciseId: PRESS.id,
+      index: 0,
+      weightCentikg: 2000,
+      reps: 10,
+      rirHalves: 2,
+      kind: 'normal',
+      loggedAt: Date.now() - 1000,
+    });
+  }
+
+  it('marks the exercise as bodyweight, updates every figure and announces it, then restores it', async () => {
+    await seedActiveSession([PRESS.id]);
+    await seedHeavySet();
+    render(<App />);
+
+    expect(await screen.findByText('20')).toBeTruthy();
+    await openExerciseMenu();
+    const item = await screen.findByRole('menuitemcheckbox', {
+      name: sessionCopy.card.countAsBodyweight,
+    });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+
+    expect(await screen.findByText('BW+20')).toBeTruthy();
+    expect((await db.exercises.get(PRESS.id))?.loadType).toBe('bodyweight');
+    expect(requestBackup).toHaveBeenCalledTimes(1);
+    expect(requestBackup).toHaveBeenCalledWith('history-edit');
+    expect(screen.getByText(sessionCopy.card.loadTypeAnnounce('Test Press', true))).toBeTruthy();
+    expect(sessionCopy.card.loadTypeAnnounce('Test Press', true)).toBe(
+      'Test Press counts as bodyweight.',
+    );
+
+    await openExerciseMenu();
+    const checked = await screen.findByRole('menuitemcheckbox', {
+      name: sessionCopy.card.countAsBodyweight,
+    });
+    expect(checked.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(checked);
+
+    expect(await screen.findByText('20')).toBeTruthy();
+    expect((await db.exercises.get(PRESS.id))?.loadType).toBe('external');
+    expect(requestBackup).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Test Press counts as external load.')).toBeTruthy();
+  });
+
+  it('closes the Exercise menu with Back and changes nothing', async () => {
+    await seedActiveSession([PRESS.id]);
+    render(<App />);
+
+    await openExerciseMenu();
+    await screen.findByRole('menuitemcheckbox', { name: sessionCopy.card.countAsBodyweight });
+    act(() => {
+      expect(dispatchBack({ path: '/session', canGoBack: false })).toBe('closed');
+    });
+
+    await waitFor(() => expect(screen.queryByRole('menuitemcheckbox')).toBeNull());
+    expect((await db.exercises.get(PRESS.id))?.loadType).toBe('external');
+    expect(requestBackup).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#/session');
   });
 });

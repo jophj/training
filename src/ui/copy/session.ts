@@ -70,6 +70,10 @@ export const sessionCopy = {
     logSet: (n: number) => `Log set ${n}`,
     swap: 'Swap exercise',
     remove: 'Remove exercise',
+    menu: 'Exercise menu',
+    countAsBodyweight: 'Count as bodyweight',
+    loadTypeAnnounce: (name: string, bodyweight: boolean) =>
+      bodyweight ? `${name} counts as bodyweight.` : `${name} counts as external load.`,
     add: 'Add exercise',
     unknownExercise: 'Unknown exercise',
     addFailed: 'Exercise could not be added. Try again.',
