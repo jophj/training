@@ -7,17 +7,20 @@ import {
   Heading,
   IconButton,
   Input,
+  Menu,
+  Portal,
   Stack,
   Text,
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import {
   type CreateTemplateOutcome,
   createTemplate,
+  deleteTemplate,
   type UpdateTemplateOutcome,
   updateTemplate,
 } from '../../app/commands/templates';
@@ -25,15 +28,25 @@ import { db, type Exercise } from '../../db/schema';
 import { recentLabels } from '../../db/sessionRepo';
 import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
-import { BackIcon, PlusIcon } from '../components/icons';
+import { moveItem } from '../../domain/lists';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BackIcon, MoreIcon, PlusIcon } from '../components/icons';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
+import { useBackClose } from '../hooks/useBackClose';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { insetBottom, insetTop } from '../theme/insets';
+import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
 
 const NO_LABELS: string[] = [];
-const NO_IDS: readonly string[] = [];
+const ADD_ROW = 'add-row';
+const FOCUS_SETTLE_MS = 400;
+
+/** After a pick: the row's Move up, else Move down or Remove when Move up is disabled (a lone row). */
+function rowFocusOrder(slotKey: string): readonly string[] {
+  return [`${slotKey}:up`, `${slotKey}:down`, `${slotKey}:remove`];
+}
 
 interface DraftSlot {
   /** React key: survives moves; a client id for a row that has no stored slot yet. */
@@ -74,26 +87,6 @@ function useLeave(): () => void {
   };
 }
 
-function ExerciseRow({ exercise }: { exercise: Exercise | undefined }) {
-  return (
-    <Flex bg="bg.panel" borderRadius="2xl" px="4" py="2" minH="16" align="center">
-      <Stack gap="1" flex="1" minW="0">
-        <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
-          {exercise ? exercise.name : sessionCopy.card.unknownExercise}
-        </Text>
-        {exercise ? (
-          <Text fontSize="13px" color="fg.muted" truncate>
-            {exercisesCopy.search.meta(
-              equipmentLabel(exercise.equipment),
-              muscleLabel(exercise.primaryMuscle),
-            )}
-          </Text>
-        ) : null}
-      </Stack>
-    </Flex>
-  );
-}
-
 interface EditorFormProps {
   /** The stored workout being edited; null on /workouts/new. */
   templateId: string | null;
@@ -121,6 +114,7 @@ function MissingWorkout() {
 
 function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) {
   const leave = useLeave();
+  const [, navigate] = useLocation();
   const isNew = templateId === null;
   const [draft, setDraft] = useState<Draft>(initial);
   const [known, setKnown] = useState<Map<string, Exercise>>(() => new Map(initialExercises));
@@ -131,16 +125,73 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const [announcement, setAnnouncement] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [duplicateName, setDuplicateName] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const addRow = useRef<HTMLButtonElement>(null);
+  // Every row button by `${slot.key}:${button}`; focus is placed here after a move or remove.
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+  const rowElements = useRef(new Map<string, HTMLDivElement>());
+  const refocusTimer = useRef<number | undefined>(undefined);
+  // The row a duplicate pick points at, outlined until the next edit.
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  // Candidates for the next focus, in order of preference (a disabled button cannot take focus).
+  const [focusOrder, setFocusOrder] = useState<readonly string[] | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
   const saving = useRef(false);
 
   const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
   const currentKey = normalizeKey(draft.label);
+  const draftExerciseIds = useMemo(() => draft.slots.map((slot) => slot.exerciseId), [draft.slots]);
+
+  // Dirty: name, label or the ordered exercise ids differ from what was loaded; on a new workout,
+  // anything entered at all.
+  const dirty = isNew
+    ? draft.name !== '' || draft.label !== '' || draft.slots.length > 0
+    : cleanLabel(draft.name) !== cleanLabel(initial.name) ||
+      cleanLabel(draft.label) !== cleanLabel(initial.label) ||
+      draft.slots.length !== initial.slots.length ||
+      draft.slots.some((slot, index) => slot.exerciseId !== initial.slots[index]?.exerciseId);
+
+  // Android Back asks before discarding. The registry pops the handler before it runs, so the guard
+  // must register again once the dialog is closed (Keep editing); the dialog has its own handler.
+  useBackClose(dirty && !discardOpen, () => setDiscardOpen(true));
+  useBackClose(menuOpen, () => setMenuOpen(false));
+
+  function onBack() {
+    if (dirty) setDiscardOpen(true);
+    else leave();
+  }
+
+  function closeDelete() {
+    setDeleteOpen(false);
+    setDeleteFailed(false);
+  }
+
+  async function confirmDelete() {
+    if (templateId === null) return;
+    setDeleteFailed(false);
+    const outcome = await deleteTemplate(db, templateId);
+    if (outcome.kind === 'failed') {
+      setDeleteFailed(true);
+      return;
+    }
+    // Already gone elsewhere (not_found) lands in the same place; sessions are never touched (D-04).
+    if (outcome.kind === 'deleted') void requestBackup('workout-change');
+    navigate('/workouts', { replace: true });
+  }
+
+  /** Any edit clears the duplicate outline and its note. */
+  function clearHint() {
+    setHighlightedKey(null);
+    setDuplicateName(null);
+  }
 
   function setName(name: string) {
+    clearHint();
     setDraft((current) => ({
       ...current,
       name,
@@ -150,29 +201,96 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   }
 
   function setLabel(label: string) {
+    clearHint();
     setDraft((current) => ({ ...current, label, labelTouched: true }));
     setErrors((current) => ({ ...current, label: false }));
   }
 
+  function registerButton(slotKey: string, button: RowButton) {
+    const id = `${slotKey}:${button}`;
+    return (element: HTMLButtonElement | null) => {
+      if (element) rowButtons.current.set(id, element);
+      else rowButtons.current.delete(id);
+    };
+  }
+
+  function registerRow(slotKey: string) {
+    return (element: HTMLDivElement | null) => {
+      if (element) rowElements.current.set(slotKey, element);
+      else rowElements.current.delete(slotKey);
+    };
+  }
+
+  // Focus follows the edit once the new rows are rendered.
+  useEffect(() => {
+    if (focusOrder === null) return;
+    for (const id of focusOrder) {
+      const target = id === ADD_ROW ? addRow.current : rowButtons.current.get(id);
+      if (target && !target.disabled) {
+        target.focus();
+        // A closing sheet hands focus back to the Add row after its exit; take it again if so.
+        window.clearTimeout(refocusTimer.current);
+        refocusTimer.current = window.setTimeout(() => {
+          const active = document.activeElement;
+          if (active === document.body || active === addRow.current) target.focus();
+        }, FOCUS_SETTLE_MS);
+        break;
+      }
+    }
+    setFocusOrder(null);
+  }, [focusOrder]);
+
+  useEffect(() => () => window.clearTimeout(refocusTimer.current), []);
+
+  function moveSlot(index: number, direction: 'up' | 'down') {
+    const next = moveItem(draft.slots, index, direction);
+    const moved = draft.slots[index];
+    if (next === draft.slots || moved === undefined) return;
+    clearHint();
+    const position = next.indexOf(moved);
+    const name = known.get(moved.exerciseId)?.name ?? sessionCopy.card.unknownExercise;
+    setDraft((current) => ({ ...current, slots: [...next] }));
+    setAnnouncement(sessionCopy.reorder.moved(name, position + 1, next.length));
+    // The button that became disabled hands focus to the other arrow.
+    const other = direction === 'up' ? 'down' : 'up';
+    setFocusOrder([`${moved.key}:${direction}`, `${moved.key}:${other}`]);
+  }
+
+  function removeSlot(index: number) {
+    const next = draft.slots.filter((_, position) => position !== index);
+    const after = next[index] ?? next[index - 1];
+    clearHint();
+    setDraft((current) => ({ ...current, slots: next }));
+    setFocusOrder([after ? `${after.key}:remove` : ADD_ROW]);
+  }
+
   async function onPick(exerciseId: string) {
     setSearchOpen(false);
-    if (draft.slots.some((slot) => slot.exerciseId === exerciseId)) {
-      // One exercise appears at most once in a workout (D-05).
+    const listed = draft.slots.find((slot) => slot.exerciseId === exerciseId);
+    if (listed) {
+      // One exercise appears at most once in a workout (D-05): point at its row instead.
       setDuplicateName(known.get(exerciseId)?.name ?? sessionCopy.card.unknownExercise);
+      setHighlightedKey(listed.key);
+      rowElements.current
+        .get(listed.key)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      setFocusOrder(rowFocusOrder(listed.key));
       return;
     }
-    setDuplicateName(null);
+    clearHint();
     const row = await db.exercises.get(exerciseId);
     if (row) setKnown((current) => new Map(current).set(row.id, row));
+    const key = nextDraftKey();
     setDraft((current) =>
       current.slots.some((slot) => slot.exerciseId === exerciseId)
         ? current
         : {
             ...current,
-            slots: [...current.slots, { key: nextDraftKey(), slotId: null, exerciseId }],
+            slots: [...current.slots, { key, slotId: null, exerciseId }],
           },
     );
     setErrors((current) => ({ ...current, exercises: false }));
+    setFocusOrder(rowFocusOrder(key));
   }
 
   async function onSave() {
@@ -242,17 +360,18 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   return (
     <Flex direction="column" h="100dvh">
       <Box as="header" pt={insetTop} px="4" pb="2">
-        <Flex align="center" justify="space-between" gap="2">
+        <Flex align="center" gap="2">
           <IconButton
             variant="ghost"
             boxSize="12"
             borderRadius="full"
             color="fg"
             aria-label={workoutsCopy.editor.back}
-            onClick={leave}
+            onClick={onBack}
           >
             <BackIcon />
           </IconButton>
+          <Box flex="1" />
           <Button
             type="button"
             colorPalette="accent"
@@ -264,6 +383,48 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
           >
             {workoutsCopy.editor.save}
           </Button>
+          {isNew ? null : (
+            <Menu.Root
+              open={menuOpen}
+              onOpenChange={(details) => setMenuOpen(details.open)}
+              positioning={{ placement: 'bottom-end' }}
+            >
+              <Menu.Trigger asChild>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  color="fg.muted"
+                  boxSize="12"
+                  borderRadius="full"
+                  flexShrink="0"
+                  aria-label={workoutsCopy.editor.menu}
+                >
+                  <MoreIcon />
+                </IconButton>
+              </Menu.Trigger>
+              <Portal>
+                <Menu.Positioner>
+                  <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                    <Menu.Item
+                      value="delete"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      color="danger.fg"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      {workoutsCopy.editor.deleteWorkout.menuItem}
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Portal>
+            </Menu.Root>
+          )}
         </Flex>
         <Heading
           as="h1"
@@ -394,9 +555,34 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
             </Text>
           ) : (
             <Stack gap="2">
-              {draft.slots.map((slot) => (
-                <ExerciseRow key={slot.key} exercise={known.get(slot.exerciseId)} />
-              ))}
+              {draft.slots.map((slot, index) => {
+                const exercise = known.get(slot.exerciseId);
+                return (
+                  <EditorExerciseRow
+                    key={slot.key}
+                    name={exercise ? exercise.name : sessionCopy.card.unknownExercise}
+                    meta={
+                      exercise
+                        ? exercisesCopy.search.meta(
+                            equipmentLabel(exercise.equipment),
+                            muscleLabel(exercise.primaryMuscle),
+                          )
+                        : null
+                    }
+                    index={index}
+                    total={draft.slots.length}
+                    highlighted={highlightedKey === slot.key}
+                    rowRef={registerRow(slot.key)}
+                    onMove={(direction) => moveSlot(index, direction)}
+                    onRemove={() => removeSlot(index)}
+                    buttonRefs={{
+                      up: registerButton(slot.key, 'up'),
+                      down: registerButton(slot.key, 'down'),
+                      remove: registerButton(slot.key, 'remove'),
+                    }}
+                  />
+                );
+              })}
             </Stack>
           )}
           <Field.Root invalid={errors.exercises}>
@@ -437,12 +623,39 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
       </VisuallyHidden>
       <ExerciseSearchSheet
         open={searchOpen}
-        mode="add"
-        sessionExerciseIds={NO_IDS}
+        mode="workout"
+        sessionExerciseIds={draftExerciseIds}
         error={null}
         onSelect={(exerciseId) => void onPick(exerciseId)}
         onClose={() => setSearchOpen(false)}
       />
+      <ConfirmDialog
+        open={discardOpen}
+        title={workoutsCopy.editor.discard.title}
+        body={
+          isNew
+            ? workoutsCopy.editor.discard.bodyNew
+            : workoutsCopy.editor.discard.bodyExisting(initial.name)
+        }
+        cancelLabel={workoutsCopy.editor.discard.keep}
+        confirmLabel={workoutsCopy.editor.discard.confirm}
+        tone="danger"
+        onConfirm={leave}
+        onCancel={() => setDiscardOpen(false)}
+      />
+      {isNew ? null : (
+        <ConfirmDialog
+          open={deleteOpen}
+          title={workoutsCopy.editor.deleteWorkout.title(initial.name)}
+          body={workoutsCopy.editor.deleteWorkout.body}
+          cancelLabel={workoutsCopy.editor.deleteWorkout.keep}
+          confirmLabel={workoutsCopy.editor.deleteWorkout.confirm}
+          tone="danger"
+          onConfirm={confirmDelete}
+          onCancel={closeDelete}
+          error={deleteFailed ? workoutsCopy.editor.deleteWorkout.failed : null}
+        />
+      )}
     </Flex>
   );
 }

@@ -21,6 +21,8 @@ export interface ExerciseSearchProps {
   onSelect: (exerciseId: string) => void;
   /** Exercises already in the session; their rows carry the "In session" tag. */
   sessionExerciseIds?: readonly string[];
+  /** The tag on those rows; defaults to "In session" (the saved-workout editor passes "In workout"). */
+  tagLabel?: string;
   /** Failure text shown under the input. */
   error?: string | null;
 }
@@ -66,10 +68,11 @@ interface ResultButtonProps {
   /** 64 for Done before rows, 56 for Exercise database rows. */
   minH: '16' | '14';
   inSession: boolean;
+  tagLabel: string;
   onSelect: (exerciseId: string) => void;
 }
 
-function ResultButton({ row, minH, inSession, onSelect }: ResultButtonProps) {
+function ResultButton({ row, minH, inSession, tagLabel, onSelect }: ResultButtonProps) {
   const { doc, doneBefore, highlight } = row;
   return (
     <chakra.button
@@ -113,7 +116,7 @@ function ResultButton({ row, minH, inSession, onSelect }: ResultButtonProps) {
           ) : null}
           {inSession ? (
             <Text fontSize="13px" color="fg.muted">
-              {exercisesCopy.search.inSession}
+              {tagLabel}
             </Text>
           ) : null}
         </Box>
@@ -135,7 +138,12 @@ function SectionHeading({ children }: { children: string }) {
  * it, ranked results in two sections (Done before with the last top set and when, then the
  * Exercise database). Everything runs on the device; the query is never logged or sent anywhere.
  */
-export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: ExerciseSearchProps) {
+export function ExerciseSearch({
+  onSelect,
+  sessionExerciseIds,
+  tagLabel = exercisesCopy.search.inSession,
+  error,
+}: ExerciseSearchProps) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const docs = useLiveQuery(() => loadSearchDocs(db), [], undefined);
@@ -235,6 +243,7 @@ export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: Exercise
                     key={row.doc.id}
                     row={row}
                     minH="16"
+                    tagLabel={tagLabel}
                     inSession={inSession.has(row.doc.id)}
                     onSelect={onSelect}
                   />
@@ -249,6 +258,7 @@ export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: Exercise
                     key={row.doc.id}
                     row={row}
                     minH="14"
+                    tagLabel={tagLabel}
                     inSession={inSession.has(row.doc.id)}
                     onSelect={onSelect}
                   />

@@ -40,6 +40,7 @@ export const workoutsCopy = {
     exercisesEmpty: 'No exercises yet. Add the first one below.',
     addExercise: 'Add exercise',
     exercisesRequired: 'Add at least one exercise.',
+    remove: (name: string) => `Remove ${name}`,
     duplicate: (name: string) => `${name} is already in this workout.`,
     saveFailed: 'Workout not saved. Try again.',
     loadFailed: 'This workout could not be loaded. Restart the app to retry.',
@@ -47,5 +48,22 @@ export const workoutsCopy = {
     backToWorkouts: 'Back to workouts',
     /** Visually hidden polite announcement; a save is never celebrated. */
     saved: (name: string) => `${name} saved.`,
+    inWorkout: 'In workout',
+    discard: {
+      title: 'Discard changes?',
+      bodyExisting: (name: string) => `Changes to ${name} will not be saved.`,
+      bodyNew: 'This workout will not be saved.',
+      keep: 'Keep editing',
+      confirm: 'Discard changes',
+    },
+    deleteWorkout: {
+      menuItem: 'Delete workout',
+      title: (name: string) => `Delete ${name}?`,
+      body: 'The saved workout is deleted. Past sessions stay in History with their sets. This cannot be undone.',
+      keep: 'Keep workout',
+      confirm: 'Delete workout',
+      /** Planner-added: UI-SPEC gives no string for this failure; it follows the other failure lines. */
+      failed: 'Workout not deleted. Try again.',
+    },
   },
 } as const;
