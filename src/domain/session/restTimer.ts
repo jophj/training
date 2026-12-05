@@ -47,6 +47,20 @@ export function nextTickDelay(row: RestTimerRow, now: number): number {
   return phase === 0 ? 1000 : phase;
 }
 
+/**
+ * -30 s / +30 s. The end never goes beyond `now + MAX_REMAINING_MS`. Returns null when the new end
+ * is not after `now`: the rest is over and the caller ends it silently.
+ */
+export function adjustEnd(row: RestTimerRow, deltaMs: number, now: number): RestTimerRow | null {
+  const next = Math.min(row.endsAt + deltaMs, now + MAX_REMAINING_MS);
+  return next <= now ? null : { ...row, endsAt: next };
+}
+
+/** +30 s is offered while at most 9:30 remains. */
+export function canLengthen(row: RestTimerRow, now: number): boolean {
+  return row.endsAt - now <= MAX_REMAINING_MS - 30_000;
+}
+
 /** Whole seconds as m:ss with unpadded minutes: 120 is 2:00, 5 is 0:05. */
 export function formatMmSs(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));

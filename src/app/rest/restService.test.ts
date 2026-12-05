@@ -115,7 +115,12 @@ describe('restService.adjust', () => {
     const { database, service } = await started(LOGGED_AT, 300);
     await database.meta.put({
       key: 'restTimer',
-      value: { sessionId: 'live', setId: 'set1', startedAt: LOGGED_AT, endsAt: LOGGED_AT + 590_000 },
+      value: {
+        sessionId: 'live',
+        setId: 'set1',
+        startedAt: LOGGED_AT,
+        endsAt: LOGGED_AT + 590_000,
+      },
     });
     await service.adjust(30_000);
     expect((await storedRow(database))?.endsAt).toBe(LOGGED_AT + 600_000);
