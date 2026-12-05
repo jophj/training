@@ -83,7 +83,14 @@ export function ImportFlow() {
       return;
     }
     const { sessions, lastStartedAt } = summarizeBackup(parsed.backup);
-    const current = await db.sessions.count();
+    let current: number;
+    try {
+      current = await db.sessions.count();
+    } catch {
+      // Storage unreadable: nothing was imported, so say so through the existing outcome line.
+      setState({ kind: 'outcome', outcome: { ok: false, reason: 'write_failed' } });
+      return;
+    }
     setState({
       kind: 'confirm',
       pending: { backup: parsed.backup, sessions, lastStartedAt, current },
