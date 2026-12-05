@@ -5,6 +5,7 @@ import { lastFinishedSession } from '../../db/historyRepo';
 import { db } from '../../db/schema';
 import { ChevronRightIcon } from '../components/icons';
 import { historyCopy } from '../copy/history';
+import { sessionCopy } from '../copy/session';
 import { formatSessionDate } from '../copy/volume';
 import { SessionStats } from './SessionStats';
 
@@ -43,7 +44,7 @@ export function LastSessionCard() {
   return (
     <CardLink
       href={`/history/${session.id}`}
-      aria-label={historyCopy.last.openLabel(session.label, date)}
+      aria-label={historyCopy.last.openLabel(sessionCopy.displayLabel(session.label), date)}
       display="block"
       minH="12"
       p="4"
@@ -67,7 +68,7 @@ export function LastSessionCard() {
             letterSpacing="0.08em"
             truncate
           >
-            {historyCopy.last.heading(date, session.label)}
+            {historyCopy.last.heading(date, sessionCopy.displayLabel(session.label))}
           </Text>
           <ChevronRightIcon color="fg.subtle" />
         </Flex>

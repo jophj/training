@@ -122,6 +122,8 @@ export const historyCopy = {
     title: 'Save as workout',
     helper: (n: number, label: string) =>
       `${exerciseCount(n)} in this session's order, label ${label}.`,
+    helperUnlabeled: (n: number) =>
+      `${exerciseCount(n)} in this session's order. The name also becomes the label of the workout and of this session.`,
   },
   change: {
     title: 'Change exercise',

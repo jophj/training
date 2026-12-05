@@ -139,7 +139,9 @@ function SaveAsBody({ session, exerciseCount, input, onClose }: BodyProps) {
           autoComplete="off"
         />
         <Field.HelperText fontSize="13px" color="fg.muted">
-          {historyCopy.saveAs.helper(exerciseCount, session.label)}
+          {session.label === ''
+            ? historyCopy.saveAs.helperUnlabeled(exerciseCount)
+            : historyCopy.saveAs.helper(exerciseCount, session.label)}
         </Field.HelperText>
         <Field.ErrorText>{workoutsCopy.editor.nameRequired}</Field.ErrorText>
       </Field.Root>

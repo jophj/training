@@ -258,17 +258,27 @@ export async function wheelValue(page: Page, name: string): Promise<number> {
   return Number(await wheel(page, name).getAttribute('aria-valuenow'));
 }
 
-/** Train -> improvise: label, then `exerciseName` found by typing and picked from the results. */
+/**
+ * Train -> Start session (one tap, no label), then the label through the session menu and
+ * `exerciseName` found by typing in Add exercise and picked from the results. The session ends up
+ * labelled `label` with that exercise as its first card.
+ */
 export async function startSession(page: Page, label: string, exerciseName: string) {
   await page.goto('./#/');
-  await page.getByRole('button', { name: sessionCopy.train.improviseName }).tap();
-  await page.getByLabel(sessionCopy.start.labelField).fill(label);
+  await page.getByRole('button', { name: sessionCopy.train.improviseName, exact: true }).tap();
+  await expect(page).toHaveURL(/#\/session$/);
+  await page.getByRole('button', { name: sessionCopy.header.menu }).tap();
+  await page.getByRole('menuitem', { name: sessionCopy.header.addLabel }).tap();
+  const labelField = page.getByLabel(sessionCopy.start.labelField);
+  await labelField.fill(label);
+  await page.getByRole('button', { name: sessionCopy.label.save }).tap();
+  await expect(labelField).toHaveCount(0);
+  await page.getByRole('button', { name: sessionCopy.card.add }).tap();
   await page.getByRole('textbox', { name: sessionCopy.start.exerciseField }).fill(exerciseName);
   await page
     .getByRole('button', { name: new RegExp(`^${exerciseName}`) })
     .first()
     .tap();
-  await expect(page).toHaveURL(/#\/session$/);
 }
 
 export async function openLogSheet(page: Page, n: number) {

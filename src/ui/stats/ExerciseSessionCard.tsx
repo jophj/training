@@ -68,7 +68,10 @@ export function ExerciseSessionCard({ view, loadType }: ExerciseSessionCardProps
     <Stack as="article" bg="bg.panel" borderRadius="2xl" p="4" gap="2">
       <HeaderLink
         href={`/history/${encodeURIComponent(session.id)}`}
-        aria-label={exerciseHistoryCopy.sessions.open(dateText, session.label)}
+        aria-label={exerciseHistoryCopy.sessions.open(
+          dateText,
+          sessionCopy.displayLabel(session.label),
+        )}
         display="block"
         minH="12"
         borderRadius="md"
@@ -79,7 +82,7 @@ export function ExerciseSessionCard({ view, loadType }: ExerciseSessionCardProps
             {dateText}
           </Text>
           <Text fontSize="16px" color="fg.muted" flex="1" minW="0" truncate>
-            {session.label}
+            {sessionCopy.displayLabel(session.label)}
           </Text>
           <Text fontSize="13px" color="fg.muted" whiteSpace="nowrap">
             {exerciseHistoryCopy.sessions.volume(formatVolumeKg(wholeKg(view.volumeCentikg)))}
