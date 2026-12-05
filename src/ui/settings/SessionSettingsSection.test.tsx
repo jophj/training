@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appRestService } from '../../app/rest/restService';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session } from '../../db/schema';
+import type { RestAlertStatus } from '../../platform/restAlerts';
 import { App } from '../App';
 import { sessionCopy } from '../copy/session';
 import { settingsCopy } from '../copy/settings';
@@ -14,6 +16,20 @@ vi.mock('../../app/backup/scheduler', () => ({
   requestBackup: (...args: unknown[]) => requestBackup(...args),
   flushBackupNow: vi.fn(async () => {}),
   reconcileBackup: vi.fn(async () => {}),
+}));
+
+const alerts = vi.hoisted(() => ({
+  status: vi.fn(),
+  requestPermission: vi.fn(),
+  openExactAlarmSettings: vi.fn(),
+  schedule: vi.fn(),
+  cancel: vi.fn(),
+  onTap: vi.fn(),
+}));
+
+vi.mock('../../platform/restAlerts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/restAlerts')>()),
+  restAlerts: alerts,
 }));
 
 let webSupported = true;
@@ -67,6 +83,16 @@ async function clearTables() {
     },
   );
 }
+
+beforeEach(() => {
+  for (const fake of Object.values(alerts)) fake.mockReset();
+  alerts.status.mockResolvedValue({ display: 'granted', exact: 'granted' });
+  alerts.requestPermission.mockResolvedValue('granted');
+  alerts.openExactAlarmSettings.mockResolvedValue(undefined);
+  alerts.schedule.mockResolvedValue('none');
+  alerts.cancel.mockResolvedValue(undefined);
+  alerts.onTap.mockResolvedValue(() => {});
+});
 
 describe('Settings Session section', () => {
   beforeEach(async () => {
@@ -161,6 +187,98 @@ describe('Settings Session section', () => {
     render(<Settings />);
     await screen.findByRole('checkbox', { name: settingsCopy.session.keepAwake });
     expect(screen.queryByText(settingsCopy.session.keepAwakeUnsupported)).toBeNull();
+  });
+});
+
+describe('Settings Rest alerts row (LOG-06)', () => {
+  const copy = settingsCopy.session;
+
+  async function renderWith(status: RestAlertStatus) {
+    alerts.status.mockResolvedValue(status);
+    await appRestService.refreshAlertStatus();
+    render(<Settings />);
+  }
+
+  beforeEach(async () => {
+    requestBackup.mockReset();
+    webSupported = true;
+    window.location.hash = '#/settings';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await clearTables();
+  });
+
+  afterEach(async () => {
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('shows On with no action when permission and exact alarms are granted', async () => {
+    await renderWith({ display: 'granted', exact: 'granted' });
+
+    expect(await screen.findByText(copy.restAlerts)).toBeTruthy();
+    expect(await screen.findByText(copy.restAlertsOn)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.turnOnAlerts })).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.openAlarmSettings })).toBeNull();
+    expect(screen.queryByText(copy.restAlertsLateHelper)).toBeNull();
+  });
+
+  it('shows May arrive late with the alarm settings button and helper when exact is denied', async () => {
+    await renderWith({ display: 'granted', exact: 'denied' });
+
+    expect(await screen.findByText(copy.restAlertsLate)).toBeTruthy();
+    expect(screen.getByText(copy.restAlertsLateHelper)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: copy.openAlarmSettings }));
+
+    await waitFor(() => expect(alerts.openExactAlarmSettings).toHaveBeenCalledTimes(1));
+    expect(alerts.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it.each(['prompt', 'prompt-with-rationale'] as const)(
+    'shows Off with Turn on alerts when permission is %s',
+    async (display) => {
+      await renderWith({ display, exact: 'granted' });
+
+      expect(await screen.findByText(copy.restAlertsOff)).toBeTruthy();
+      const button = screen.getByRole('button', { name: copy.turnOnAlerts });
+      expect(alerts.requestPermission).not.toHaveBeenCalled();
+
+      alerts.status.mockResolvedValue({ display: 'granted', exact: 'granted' });
+      fireEvent.click(button);
+
+      await waitFor(() => expect(alerts.requestPermission).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText(copy.restAlertsOn)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: copy.turnOnAlerts })).toBeNull();
+    },
+  );
+
+  it('shows Off with the Android settings helper and no button when permission is denied', async () => {
+    await renderWith({ display: 'denied', exact: 'denied' });
+
+    expect(await screen.findByText(copy.restAlertsOff)).toBeTruthy();
+    expect(screen.getByText(copy.restAlertsDeniedHelper)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.turnOnAlerts })).toBeNull();
+    expect(screen.queryByRole('button', { name: copy.openAlarmSettings })).toBeNull();
+  });
+
+  it('shows Not available when there is no plugin or Notification API', async () => {
+    await renderWith({ display: 'unavailable', exact: 'unavailable' });
+
+    expect(await screen.findByText(copy.restAlertsUnavailable)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: copy.turnOnAlerts })).toBeNull();
+    expect(screen.queryByText(copy.restAlertsDeniedHelper)).toBeNull();
+  });
+
+  it('reads the status again on mount, so a change made in Android settings shows', async () => {
+    await renderWith({ display: 'denied', exact: 'denied' });
+    expect(await screen.findByText(copy.restAlertsDeniedHelper)).toBeTruthy();
+    cleanup();
+
+    alerts.status.mockResolvedValue({ display: 'granted', exact: 'granted' });
+    render(<Settings />);
+
+    expect(await screen.findByText(copy.restAlertsOn)).toBeTruthy();
+    expect(screen.queryByText(copy.restAlertsDeniedHelper)).toBeNull();
   });
 });
 

@@ -10,6 +10,16 @@ export const settingsCopy = {
     restOption: (seconds: number) =>
       `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
     menuKeepAwake: 'Keep screen on',
+    // Rest alerts row (03-UI-SPEC): the status value, the one action that can fix it, a helper.
+    restAlerts: 'Rest alerts',
+    restAlertsOn: 'On',
+    restAlertsLate: 'May arrive late',
+    openAlarmSettings: 'Open alarm settings',
+    restAlertsLateHelper: 'Allow exact alarms for Training in Android settings.',
+    restAlertsOff: 'Off',
+    turnOnAlerts: 'Turn on alerts',
+    restAlertsDeniedHelper: 'Turn on notifications for Training in Android settings.',
+    restAlertsUnavailable: 'Not available',
   },
   about: {
     heading: 'About',

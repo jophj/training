@@ -5,9 +5,11 @@ import { appRestService } from '../../app/rest/restService';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import type { RestTimerRow } from '../../domain/session/restTimer';
+import type { RestAlertStatus } from '../../platform/restAlerts';
 import { App } from '../App';
 import { restCopy } from '../copy/rest';
 import { render } from '../test/render';
+import { RestOffer } from './RestOffer';
 
 const alerts = vi.hoisted(() => ({
   status: vi.fn(),
@@ -186,5 +188,147 @@ describe('RestOffer: notification permission (LOG-06)', () => {
     await screen.findByRole('region', { name: restCopy.region });
     await booted();
     for (const text of NO_OFFER) expect(screen.queryByText(text)).toBeNull();
+  });
+});
+
+function renderOffer(status: RestAlertStatus | null, restKey = 'rest-a') {
+  const view = render(<RestOffer sessionId="live" status={status} restKey={restKey} />);
+  return {
+    ...view,
+    again: (next: RestAlertStatus | null, key = restKey) =>
+      view.rerender(<RestOffer sessionId="live" status={next} restKey={key} />),
+  };
+}
+
+const PROMPT: RestAlertStatus = { display: 'prompt', exact: 'granted' };
+const LATE: RestAlertStatus = { display: 'granted', exact: 'denied' };
+
+describe('RestOffer: answers and dismissal (LOG-06)', () => {
+  it('denied in the system dialog hides the offer for good', async () => {
+    alerts.requestPermission.mockResolvedValue('denied');
+    const view = renderOffer(PROMPT);
+    fireEvent.click(await screen.findByRole('button', { name: restCopy.offer.turnOn }));
+
+    await waitFor(() => expect(screen.queryByText(restCopy.offer.permission)).toBeNull());
+    expect(await flag('restPermissionOfferDone')).toBe(true);
+    expect(alerts.schedule).not.toHaveBeenCalled();
+    view.unmount();
+
+    renderOffer(PROMPT);
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeTruthy());
+    expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
+  });
+
+  it('Dismiss hides it for good without asking for permission', async () => {
+    const view = renderOffer(PROMPT);
+    fireEvent.click(await screen.findByRole('button', { name: restCopy.offer.dismiss }));
+
+    await waitFor(() => expect(screen.queryByText(restCopy.offer.permission)).toBeNull());
+    expect(await flag('restPermissionOfferDone')).toBe(true);
+    expect(alerts.requestPermission).not.toHaveBeenCalled();
+    view.unmount();
+
+    renderOffer(PROMPT);
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeTruthy());
+    expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
+    expect(alerts.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('a second tap while the request is open asks only once', async () => {
+    let answer: (value: 'granted') => void = () => {};
+    alerts.requestPermission.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    renderOffer(PROMPT);
+    const button = await screen.findByRole('button', { name: restCopy.offer.turnOn });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(alerts.requestPermission).toHaveBeenCalledTimes(1);
+    answer('granted');
+    await waitFor(async () => expect(await flag('restPermissionOfferDone')).toBe(true));
+  });
+
+  it('shows nothing before the status is known', async () => {
+    renderOffer(null);
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
+    expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
+  });
+});
+
+describe('RestOffer: exact alarms (LOG-06)', () => {
+  it('shows the exact-alarm offer once when permission is granted and exact is denied', async () => {
+    const view = renderOffer(LATE);
+    // vi.waitFor keeps the failure message on one line (Testing Library's appends the DOM).
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText(restCopy.offer.exact),
+        'the exact-alarm offer is shown',
+      ).not.toBeNull(),
+    );
+    const open = screen.getByRole('button', { name: restCopy.offer.openSettingsLabel });
+    expect(open.textContent).toBe(restCopy.offer.openSettings);
+    expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
+
+    fireEvent.click(open);
+
+    await waitFor(() => expect(screen.queryByText(restCopy.offer.exact)).toBeNull());
+    expect(alerts.openExactAlarmSettings).toHaveBeenCalledTimes(1);
+    expect(await flag('restExactOfferDone')).toBe(true);
+    view.unmount();
+
+    renderOffer(LATE);
+    await waitFor(() => expect(db.meta.get('restExactOfferDone')).resolves.toBe(true));
+    expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
+  });
+
+  it('Dismiss on the exact-alarm offer hides it for good without opening settings', async () => {
+    renderOffer(LATE);
+    fireEvent.click(await screen.findByRole('button', { name: restCopy.offer.dismiss }));
+
+    await waitFor(() => expect(screen.queryByText(restCopy.offer.exact)).toBeNull());
+    expect(alerts.openExactAlarmSettings).not.toHaveBeenCalled();
+    expect(await flag('restExactOfferDone')).toBe(true);
+    expect(await flag('restPermissionOfferDone')).toBeUndefined();
+  });
+
+  it('with both undecided only the permission offer shows', async () => {
+    renderOffer({ display: 'prompt', exact: 'denied' });
+    expect(await screen.findByText(restCopy.offer.permission)).toBeTruthy();
+    expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
+  });
+
+  it('the exact-alarm offer waits for the next rest after permission was just granted', async () => {
+    const view = renderOffer(PROMPT, 'rest-a');
+    fireEvent.click(await screen.findByRole('button', { name: restCopy.offer.turnOn }));
+    await waitFor(async () => expect(await flag('restPermissionOfferDone')).toBe(true));
+
+    view.again(LATE, 'rest-a');
+    await waitFor(() => expect(screen.queryByText(restCopy.offer.permission)).toBeNull());
+    expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
+
+    view.again(LATE, 'rest-b');
+    expect(await screen.findByText(restCopy.offer.exact)).toBeTruthy();
+  });
+
+  it('shows no offer when alerts are unavailable', async () => {
+    renderOffer({ display: 'unavailable', exact: 'unavailable' });
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    expect(screen.queryByText(restCopy.offer.permission)).toBeNull();
+    expect(screen.queryByText(restCopy.offer.exact)).toBeNull();
+  });
+
+  it('shows no offer when alerts are on or notifications were denied', async () => {
+    const on = renderOffer({ display: 'granted', exact: 'granted' });
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    expect(screen.queryByRole('button')).toBeNull();
+    on.unmount();
+
+    renderOffer({ display: 'denied', exact: 'denied' });
+    await waitFor(() => expect(db.meta.get('restPermissionOfferDone')).resolves.toBeUndefined());
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
