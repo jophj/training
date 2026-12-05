@@ -96,7 +96,9 @@ export type MetaKey =
   | 'lastSnapshotAt'
   | 'lastSnapshotRef'
   | 'bundledDatasetVersion'
-  | 'restTimer';
+  | 'restTimer'
+  | 'restPermissionOfferDone'
+  | 'restExactOfferDone';
 
 /** Device-local rows: never exported, never cleared by an import. */
 export interface MetaRow {
