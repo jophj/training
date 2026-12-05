@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
+import { e1rmTenths, formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
 import { App } from '../App';
 import { exerciseHistoryCopy } from '../copy/exerciseHistory';
 import { historyCopy } from '../copy/history';
@@ -368,5 +369,33 @@ describe('Exercise history page (HIST-03)', () => {
 
     // 82.5 x 8 = 660 kg
     expect(await screen.findByText('660 kg')).toBeTruthy();
+  });
+  describe('e1RM trend and best sets', () => {
+    it('shows the latest e1RM, the change since the first session and the heaviest set', async () => {
+      await seedTwoSessions();
+      open(BENCH.id);
+
+      expect(
+        await screen.findByRole('heading', { name: exerciseHistoryCopy.e1rm.title }),
+      ).toBeTruthy();
+      const card = within(screen.getByRole('region', { name: exerciseHistoryCopy.e1rm.title }));
+      expect(card.getByText('Latest · Thu 3 Dec')).toBeTruthy();
+      // Latest: 82.5 x 6, RIR 1. First: 80 x 8 at RIR 2, the better of that session's two sets.
+      const latest = e1rmTenths(8250, 6, 2);
+      const first = e1rmTenths(8000, 8, 4);
+      const headline = card.getAllByText(formatTenths(latest)).find((node) => node.tagName === 'P');
+      expect(headline).toBeTruthy();
+      expect(
+        card.getByText(
+          (_, node) =>
+            node?.tagName === 'P' &&
+            node.textContent === `${formatDeltaTenths(latest, first)} since Mon 30 Nov`,
+        ),
+      ).toBeTruthy();
+
+      const best = within(screen.getByRole('region', { name: exerciseHistoryCopy.best.title }));
+      expect(best.getByText(exerciseHistoryCopy.best.heaviest)).toBeTruthy();
+      expect(best.getByText('82.5 × 6 · RIR 1')).toBeTruthy();
+    });
   });
 });

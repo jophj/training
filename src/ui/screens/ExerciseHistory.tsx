@@ -1,10 +1,10 @@
 import { Box, Button, Flex, Heading, HStack, IconButton, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { type ExerciseHistoryInput, loadExerciseHistory } from '../../db/exerciseHistoryRepo';
 import { db } from '../../db/schema';
-import { exerciseSessions } from '../../domain/stats/exerciseHistory';
+import { exerciseBests, exerciseSessions, exerciseTrend } from '../../domain/stats/exerciseHistory';
 import { groupOf } from '../../domain/stats/muscleGroups';
 import { BackIcon } from '../components/icons';
 import { SectionCard } from '../components/SectionCard';
@@ -13,7 +13,9 @@ import { equipmentLabel } from '../copy/exercises';
 import { historyCopy } from '../copy/history';
 import { muscleGroupLabel } from '../copy/muscleGroups';
 import { sessionCopy } from '../copy/session';
+import { BestSetsCard } from '../stats/BestSetsCard';
 import { ExerciseSessionCard } from '../stats/ExerciseSessionCard';
+import { ExerciseTrendCard } from '../stats/ExerciseTrendCard';
 import { exerciseIdFromParam } from '../stats/routes';
 import { insetBottom, insetTop } from '../theme/insets';
 
@@ -110,7 +112,9 @@ function HistoryBody({ input }: { input: ExerciseHistoryInput }) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const { exercise } = input;
   const loadType = exercise?.loadType ?? 'external';
-  const views = exerciseSessions(input, loadType);
+  const views = useMemo(() => exerciseSessions(input, loadType), [input, loadType]);
+  const trend = useMemo(() => exerciseTrend(views, loadType), [views, loadType]);
+  const bests = useMemo(() => exerciseBests(views, loadType), [views, loadType]);
 
   if (exercise === undefined && views.length === 0) {
     return (
@@ -137,6 +141,8 @@ function HistoryBody({ input }: { input: ExerciseHistoryInput }) {
         </SectionCard>
       ) : (
         <>
+          <ExerciseTrendCard trend={trend} />
+          <BestSetsCard trend={trend} bests={bests} loadType={loadType} />
           <HStack justify="space-between" align="baseline">
             <Heading as="h2" fontSize="16px" fontWeight="semibold">
               {exerciseHistoryCopy.sessions.heading}
