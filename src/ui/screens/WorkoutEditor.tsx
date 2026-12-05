@@ -7,6 +7,8 @@ import {
   Heading,
   IconButton,
   Input,
+  Menu,
+  Portal,
   Stack,
   Text,
   VisuallyHidden,
@@ -18,6 +20,7 @@ import { requestBackup } from '../../app/backup/scheduler';
 import {
   type CreateTemplateOutcome,
   createTemplate,
+  deleteTemplate,
   type UpdateTemplateOutcome,
   updateTemplate,
 } from '../../app/commands/templates';
@@ -26,10 +29,12 @@ import { recentLabels } from '../../db/sessionRepo';
 import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
 import { moveItem } from '../../domain/lists';
-import { BackIcon, PlusIcon } from '../components/icons';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BackIcon, MoreIcon, PlusIcon } from '../components/icons';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
+import { useBackClose } from '../hooks/useBackClose';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { insetBottom, insetTop } from '../theme/insets';
 import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
@@ -104,6 +109,7 @@ function MissingWorkout() {
 
 function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) {
   const leave = useLeave();
+  const [, navigate] = useLocation();
   const isNew = templateId === null;
   const [draft, setDraft] = useState<Draft>(initial);
   const [known, setKnown] = useState<Map<string, Exercise>>(() => new Map(initialExercises));
@@ -114,6 +120,10 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const [announcement, setAnnouncement] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [duplicateName, setDuplicateName] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const addRow = useRef<HTMLButtonElement>(null);
@@ -126,6 +136,43 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
 
   const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
   const currentKey = normalizeKey(draft.label);
+
+  // Dirty: name, label or the ordered exercise ids differ from what was loaded; on a new workout,
+  // anything entered at all.
+  const dirty = isNew
+    ? draft.name !== '' || draft.label !== '' || draft.slots.length > 0
+    : cleanLabel(draft.name) !== cleanLabel(initial.name) ||
+      cleanLabel(draft.label) !== cleanLabel(initial.label) ||
+      draft.slots.length !== initial.slots.length ||
+      draft.slots.some((slot, index) => slot.exerciseId !== initial.slots[index]?.exerciseId);
+
+  // Android Back asks before discarding. The registry pops the handler before it runs, so the guard
+  // must register again once the dialog is closed (Keep editing); the dialog has its own handler.
+  useBackClose(dirty && !discardOpen, () => setDiscardOpen(true));
+  useBackClose(menuOpen, () => setMenuOpen(false));
+
+  function onBack() {
+    if (dirty) setDiscardOpen(true);
+    else leave();
+  }
+
+  function closeDelete() {
+    setDeleteOpen(false);
+    setDeleteFailed(false);
+  }
+
+  async function confirmDelete() {
+    if (templateId === null) return;
+    setDeleteFailed(false);
+    const outcome = await deleteTemplate(db, templateId);
+    if (outcome.kind === 'failed') {
+      setDeleteFailed(true);
+      return;
+    }
+    // Already gone elsewhere (not_found) lands in the same place; sessions are never touched (D-04).
+    if (outcome.kind === 'deleted') void requestBackup('workout-change');
+    navigate('/workouts', { replace: true });
+  }
 
   function setName(name: string) {
     setDraft((current) => ({
@@ -270,17 +317,18 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   return (
     <Flex direction="column" h="100dvh">
       <Box as="header" pt={insetTop} px="4" pb="2">
-        <Flex align="center" justify="space-between" gap="2">
+        <Flex align="center" gap="2">
           <IconButton
             variant="ghost"
             boxSize="12"
             borderRadius="full"
             color="fg"
             aria-label={workoutsCopy.editor.back}
-            onClick={leave}
+            onClick={onBack}
           >
             <BackIcon />
           </IconButton>
+          <Box flex="1" />
           <Button
             type="button"
             colorPalette="accent"
@@ -292,6 +340,48 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
           >
             {workoutsCopy.editor.save}
           </Button>
+          {isNew ? null : (
+            <Menu.Root
+              open={menuOpen}
+              onOpenChange={(details) => setMenuOpen(details.open)}
+              positioning={{ placement: 'bottom-end' }}
+            >
+              <Menu.Trigger asChild>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  color="fg.muted"
+                  boxSize="12"
+                  borderRadius="full"
+                  flexShrink="0"
+                  aria-label={workoutsCopy.editor.menu}
+                >
+                  <MoreIcon />
+                </IconButton>
+              </Menu.Trigger>
+              <Portal>
+                <Menu.Positioner>
+                  <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                    <Menu.Item
+                      value="delete"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      color="danger.fg"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      {workoutsCopy.editor.deleteWorkout.menuItem}
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Portal>
+            </Menu.Root>
+          )}
         </Flex>
         <Heading
           as="h1"
@@ -495,6 +585,33 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
         onSelect={(exerciseId) => void onPick(exerciseId)}
         onClose={() => setSearchOpen(false)}
       />
+      <ConfirmDialog
+        open={discardOpen}
+        title={workoutsCopy.editor.discard.title}
+        body={
+          isNew
+            ? workoutsCopy.editor.discard.bodyNew
+            : workoutsCopy.editor.discard.bodyExisting(initial.name)
+        }
+        cancelLabel={workoutsCopy.editor.discard.keep}
+        confirmLabel={workoutsCopy.editor.discard.confirm}
+        tone="danger"
+        onConfirm={leave}
+        onCancel={() => setDiscardOpen(false)}
+      />
+      {isNew ? null : (
+        <ConfirmDialog
+          open={deleteOpen}
+          title={workoutsCopy.editor.deleteWorkout.title(initial.name)}
+          body={workoutsCopy.editor.deleteWorkout.body}
+          cancelLabel={workoutsCopy.editor.deleteWorkout.keep}
+          confirmLabel={workoutsCopy.editor.deleteWorkout.confirm}
+          tone="danger"
+          onConfirm={confirmDelete}
+          onCancel={closeDelete}
+          error={deleteFailed ? workoutsCopy.editor.deleteWorkout.failed : null}
+        />
+      )}
     </Flex>
   );
 }
