@@ -1,4 +1,5 @@
 import { Box, Button, Flex, Heading, IconButton, Menu, Portal, Text } from '@chakra-ui/react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
@@ -6,10 +7,12 @@ import { discardSession } from '../../app/commands/discardSession';
 import { finishSession } from '../../app/commands/finishSession';
 import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
+import { DEFAULT_SESSION_SETTINGS, loadSessionSettings, saveSetting } from '../../db/settingsRepo';
 import { elapsedMinutes, finishEndedAt } from '../../domain/session/lifecycle';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { MoreIcon } from '../components/icons';
+import { CheckIcon, MoreIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
+import { settingsCopy } from '../copy/settings';
 import { useBackClose } from '../hooks/useBackClose';
 import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
@@ -28,6 +31,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
   const [dialog, setDialog] = useState<Dialog>('none');
   const [menuOpen, setMenuOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { keepAwake } = useLiveQuery(() => loadSessionSettings(db), []) ?? DEFAULT_SESSION_SETTINGS;
 
   useBackClose(menuOpen, () => setMenuOpen(false));
 
@@ -40,6 +44,11 @@ export function SessionHeader({ view }: { view: SessionView }) {
   function closeDialog() {
     setDialog('none');
     setFailed(false);
+  }
+
+  async function setKeepAwake(checked: boolean) {
+    const outcome = await saveSetting(db, 'keepAwake', checked);
+    if (outcome === 'saved') void requestBackup('settings-change');
   }
 
   async function confirmFinish() {
@@ -113,6 +122,22 @@ export function SessionHeader({ view }: { view: SessionView }) {
           <Portal>
             <Menu.Positioner>
               <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                <Menu.CheckboxItem
+                  value="keepAwake"
+                  checked={keepAwake}
+                  onCheckedChange={(checked) => void setKeepAwake(checked)}
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  cursor="pointer"
+                >
+                  <Menu.ItemIndicator color="fg">
+                    <CheckIcon />
+                  </Menu.ItemIndicator>
+                  {settingsCopy.session.menuKeepAwake}
+                </Menu.CheckboxItem>
+                <Menu.Separator />
                 <Menu.Item
                   value="discard"
                   minH="12"
