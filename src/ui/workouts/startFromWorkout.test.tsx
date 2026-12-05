@@ -6,7 +6,7 @@ import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry, type Template } from '../../db/schema';
 import { App } from '../App';
 import { sessionCopy } from '../copy/session';
-import { workoutsCopy } from '../copy/workouts';
+import { exerciseCount, workoutsCopy } from '../copy/workouts';
 import { render } from '../test/render';
 
 function exercise(id: string, name: string): Exercise {
@@ -294,7 +294,7 @@ describe('Saved row meta and the Start pill states (SESS-04, SESS-03)', () => {
   it('lets the meta wrap to two lines instead of one truncated line (360px)', async () => {
     render(<App />);
 
-    const meta = await screen.findByText(workoutsCopy.exerciseCount(3) + ' \u00b7 not done yet');
+    const meta = await screen.findByText(`${exerciseCount(3)} \u00b7 not done yet`);
     const style = getComputedStyle(meta);
     // happy-dom has no layout and drops the vendor -webkit-line-clamp declaration, so only the
     // parts it keeps are asserted: the text may wrap (never nowrap) inside a clipped container.

@@ -28,7 +28,6 @@ export const workoutsCopy = {
       'Create one with New workout, or open a finished session in History and save it as a workout.',
     error: 'Saved workouts could not be loaded. Restart the app to retry.',
   },
-  exerciseCount,
   editor: {
     titleNew: 'New workout',
     titleEdit: 'Edit workout',
