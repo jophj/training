@@ -270,7 +270,7 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 ## Conventions
 
 - README screenshots (`docs/screenshots/*.png`) come from the dev seed (`src/db/devSeed.ts`). After any visible UI change, run `npm run screenshots` and commit the updated images with the change.
-- The dev seed is dev-only (`import.meta.env.DEV`); never reference it from production code paths.
+- The sample seed (`src/db/devSeed.ts`) loads only on the dev server (`import.meta.env.DEV`) and in the demo build (`__DEMO__`, `npm run build:demo`, published at `/training/demo/` with its own `training-demo` database). Never reference it from any other code path: the standard PWA and Android builds must not contain it, and `npm run build:pages` checks this.
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
