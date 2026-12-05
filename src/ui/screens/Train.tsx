@@ -10,13 +10,13 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { LastSessionCard } from '../history/LastSessionCard';
 import { useNow } from '../hooks/useNow';
 import { StartSheet } from '../session/StartSheet';
 import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
 
 const LOADING = 'loading' as const;
 
-// A plain Box, not a section: the Phase 1 shell test counts one section in Train's main.
 function ImproviseBlock() {
   const [open, setOpen] = useState(false);
   return (
@@ -78,8 +78,6 @@ export function Train() {
   // The whole view (not just the session row) so the card's set count follows each logged set.
   // LOADING while the first read resolves: neither the Improvise block nor the card shows.
   const active = useLiveQuery(() => loadActiveSessionView(db), [], LOADING);
-  // Treated as empty while the first read resolves, so the Phase 1 empty line never waits.
-  const sessionCount = useLiveQuery(() => db.sessions.count(), [], 0);
 
   return (
     <>
@@ -117,13 +115,7 @@ export function Train() {
       {active === null ? <ImproviseBlock /> : null}
       {active !== null && active !== LOADING ? <ActiveSessionCard view={active} /> : null}
       <SavedWorkoutList />
-      {sessionCount === 0 ? (
-        <SectionCard>
-          <Text fontSize="14px" color="fg.muted">
-            {shellCopy.train.empty}
-          </Text>
-        </SectionCard>
-      ) : null}
+      <LastSessionCard />
     </>
   );
 }
