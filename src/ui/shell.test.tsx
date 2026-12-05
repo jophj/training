@@ -26,8 +26,9 @@ vi.mock('@capacitor/core', async (importActual) => {
 });
 vi.mock('@capacitor/app', () => ({
   App: {
-    addListener: async (_event: string, listener: BackListener) => {
-      mocks.listeners.push(listener);
+    addListener: async (event: string, listener: BackListener) => {
+      // Only the hardware Back listener is counted: the session runtime also listens for appStateChange.
+      if (event === 'backButton') mocks.listeners.push(listener);
       return { remove: async () => {} };
     },
     minimizeApp: () => mocks.minimizeApp(),
