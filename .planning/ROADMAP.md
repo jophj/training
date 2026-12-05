@@ -117,7 +117,7 @@ Plans:
   3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (bodyweight on or before the session date + added load) × reps in every volume figure.
   4. Logging a set starts a rest timer that shows the correct remaining time after the app is backgrounded or reopened. On Android, the phone notifies and vibrates when rest ends, even with the screen locked.
   5. The screen stays awake during an active session, and a setting turns this off.
-**Plans:** 5/11 plans executed
+**Plans:** 7/11 plans executed
 
 Plans:
 **Wave 1**
@@ -130,8 +130,8 @@ Plans:
 - [x] 03-05-PLAN.md — Bodyweight entries: dated entry command, entry sheet, Settings bodyweight section (W2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-06-PLAN.md — LAST column: last time's sets beside each set row with W/D markers and next-set cue (W3)
-- [ ] 03-07-PLAN.md — Native rest alert: restAlerts port (Android channel, exact alarm, cancel/remove, tap to session, web fallback), reconcile on resume (W3)
+- [x] 03-06-PLAN.md — LAST column: last time's sets beside each set row with W/D markers and next-set cue (W3)
+- [x] 03-07-PLAN.md — Native rest alert: restAlerts port (Android channel, exact alarm, cancel/remove, tap to session, web fallback), reconcile on resume (W3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 03-08-PLAN.md — Count as bodyweight: per-exercise load type toggle, added-kg logging and prefill, bodyweight line on the card (W4)
@@ -207,6 +207,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
 | 2. Improvised Workout Logging | 11/12 | In Progress | - |
-| 3. Volume to Beat & Rest Timer | 5/11 | In Progress | - |
+| 3. Volume to Beat & Rest Timer | 7/11 | In Progress | - |
 | 4. Saved Workouts & History | 0/TBD | Not started | - |
 | 5. Stats & Attendance | 0/TBD | Not started | - |
