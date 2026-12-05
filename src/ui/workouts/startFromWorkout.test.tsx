@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startFromTemplate } from '../../app/commands/startFromTemplate';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry, type Template } from '../../db/schema';
 import { App } from '../App';
@@ -40,6 +41,11 @@ const PUSH: Template = {
   createdAt: 1000,
   updatedAt: 2000,
 };
+
+vi.mock('../../app/commands/startFromTemplate', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../app/commands/startFromTemplate')>();
+  return { ...actual, startFromTemplate: vi.fn(actual.startFromTemplate) };
+});
 
 async function clearTables() {
   await db.transaction(
@@ -261,6 +267,28 @@ describe('Saved row meta and the Start pill states (SESS-04, SESS-03)', () => {
     fireEvent.click(pill);
     await waitFor(() => expect(window.location.hash).toBe('#/session'));
     expect(screen.queryByText(sessionCopy.start.failed)).toBeNull();
+  });
+
+  it('resumes the session when Start finds one already running instead of showing a failure (WR-03)', async () => {
+    const actual = await vi.importActual<typeof import('../../app/commands/startFromTemplate')>(
+      '../../app/commands/startFromTemplate',
+    );
+    // The session exists, but this tap is told it was already there (a second tab won the race).
+    vi.mocked(startFromTemplate).mockImplementationOnce(async (database, templateId, now) => {
+      const outcome = await actual.startFromTemplate(database, templateId, now);
+      return outcome.kind === 'started'
+        ? { kind: 'already_active', sessionId: outcome.sessionId }
+        : outcome;
+    });
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: workoutsCopy.list.startLabel('Push') }),
+    );
+
+    await waitFor(() => expect(window.location.hash).toBe('#/session'));
+    expect(screen.queryByText(sessionCopy.start.failed)).toBeNull();
+    expect(await db.sessions.count()).toBe(1);
   });
 
   it('lets the meta wrap to two lines instead of one truncated line (360px)', async () => {

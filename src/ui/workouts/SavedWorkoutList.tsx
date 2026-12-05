@@ -115,7 +115,9 @@ export function SavedWorkoutList() {
     setStartFailed(false);
     try {
       const outcome = await startFromTemplate(db, templateId);
-      if (outcome.kind === 'started') {
+      // A session that is already running (a second tab, or a tap before the live query caught up)
+      // is resumed, as StartSheet does; only a real failure is shown.
+      if (outcome.kind === 'started' || outcome.kind === 'already_active') {
         navigate('/session');
       } else {
         setStartFailed(true);
