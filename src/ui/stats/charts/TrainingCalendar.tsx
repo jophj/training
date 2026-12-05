@@ -88,33 +88,38 @@ export function TrainingCalendar({ weeks, today }: TrainingCalendarProps) {
           )),
         ])}
       </Grid>
-      <VisuallyHidden asChild>
-        <table>
-          <caption>{copy.tableCaption}</caption>
-          <thead>
-            <tr>
-              <th>{copy.tableWeek}</th>
-              <th>{copy.tableDays}</th>
-              <th>{copy.tableSessions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {weeks.map((week) => (
-              <tr key={week.week}>
-                <td>{formatWeekDay(week.week, year)}</td>
-                <td>
-                  {week.days
-                    .flatMap((day, index) =>
-                      day.state === 'trained' ? [copy.weekdayNames[index]] : [],
-                    )
-                    .join(', ')}
-                </td>
-                <td>{week.sessionCount}</td>
+      {/* A table never shrinks below its content, so the hidden one (position absolute, 1px wide)
+          still lays out about 346px wide and made the Stats scroller scroll sideways at 360px.
+          The 1px clipping box keeps its overflow out of every ancestor. */}
+      <Box position="absolute" w="1px" h="1px" overflow="hidden">
+        <VisuallyHidden asChild>
+          <table>
+            <caption>{copy.tableCaption}</caption>
+            <thead>
+              <tr>
+                <th>{copy.tableWeek}</th>
+                <th>{copy.tableDays}</th>
+                <th>{copy.tableSessions}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </VisuallyHidden>
+            </thead>
+            <tbody>
+              {weeks.map((week) => (
+                <tr key={week.week}>
+                  <td>{formatWeekDay(week.week, year)}</td>
+                  <td>
+                    {week.days
+                      .flatMap((day, index) =>
+                        day.state === 'trained' ? [copy.weekdayNames[index]] : [],
+                      )
+                      .join(', ')}
+                  </td>
+                  <td>{week.sessionCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </VisuallyHidden>
+      </Box>
     </Box>
   );
 }
