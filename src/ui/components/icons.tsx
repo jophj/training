@@ -88,6 +88,15 @@ export function SwapIcon(props: GlyphProps) {
   );
 }
 
+/** Chevron pointing left: marks the next set to log. */
+export function NextSetIcon(props: GlyphProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M14 6l-6 6 6 6" />
+    </Glyph>
+  );
+}
+
 export function TrashIcon(props: GlyphProps) {
   return (
     <Glyph {...props}>

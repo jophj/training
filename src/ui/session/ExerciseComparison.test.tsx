@@ -431,7 +431,7 @@ describe('Collapsed exercise card and empty states (LOG-04)', () => {
       expect(screen.getByText('Set 4, not logged')).toBeTruthy();
       expect(screen.queryByText(sessionCopy.card.empty)).toBeNull();
       expect(screen.getAllByRole('img', { name: 'Next set' })).toHaveLength(1);
-      expect(screen.getByText('80×8')).toBeTruthy();
+      expect(screen.getAllByText('80×8')).toHaveLength(2);
     });
 
     it('lists logged rows then the remaining last-time sets, aligned by set number', async () => {

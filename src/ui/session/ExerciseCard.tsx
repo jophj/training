@@ -170,7 +170,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
       {comparison !== 'loading' && comparison.kind === 'ready' ? (
         <ExerciseComparison data={comparison} />
       ) : null}
-      {card.sets.length === 0 ? (
+      {rows.length === 0 ? (
         <Box>
           <Text fontSize="13px" color="fg.muted">
             {sessionCopy.card.empty}
@@ -180,11 +180,9 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
         <Stack gap="1">
           <SetGridHeader />
           <Stack as="ul" listStyleType="none" gap="0" p="0" m="0">
-            {rows
-              .filter((row) => row.state === 'logged')
-              .map((row) => (
-                <SetRow key={row.current?.id ?? row.n} row={row} loadType={loadType} />
-              ))}
+            {rows.map((row) => (
+              <SetRow key={row.current?.id ?? `pending-${row.n}`} row={row} loadType={loadType} />
+            ))}
           </Stack>
         </Stack>
       )}
