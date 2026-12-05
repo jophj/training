@@ -12,7 +12,7 @@ import {
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import {
@@ -25,15 +25,18 @@ import { db, type Exercise } from '../../db/schema';
 import { recentLabels } from '../../db/sessionRepo';
 import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
+import { moveItem } from '../../domain/lists';
 import { BackIcon, PlusIcon } from '../components/icons';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { insetBottom, insetTop } from '../theme/insets';
+import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
 
 const NO_LABELS: string[] = [];
 const NO_IDS: readonly string[] = [];
+const ADD_ROW = 'add-row';
 
 interface DraftSlot {
   /** React key: survives moves; a client id for a row that has no stored slot yet. */
@@ -72,26 +75,6 @@ function useLeave(): () => void {
     if (window.history.length > 1) window.history.back();
     else navigate('/workouts', { replace: true });
   };
-}
-
-function ExerciseRow({ exercise }: { exercise: Exercise | undefined }) {
-  return (
-    <Flex bg="bg.panel" borderRadius="2xl" px="4" py="2" minH="16" align="center">
-      <Stack gap="1" flex="1" minW="0">
-        <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
-          {exercise ? exercise.name : sessionCopy.card.unknownExercise}
-        </Text>
-        {exercise ? (
-          <Text fontSize="13px" color="fg.muted" truncate>
-            {exercisesCopy.search.meta(
-              equipmentLabel(exercise.equipment),
-              muscleLabel(exercise.primaryMuscle),
-            )}
-          </Text>
-        ) : null}
-      </Stack>
-    </Flex>
-  );
 }
 
 interface EditorFormProps {
@@ -134,6 +117,10 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const nameInput = useRef<HTMLInputElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const addRow = useRef<HTMLButtonElement>(null);
+  // Every row button by `${slot.key}:${button}`; focus is placed here after a move or remove.
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+  // Candidates for the next focus, in order of preference (a disabled button cannot take focus).
+  const [focusOrder, setFocusOrder] = useState<readonly string[] | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
   const saving = useRef(false);
 
@@ -152,6 +139,47 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   function setLabel(label: string) {
     setDraft((current) => ({ ...current, label, labelTouched: true }));
     setErrors((current) => ({ ...current, label: false }));
+  }
+
+  function registerButton(slotKey: string, button: RowButton) {
+    const id = `${slotKey}:${button}`;
+    return (element: HTMLButtonElement | null) => {
+      if (element) rowButtons.current.set(id, element);
+      else rowButtons.current.delete(id);
+    };
+  }
+
+  // Focus follows the edit once the new rows are rendered.
+  useEffect(() => {
+    if (focusOrder === null) return;
+    for (const id of focusOrder) {
+      const target = id === ADD_ROW ? addRow.current : rowButtons.current.get(id);
+      if (target && !target.disabled) {
+        target.focus();
+        break;
+      }
+    }
+    setFocusOrder(null);
+  }, [focusOrder]);
+
+  function moveSlot(index: number, direction: 'up' | 'down') {
+    const next = moveItem(draft.slots, index, direction);
+    const moved = draft.slots[index];
+    if (next === draft.slots || moved === undefined) return;
+    const position = next.indexOf(moved);
+    const name = known.get(moved.exerciseId)?.name ?? sessionCopy.card.unknownExercise;
+    setDraft((current) => ({ ...current, slots: [...next] }));
+    setAnnouncement(sessionCopy.reorder.moved(name, position + 1, next.length));
+    // The button that became disabled hands focus to the other arrow.
+    const other = direction === 'up' ? 'down' : 'up';
+    setFocusOrder([`${moved.key}:${direction}`, `${moved.key}:${other}`]);
+  }
+
+  function removeSlot(index: number) {
+    const next = draft.slots.filter((_, position) => position !== index);
+    const after = next[index] ?? next[index - 1];
+    setDraft((current) => ({ ...current, slots: next }));
+    setFocusOrder([after ? `${after.key}:remove` : ADD_ROW]);
   }
 
   async function onPick(exerciseId: string) {
@@ -394,9 +422,33 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
             </Text>
           ) : (
             <Stack gap="2">
-              {draft.slots.map((slot) => (
-                <ExerciseRow key={slot.key} exercise={known.get(slot.exerciseId)} />
-              ))}
+              {draft.slots.map((slot, index) => {
+                const exercise = known.get(slot.exerciseId);
+                return (
+                  <EditorExerciseRow
+                    key={slot.key}
+                    name={exercise ? exercise.name : sessionCopy.card.unknownExercise}
+                    meta={
+                      exercise
+                        ? exercisesCopy.search.meta(
+                            equipmentLabel(exercise.equipment),
+                            muscleLabel(exercise.primaryMuscle),
+                          )
+                        : null
+                    }
+                    index={index}
+                    total={draft.slots.length}
+                    highlighted={false}
+                    onMove={(direction) => moveSlot(index, direction)}
+                    onRemove={() => removeSlot(index)}
+                    buttonRefs={{
+                      up: registerButton(slot.key, 'up'),
+                      down: registerButton(slot.key, 'down'),
+                      remove: registerButton(slot.key, 'remove'),
+                    }}
+                  />
+                );
+              })}
             </Stack>
           )}
           <Field.Root invalid={errors.exercises}>

@@ -40,6 +40,7 @@ export const workoutsCopy = {
     exercisesEmpty: 'No exercises yet. Add the first one below.',
     addExercise: 'Add exercise',
     exercisesRequired: 'Add at least one exercise.',
+    remove: (name: string) => `Remove ${name}`,
     duplicate: (name: string) => `${name} is already in this workout.`,
     saveFailed: 'Workout not saved. Try again.',
     loadFailed: 'This workout could not be loaded. Restart the app to retry.',
