@@ -473,6 +473,40 @@ describe('saveSessionAsTemplate (TMPL-03)', () => {
     expect(new Set(rows[0]?.slots.map((slot) => slot.slotId)).size).toBe(3);
   });
 
+  it('labels an unlabeled session and the new workout with the workout name', async () => {
+    const database = await freshDb();
+    await database.sessions.add({ ...session('s1', 'finished', null), label: '', labelKey: '' });
+    await database.sessionExercises.add(card('c1', 's1', 'a', 0));
+
+    const outcome = await saveSessionAsTemplate(database, 's1', '  Pull  A ', () => 9000);
+
+    expect(outcome.kind).toBe('created');
+    const rows = await database.templates.toArray();
+    expect(rows[0]).toMatchObject({ name: 'Pull A', label: 'Pull A', labelKey: 'pull a' });
+    expect(await database.sessions.get('s1')).toMatchObject({
+      label: 'Pull A',
+      labelKey: 'pull a',
+    });
+  });
+
+  it('adopts the casing of an earlier session for an unlabeled session', async () => {
+    const database = await freshDb();
+    await database.sessions.bulkAdd([
+      { ...session('s1', 'finished', null), label: '', labelKey: '', startedAt: 5000 },
+      { ...session('old', 'finished', null), label: 'PULL A', labelKey: 'pull a', startedAt: 1000 },
+    ]);
+    await database.sessionExercises.add(card('c1', 's1', 'a', 0));
+
+    await saveSessionAsTemplate(database, 's1', 'pull a', () => 9000);
+
+    const rows = await database.templates.toArray();
+    expect(rows[0]).toMatchObject({ label: 'PULL A', labelKey: 'pull a' });
+    expect(await database.sessions.get('s1')).toMatchObject({
+      label: 'PULL A',
+      labelKey: 'pull a',
+    });
+  });
+
   it('refuses an active session', async () => {
     const database = await freshDb();
     await database.sessions.add(session('s1', 'active', null));

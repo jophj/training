@@ -55,6 +55,7 @@ export const volumeCopy = {
     toGoLabel: (kg: string) => `${kg} kg to go`,
     overLabel: (kg: string, label: string) => `${kg} kg more than last ${label}`,
     noBaseline: (label: string) => `No earlier ${label} session to compare.`,
+    noBaselineUnlabeled: 'Add a label from the session menu to compare with an earlier session.',
     bodyweightMissing: 'Bodyweight not set. Bodyweight sets count added load only.',
     error: 'Volume could not be calculated. Reopen the session to retry.',
   },

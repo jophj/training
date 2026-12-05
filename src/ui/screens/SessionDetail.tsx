@@ -21,6 +21,7 @@ import type { SessionCard } from '../../db/sessionRepo';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BackIcon, MoreIcon } from '../components/icons';
 import { formatStartTime, historyCopy } from '../copy/history';
+import { sessionCopy } from '../copy/session';
 import { formatSessionDate } from '../copy/volume';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
@@ -139,7 +140,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
               lineHeight="1.2"
               lineClamp="1"
             >
-              {session.label}
+              {sessionCopy.displayLabel(session.label)}
             </Heading>
             <Text fontSize="13px" color="fg.muted">
               {historyCopy.detail.meta(

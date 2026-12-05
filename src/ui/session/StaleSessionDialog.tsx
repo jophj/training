@@ -107,7 +107,10 @@ export function StaleSessionDialog({ view, now, onClose }: StaleSessionDialogPro
               <Dialog.Body p="0">
                 <Dialog.Description asChild>
                   <Text fontSize="16px" color="fg.muted" overflowWrap="anywhere">
-                    {sessionCopy.dialogs.stale.body(session.label, lastActivity)}
+                    {sessionCopy.dialogs.stale.body(
+                      sessionCopy.displayLabel(session.label),
+                      lastActivity,
+                    )}
                   </Text>
                 </Dialog.Description>
                 {failed && !discardOpen ? (

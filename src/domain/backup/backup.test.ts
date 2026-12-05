@@ -320,6 +320,25 @@ describe('export determinism and ordering', () => {
   });
 });
 
+describe('unlabeled sessions', () => {
+  it("exports a finished session with label '' and flattens it back unchanged", () => {
+    const data: AllData = {
+      ...emptyData(),
+      exercises: [customExercise('ex-a')],
+      sessions: [{ ...session('s-blank', 100), label: '', labelKey: '' }],
+      sessionExercises: [sessionExercise('sx-a', 's-blank', 'ex-a', 0)],
+      sets: [setEntry('set-1', 's-blank', 'sx-a', 'ex-a', 0)],
+    };
+
+    const json = JSON.parse(toBackupJson(buildBackup(data, EMPTY_INFO)));
+    const parsed = BackupSchema.parse(json);
+    const flat = flattenBackup(parsed);
+
+    expect(flat.sessions).toHaveLength(1);
+    expect(flat.sessions[0]).toMatchObject({ id: 's-blank', label: '', labelKey: '' });
+  });
+});
+
 // Each integrity case starts from this valid document and changes exactly one thing.
 function validBackup(): Json {
   const data: AllData = {

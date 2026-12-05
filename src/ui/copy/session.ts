@@ -1,22 +1,25 @@
-// Session, Train improvise block, Start sheet, card and dialog copy (02-UI-SPEC Copywriting
-// Contract). Neutral and descriptive: no praise, no exclamation marks. kg only; RIR only.
+// Session, Train improvise block, card and dialog copy (02-UI-SPEC Copywriting Contract). Neutral and descriptive: no praise, no exclamation marks. kg only; RIR only.
 
 function setCountText(n: number): string {
   return n === 1 ? '1 set' : `${n} sets`;
 }
 
+/** The neutral title of a session without a label. */
+const UNTITLED = 'Workout';
+
 export const sessionCopy = {
+  untitled: UNTITLED,
+  /** The label a session is shown under: '' (no label) reads as the neutral title. */
+  displayLabel: (label: string) => (label === '' ? UNTITLED : label),
   train: {
-    improviseLabel: 'Improvise — start with any exercise',
-    improviseField: 'Bench press, squat, row…',
-    improviseName: 'Start an improvised session',
+    improviseLabel: 'Improvise — add exercises as you go',
+    improviseName: 'Start session',
     activeHeading: 'Active session',
     activeMeta: (label: string, sets: number, minutes: number) =>
       `${label} · ${setCountText(sets)} · ${minutes} min`,
     resume: 'Resume session',
   },
   start: {
-    title: 'Start session',
     labelField: 'Session label',
     labelPlaceholder: 'Push, Pull, Legs…',
     recentLabels: 'Recent labels',
@@ -31,6 +34,14 @@ export const sessionCopy = {
     finish: 'Finish session',
     menu: 'Session menu',
     discard: 'Discard session',
+    addLabel: 'Add label',
+    changeLabel: 'Change label',
+  },
+  /** The live-session label sheet; the field label, hint and recent heading are `start.*`. */
+  label: {
+    helper: 'Sessions with the same label are compared. Leave empty for no label.',
+    save: 'Save label',
+    failed: 'Label not saved. Try again.',
   },
   setCount: setCountText,
   /** The live-session reorder sheet; `moveUp`, `moveDown` and `moved` are shared with the editor. */

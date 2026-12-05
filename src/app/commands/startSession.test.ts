@@ -96,13 +96,36 @@ describe('startSession', () => {
     ]);
   });
 
-  it('refuses a label of only whitespace and writes nothing', async () => {
+  it('starts an unlabeled, empty session when no input is given', async () => {
+    const database = await freshDb();
+
+    const outcome = await startSession(database);
+
+    expect(outcome.kind).toBe('started');
+    const sessions = await database.sessions.toArray();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ label: '', labelKey: '', status: 'active' });
+    expect(await counts(database)).toEqual({ sessions: 1, sessionExercises: 0 });
+  });
+
+  it('stores a label of only whitespace as an unlabeled session', async () => {
     const database = await freshDb();
 
     const outcome = await startSession(database, { label: '  ', exerciseId: 'ex1' });
 
-    expect(outcome).toEqual({ kind: 'invalid_label' });
-    expect(await counts(database)).toEqual({ sessions: 0, sessionExercises: 0 });
+    expect(outcome.kind).toBe('started');
+    const started = await database.sessions.where('status').equals('active').first();
+    expect(started).toMatchObject({ label: '', labelKey: '' });
+  });
+
+  it('keeps an unlabeled start unlabeled when earlier unlabeled sessions exist', async () => {
+    const database = await freshDb();
+    await database.sessions.bulkPut([session('s1', '', 1000), session('s2', '  ', 2000)]);
+
+    await startSession(database);
+
+    const started = await database.sessions.where('status').equals('active').first();
+    expect(started).toMatchObject({ label: '', labelKey: '' });
   });
 
   it("stores ' push ' as 'Push' when an earlier session was labelled 'Push'", async () => {
@@ -188,6 +211,13 @@ describe('recentLabels', () => {
     ]);
 
     expect(await recentLabels(database)).toEqual(['push', 'Pull', 'Legs']);
+  });
+
+  it('skips unlabeled sessions', async () => {
+    const database = await freshDb();
+    await database.sessions.bulkPut([session('s1', 'Push', 1000), session('s2', '', 2000)]);
+
+    expect(await recentLabels(database)).toEqual(['Push']);
   });
 
   it('returns at most 8 labels', async () => {

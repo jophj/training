@@ -1,3 +1,4 @@
+import { newestWithKey } from '../../db/labelRepo';
 import type { TemplateSlot, TrainingDb } from '../../db/schema';
 import { newId } from '../../domain/ids';
 import { cleanLabel, normalizeKey } from '../../domain/keys';
@@ -199,6 +200,9 @@ export type SaveSessionAsTemplateOutcome =
 /**
  * Saves a finished session as a workout (D-38): every card in order, zero-set cards included, a
  * repeated exercise kept once, fresh slotIds, the label and its key copied from the session. An
+ * unlabeled session (labelKey '') has no label to copy: the workout name becomes the label of the
+ * new workout and of that session (written in the same transaction, with the casing of an earlier
+ * session of that key), so the next session started from the workout compares against it. An
  * active session is refused: its cards are still changing.
  */
 export async function saveSessionAsTemplate(
@@ -233,13 +237,20 @@ export async function saveSessionAsTemplate(
         }
         if (slots.length === 0) return { kind: 'no_exercises' };
 
+        let { label, labelKey } = session;
+        if (labelKey === '') {
+          labelKey = normalizeKey(cleanName);
+          label = (await newestWithKey(database, labelKey, sessionId))?.label ?? cleanName;
+          await database.sessions.update(sessionId, { label, labelKey });
+        }
+
         const stamp = now();
         const templateId = newId();
         await database.templates.add({
           id: templateId,
           name: cleanName,
-          label: session.label,
-          labelKey: session.labelKey,
+          label,
+          labelKey,
           slots,
           createdAt: stamp,
           updatedAt: stamp,

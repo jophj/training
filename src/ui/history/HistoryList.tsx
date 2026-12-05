@@ -7,6 +7,7 @@ import { db } from '../../db/schema';
 import { wholeKg } from '../../domain/stats/volume';
 import { ChevronRightIcon } from '../components/icons';
 import { historyCopy } from '../copy/history';
+import { sessionCopy } from '../copy/session';
 import { formatSessionDate, formatVolumeKg } from '../copy/volume';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
@@ -41,7 +42,7 @@ function HistoryRow({ summary }: { summary: HistorySummary }) {
             {formatSessionDate(session.localDate)}
           </Text>
           <Text fontSize="16px" color="fg.muted" minW="0" truncate>
-            {session.label}
+            {sessionCopy.displayLabel(session.label)}
           </Text>
         </HStack>
         <Text fontSize="13px" color="fg.muted">

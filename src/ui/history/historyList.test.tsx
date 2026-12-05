@@ -11,6 +11,7 @@ import {
 } from '../../db/schema';
 import { App } from '../App';
 import { historyCopy } from '../copy/history';
+import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
 import { render } from '../test/render';
 
@@ -205,6 +206,15 @@ describe('History list on the Workouts tab (HIST-01)', () => {
     expect(second?.textContent).toContain('Push');
     expect(second?.textContent).toContain('2,400 kg · 5 sets · 30 min');
     expect(screen.queryByText('Legs')).toBeNull();
+  });
+
+  it("shows 'Workout' for a finished unlabeled session", async () => {
+    await seedSession(session('blank-1', { label: '', labelKey: '' }), 4);
+
+    render(<App />);
+
+    await waitFor(() => expect(historyRows()).toHaveLength(1), { timeout: 5000 });
+    expect(historyRows()[0]?.textContent).toContain(sessionCopy.untitled);
   });
 
   it('opens the session detail from a row', async () => {

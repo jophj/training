@@ -19,13 +19,15 @@ function newerThan(a: Session, b: Session): boolean {
  * at least one working set. The excluded (active) session and unfinished sessions never count, and
  * a warm-up-only session is skipped so the baseline is never trivially zero. Newest is by
  * `startedAt`, equal values by id, as `newerThan` in exerciseRepo does. Null when none qualifies.
- * Throws on Dexie errors; callers catch.
+ * An unlabeled session (labelKey '') has no baseline, so unlabeled sessions are never compared
+ * with each other. Throws on Dexie errors; callers catch.
  */
 export async function findBaseline(
   database: TrainingDb,
   labelKey: string,
   excludeSessionId: string,
 ): Promise<Baseline | null> {
+  if (labelKey === '') return null;
   const candidates = await database.sessions
     .where('[labelKey+startedAt]')
     .between([labelKey, Dexie.minKey], [labelKey, Dexie.maxKey])

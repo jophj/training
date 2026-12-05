@@ -4,6 +4,7 @@ import { formatKg, formatRir } from '../src/domain/units';
 import { loggingCopy } from '../src/ui/copy/logging';
 import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
+import { volumeCopy } from '../src/ui/copy/volume';
 
 // The whole improvised-workout flow in a touch-emulated mobile browser with the network down
 // (PLAT-02, SESS-10, success criteria 1, 2 and 4 as far as a browser can show them): start, log
@@ -45,13 +46,19 @@ async function wheelValue(page: Page, name: string): Promise<number> {
   return Number(value);
 }
 
-/** Start sheet: label, then an exercise found by typing and picked from the results. */
+/** One-tap start, the label through the session menu, then an exercise found by typing. */
 async function startSession(page: Page, label: string, query: string) {
-  await page.getByRole('button', { name: sessionCopy.train.improviseName }).tap();
-  await page.getByLabel(sessionCopy.start.labelField).fill(label);
+  await page.getByRole('button', { name: sessionCopy.train.improviseName, exact: true }).tap();
+  await expect(page).toHaveURL(/#\/session$/);
+  await page.getByRole('button', { name: sessionCopy.header.menu }).tap();
+  await page.getByRole('menuitem', { name: sessionCopy.header.addLabel }).tap();
+  const labelField = page.getByLabel(sessionCopy.start.labelField);
+  await labelField.fill(label);
+  await page.getByRole('button', { name: sessionCopy.label.save }).tap();
+  await expect(labelField).toHaveCount(0);
+  await page.getByRole('button', { name: sessionCopy.card.add }).tap();
   await page.getByRole('textbox', { name: sessionCopy.start.exerciseField }).fill(query);
   await page.getByRole('button', { name: new RegExp(`^${EXERCISE}`) }).tap();
-  await expect(page).toHaveURL(/#\/session$/);
 }
 
 async function openLogSheet(page: Page, n: number) {
@@ -71,7 +78,7 @@ test('offline: start, log, reload, finish and start again with the same label (S
   await waitForServiceWorkerControl(page);
   await context.setOffline(true);
 
-  // Start: label 'Push', a bundled exercise found by typing.
+  // Start: one tap, then the label 'Push' and a bundled exercise found by typing.
   await startSession(page, 'Push', 'bench');
   await expect(page.getByRole('heading', { level: 1, name: 'Push' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: EXERCISE })).toBeVisible();
@@ -163,4 +170,28 @@ test('offline: start, log, reload, finish and start again with the same label (S
   expect(metrics.pageScrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
 
   await context.setOffline(false);
+});
+
+test('one tap starts an unlabeled session and exercises are added on the fly', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: sessionCopy.train.improviseName, exact: true }).tap();
+
+  await expect(page).toHaveURL(/#\/session$/);
+  await expect(page.getByRole('heading', { level: 1, name: sessionCopy.untitled })).toBeVisible();
+  await expect(page.getByText(volumeCopy.session.noBaselineUnlabeled)).toBeVisible();
+
+  await page.getByRole('button', { name: sessionCopy.card.add }).tap();
+  await page.getByRole('textbox', { name: sessionCopy.start.exerciseField }).fill('bench');
+  await page.getByRole('button', { name: new RegExp(`^${EXERCISE}`) }).tap();
+  await expect(page.getByRole('heading', { level: 2, name: EXERCISE })).toBeVisible();
+
+  await openLogSheet(page, 1);
+  await sheetLogButton(page).tap();
+  await expect(setRows(page)).toHaveCount(1);
+
+  await page.getByRole('button', { name: sessionCopy.header.finish }).tap();
+  const dialog = page.getByRole('dialog', { name: sessionCopy.dialogs.finish.title });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
 });
