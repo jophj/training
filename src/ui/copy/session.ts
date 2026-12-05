@@ -74,6 +74,7 @@ export const sessionCopy = {
     countAsBodyweight: 'Count as bodyweight',
     loadTypeAnnounce: (name: string, bodyweight: boolean) =>
       bodyweight ? `${name} counts as bodyweight.` : `${name} counts as external load.`,
+    loadTypeFailed: 'Load type was not changed. Try again.',
     add: 'Add exercise',
     unknownExercise: 'Unknown exercise',
     addFailed: 'Exercise could not be added. Try again.',

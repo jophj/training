@@ -68,6 +68,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const name = cardName(card);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [loadTypeError, setLoadTypeError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const logButton = useRef<HTMLButtonElement>(null);
   const comparison = useExerciseComparison(card);
@@ -85,8 +86,12 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
     if (exerciseId === undefined) return;
     const outcome = await setLoadType(db, exerciseId, bodyweight ? 'bodyweight' : 'external');
     if (outcome === 'updated') {
+      setLoadTypeError(null);
       void requestBackup('history-edit');
       setAnnouncement(sessionCopy.card.loadTypeAnnounce(name, bodyweight));
+    } else {
+      // 'failed' and 'not_found' both leave the exercise as it was: say so, never close silently.
+      setLoadTypeError(sessionCopy.card.loadTypeFailed);
     }
   }
 
@@ -266,6 +271,11 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
       >
         {sessionCopy.card.logSet(nextSetIndex(card.sets) + 1)}
       </Button>
+      {loadTypeError !== null ? (
+        <Text fontSize="13px" color="danger.fg" role="alert">
+          {loadTypeError}
+        </Text>
+      ) : null}
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
       <LogSetSheet
         open={sheetOpen}

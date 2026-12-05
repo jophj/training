@@ -306,6 +306,7 @@ describe('Count as bodyweight (EXER-04)', () => {
 
   afterEach(async () => {
     cleanup();
+    vi.restoreAllMocks();
     window.location.hash = '#/';
     await clearTables();
   });
@@ -359,6 +360,37 @@ describe('Count as bodyweight (EXER-04)', () => {
     expect(requestBackup).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Test Press counts as external load.')).toBeTruthy();
   });
+
+  /** Makes only the load-type transaction (rw on the exercises table) fail or find no row. */
+  function breakLoadTypeTransaction(outcome: 'reject' | 'not_found') {
+    const original = db.transaction.bind(db) as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(db, 'transaction').mockImplementation(((...args: unknown[]) => {
+      const isLoadType = args[0] === 'rw' && args[1] === db.exercises && args.length === 3;
+      if (!isLoadType) return original(...args);
+      return outcome === 'reject' ? Promise.reject(new Error('x')) : Promise.resolve('not_found');
+    }) as unknown as typeof db.transaction);
+  }
+
+  it.each(['reject', 'not_found'] as const)(
+    'shows a failure line and keeps the load type when the change ends as %s (IN-01)',
+    async (outcome) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await seedActiveSession([PRESS.id]);
+      render(<App />);
+      await openExerciseMenu();
+      const item = await screen.findByRole('menuitemcheckbox', {
+        name: sessionCopy.card.countAsBodyweight,
+      });
+      breakLoadTypeTransaction(outcome);
+      fireEvent.click(item);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(sessionCopy.card.loadTypeFailed);
+      expect(sessionCopy.card.loadTypeFailed).toBe('Load type was not changed. Try again.');
+      expect((await db.exercises.get(PRESS.id))?.loadType).toBe('external');
+      expect(requestBackup).not.toHaveBeenCalled();
+    },
+  );
 
   it('closes the Exercise menu with Back and changes nothing', async () => {
     await seedActiveSession([PRESS.id]);
