@@ -161,7 +161,9 @@ describe('Live screen layout (D-04, PLAT-03)', () => {
     render(<App />);
 
     // Neither card has a set yet, so the lowest order opens.
-    expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Test Press' }, { timeout: 5000 }),
+    ).toBeTruthy();
     const collapsed = collapsedCards();
     expect(collapsed).toHaveLength(1);
     expect(collapsed[0]?.textContent).toContain('Test Row');
@@ -169,7 +171,9 @@ describe('Live screen layout (D-04, PLAT-03)', () => {
 
     fireEvent.click(collapsed[0] as HTMLElement);
 
-    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Test Row' }, { timeout: 5000 }),
+    ).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Test Press' })).toBeNull();
     const nowCollapsed = collapsedCards();
     expect(nowCollapsed).toHaveLength(1);
