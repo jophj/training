@@ -5,6 +5,7 @@ import { useHashLocation } from 'wouter/use-hash-location';
 import { installBackButton } from '../platform/backButton';
 import { TabLayout } from './components/TabLayout';
 import { Session } from './screens/Session';
+import { SessionDetail } from './screens/SessionDetail';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Train } from './screens/Train';
@@ -55,6 +56,7 @@ export function App() {
         <Route path="/session" component={Session} />
         <Route path="/workouts/new" component={WorkoutEditor} />
         <Route path="/workouts/:templateId" component={WorkoutEditor} />
+        <Route path="/history/:sessionId" component={SessionDetail} />
         <Route>
           <TabLayout>
             <Switch>

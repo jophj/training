@@ -1,6 +1,14 @@
-import { loadTypeLookup, type SessionFigures, sessionFigures } from '../domain/history/figures';
+import {
+  loadTypeLookup,
+  type SessionFigures,
+  sessionBodyweightCentikg,
+  sessionFigures,
+  volumeOf,
+  workingSetCount,
+} from '../domain/history/figures';
 import { loadBodyweights } from './comparisonRepo';
 import type { Session, SetEntry, TrainingDb } from './schema';
+import { loadSessionView, type SessionView } from './sessionRepo';
 
 // History read models (04-04). Figures are computed on every read from the session's sets, never
 // stored on a row, so a history edit changes every surface at once (D-24, D-33).
@@ -59,4 +67,51 @@ export async function lastFinishedSession(database: TrainingDb): Promise<History
   }
   const [summary] = await summarizeSessions(database, [newest]);
   return summary ?? null;
+}
+
+/** Everything the history detail shows for one session. */
+export type SessionDetailData = {
+  view: SessionView;
+  figures: SessionFigures;
+  /** Working-set count and volume of each card, by session exercise id. */
+  cardFigures: Map<string, { workingSets: number; volumeCentikg: number }>;
+  /** The saved workout the session started from; null when none, or when it no longer exists. */
+  workoutName: string | null;
+};
+
+/**
+ * One session with its cards and figures, read in one pass (04-07). Null when the session does not
+ * exist. Card figures use the session's own bodyweight and each card's exercise load type, so a
+ * card's volume adds up to the session's. Throws on Dexie errors; callers catch.
+ */
+export async function loadSessionDetail(
+  database: TrainingDb,
+  sessionId: string,
+): Promise<SessionDetailData | null> {
+  const view = await loadSessionView(database, sessionId);
+  if (view === null) {
+    return null;
+  }
+  const { session, cards } = view;
+  const bodyweights = await loadBodyweights(database);
+  const loadTypeOf = loadTypeLookup(cards.map((card) => card.exercise));
+  const bodyweight = sessionBodyweightCentikg(session, bodyweights);
+  const sets = cards.flatMap((card) => card.sets);
+  const cardFigures = new Map<string, { workingSets: number; volumeCentikg: number }>();
+  for (const card of cards) {
+    cardFigures.set(card.sessionExercise.id, {
+      workingSets: workingSetCount(card.sets),
+      volumeCentikg: volumeOf(card.sets, loadTypeOf, bodyweight),
+    });
+  }
+  const template =
+    session.sourceTemplateId === null
+      ? undefined
+      : await database.templates.get(session.sourceTemplateId);
+  return {
+    view,
+    figures: sessionFigures({ session, sets, loadTypeOf, bodyweights }),
+    cardFigures,
+    workoutName: template?.name ?? null,
+  };
 }
