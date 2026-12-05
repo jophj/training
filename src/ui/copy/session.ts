@@ -41,11 +41,31 @@ export const sessionCopy = {
       kg: 'KG',
       reps: 'REPS',
       rir: 'RIR',
+      last: 'LAST',
     },
     tags: {
       warmup: 'Warm-up',
       drop: 'Drop',
     },
+    /** Marker under the set number of this session's warm-up or drop set. */
+    markers: {
+      warmup: 'W',
+      drop: 'D',
+    },
+    /** Prefix of the LAST cell's second line for a last-time warm-up or drop set. */
+    lastPrefix: {
+      warmup: 'W · ',
+      drop: 'D · ',
+    },
+    lastLoadReps: (load: string, reps: number) => `${load}×${reps}`,
+    lastRir: (rir: string) => `RIR ${rir}`,
+    /** `load` is '80 kg' for an external load and 'BW+10' for a bodyweight exercise. */
+    lastA11y: (load: string, reps: number, rir: string, kind: 'normal' | 'warmup' | 'drop') =>
+      `Last time: ${load} × ${reps}, RIR ${rir}${
+        kind === 'warmup' ? ', warm-up' : kind === 'drop' ? ', drop set' : ''
+      }`,
+    pendingRow: (n: number) => `Set ${n}, not logged`,
+    nextSet: 'Next set',
     logged: 'Logged',
     logSet: (n: number) => `Log set ${n}`,
     swap: 'Swap exercise',
