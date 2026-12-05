@@ -19,7 +19,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **SESS-08**: User can remove an exercise from the current session
 - [x] **SESS-09**: User can reorder exercises in the current session
 - [x] **SESS-10**: Every logged set is saved immediately. If the app is killed or the phone restarts, reopening the app returns to the active session with no sets lost.
-- [ ] **SESS-11**: The screen stays awake during an active session (setting to turn this off)
+- [x] **SESS-11**: The screen stays awake during an active session (setting to turn this off)
 - [x] **SESS-12**: User can finish a session. Its duration is measured to the last logged set.
 - [x] **SESS-13**: When finishing a session started from a saved workout that was modified, user is offered per-change toggles to update the saved workout. The default is to keep the workout as it is.
 
@@ -30,7 +30,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
 - [x] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
 - [x] **LOG-05**: A rest timer starts automatically after a set is logged and shows the correct remaining time after the app is backgrounded and reopened
-- [ ] **LOG-06**: On Android, when rest ends, the user gets a notification/vibration even with the screen locked
+- [x] **LOG-06**: On Android, when rest ends, the user gets a notification/vibration even with the screen locked
 
 ### Exercises
 
@@ -135,7 +135,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SESS-08 | Phase 2 | Complete |
 | SESS-09 | Phase 4 | Complete |
 | SESS-10 | Phase 2 | Complete |
-| SESS-11 | Phase 3 | Pending |
+| SESS-11 | Phase 3 | Complete |
 | SESS-12 | Phase 2 | Complete |
 | SESS-13 | Phase 4 | Complete |
 | LOG-01 | Phase 2 | Complete |
@@ -143,7 +143,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOG-03 | Phase 2 | Complete |
 | LOG-04 | Phase 3 | Complete |
 | LOG-05 | Phase 3 | Complete |
-| LOG-06 | Phase 3 | Pending |
+| LOG-06 | Phase 3 | Complete |
 | EXER-01 | Phase 2 | Complete |
 | EXER-02 | Phase 2 | Complete |
 | EXER-03 | Phase 2 | Complete |
