@@ -10,6 +10,7 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { LastSessionCard } from '../history/LastSessionCard';
 import { useNow } from '../hooks/useNow';
 import { StartSheet } from '../session/StartSheet';
 import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
@@ -117,6 +118,7 @@ export function Train() {
       {active === null ? <ImproviseBlock /> : null}
       {active !== null && active !== LOADING ? <ActiveSessionCard view={active} /> : null}
       <SavedWorkoutList />
+      <LastSessionCard />
       {sessionCount === 0 ? (
         <SectionCard>
           <Text fontSize="14px" color="fg.muted">
