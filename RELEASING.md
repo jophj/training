@@ -120,12 +120,29 @@ GitHub owner is served from the same `<owner>.github.io` origin, so any page on 
 this PWA's browser storage. Host nothing untrusted under the same account. Moving the PWA to a custom
 domain later gives it a new, empty origin: export from the old address and import at the new one.
 
+The demo at `/training/demo/` shares that origin. It keeps its data in its own IndexedDB database,
+`training-demo`; the live database `training` is never opened by the demo. It has its own service
+worker and manifest scope, `/training/demo/`. The live worker excludes `/training/demo/` from its
+navigation fallback, so it never answers a demo page with the live app.
+
+Known limitation: when a live-app update activates in a browser, workbox's outdated-cache cleanup
+also removes the demo's offline cache, because the demo's cache name contains the live scope. The
+demo then loads from the network until its next deploy. The live app is not affected.
+
+An export made in the demo is a normal backup file. Importing it into the live app replaces the
+live data with sample data. The demo is marked by the 'Training Demo' title and a 'Demo' label in
+every screen header.
+
 ## PWA deploy
 
 `.github/workflows/pages.yml` runs on every push to `main` (and on manual dispatch): `npm ci`,
-`npm run check`, the PWA build with `PWA_BASE=/training/`, then the GitHub Pages deploy. It uses no
-repository secrets and never builds or signs the APK. In the repository settings, Pages must use
-"GitHub Actions" as its source.
+`npm run check`, `npm run build:pages` with `PWA_BASE=/training/` (the standard build, the demo
+build and `scripts/check-pages-build.mjs`), then the GitHub Pages deploy of `dist` with `dist/demo`
+inside. It uses no repository secrets and never builds or signs the APK. In the repository
+settings, Pages must use "GitHub Actions" as its source.
+
+To try both locally: `npm run build:pages && npm run preview`, then open `/training/` and
+`/training/demo/`.
 
 ## Replacing the placeholder icon
 

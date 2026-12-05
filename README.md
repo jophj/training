@@ -7,6 +7,9 @@ import. One web codebase, shipped as an installable PWA and wrapped as an Androi
 
 Live app: https://jophj.github.io/training/
 
+Demo: https://jophj.github.io/training/demo/ is the same app with sample data. It keeps its data
+in its own browser database, separate from the live app.
+
 <p>
   <img src="docs/screenshots/train.png" alt="Train tab with saved workouts and the last session" width="260">
   <img src="docs/screenshots/workouts.png" alt="Workouts tab with saved workouts and history" width="260">
@@ -26,15 +29,16 @@ npm run test:e2e   # Playwright against a production build (run npm run e2e:inst
 
 ### Seed data
 
-The dev server seeds sample data into an empty database on first load: eight weeks of a
-push / pull / legs split, three saved workouts and a bodyweight series (`src/db/devSeed.ts`). It is
-dev-only: production and Android builds never contain it, and it never writes into a database that
-already has sessions, workouts or bodyweights. Add `?noseed` to the URL to skip it. To start over,
-clear the site data for `127.0.0.1:5180` in the browser.
+The dev server and the demo build seed sample data into an empty database on first load: eight
+weeks of a push / pull / legs split, three saved workouts and a bodyweight series
+(`src/db/devSeed.ts`). The standard production and Android builds never contain it, and
+`npm run build:pages` checks that. It never writes into a database that already has sessions,
+workouts or bodyweights. Add `?noseed` to the URL to skip it. To start over, clear the site data
+for `127.0.0.1:5180` in the browser (dev server) or delete the `training-demo` database (demo).
 
 ### Screenshots
 
-The screenshots above are generated from the seed data and must stay current. After any visible UI
+The screenshots above are generated from the seed data on the dev server and must stay current. After any visible UI
 change, regenerate them and commit the result:
 
 ```sh
@@ -46,5 +50,8 @@ The shots are defined in `screenshots/readme.spec.ts`.
 ## Build and deploy
 
 - `npm run build` builds the PWA for the `/training/` base path (GitHub Pages project site, hash routing).
-- Pushing to `main` deploys it to GitHub Pages through `.github/workflows/pages.yml`.
+- `npm run build:demo` builds the demo into `dist/demo` for the `/training/demo/` base path.
+- `npm run build:pages` runs both builds and then checks that the standard build has no sample
+  seed and the demo build has it. The Pages workflow runs this.
+- Pushing to `main` deploys both through `.github/workflows/pages.yml`.
 - `npm run build:android` builds the bundle served inside the Capacitor Android app.

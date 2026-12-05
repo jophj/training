@@ -12,10 +12,15 @@ import type {
 } from './schema';
 
 /**
- * Development-only sample data. main.tsx calls this only when import.meta.env.DEV is true, so the
- * call (and this module) is dead code in production and Android builds. It writes nothing unless
- * the database holds no session, no template and no bodyweight yet, so real data is never mixed
- * with sample data. Reset with: indexedDB.deleteDatabase('training') in the dev origin.
+ * Sample data for the dev server and for the demo build (__DEMO__, published at /training/demo/).
+ * main.tsx imports this module only behind `import.meta.env.DEV || __DEMO__`, so the standard PWA
+ * and Android builds do not contain it, and scripts/check-pages-build.mjs fails the Pages build if
+ * they do. It writes nothing unless the database holds no session, no template and no bodyweight
+ * yet, so real data is never mixed with sample data. Reset with
+ * indexedDB.deleteDatabase('training') on the dev server, or 'training-demo' in the demo.
+ *
+ * The console.error literal near the end of this file is the bundle marker that
+ * scripts/check-pages-build.mjs searches for. Keep the two in sync.
  */
 
 interface Lift {
