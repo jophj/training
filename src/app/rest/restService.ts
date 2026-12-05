@@ -6,7 +6,7 @@ import {
   parseRestTimerRow,
   type RestTimerRow,
 } from '../../domain/session/restTimer';
-import { type RestAlertsPort, restAlerts } from '../../platform/restAlerts';
+import { type RestAlertStatus, type RestAlertsPort, restAlerts } from '../../platform/restAlerts';
 import { restCopy } from '../../ui/copy/rest';
 
 export interface RestServiceDeps {
@@ -26,9 +26,24 @@ export interface RestService {
   hide(): Promise<void>;
   /** Clears the timer (the session ended or another owner took over). */
   clear(): Promise<void>;
+  /**
+   * Brings the stored timer and the system alert in line with the active session: a timer of any
+   * other session (or none active) is deleted with its alert; a timer still running gets its alert
+   * set again; a timer already over gets none. `null` means no session is active. Never rejects.
+   */
+  reconcile(activeSessionId: string | null): Promise<void>;
   /** 'native' when a system alert is pending for the current rest, so the app does not vibrate itself. */
   alertMode(): 'native' | 'none';
+  /** Re-reads notification permission and exact-alarm state from the port. Never rejects. */
+  refreshAlertStatus(): Promise<void>;
+  /** The last status read, or null before the first read finished. */
+  getAlertStatus(): RestAlertStatus | null;
+  /** Calls `listener` whenever the status read changes. Returns the unsubscribe function. */
+  subscribeAlertStatus(listener: () => void): () => void;
 }
+
+/** An alert is only worth setting when the end is more than this far away (matches the port). */
+const MIN_LEAD_MS = 1000;
 
 function reportFailure(error: unknown) {
   // The error name only, never data.
@@ -49,6 +64,8 @@ export function createRestService({
   now = () => Date.now(),
 }: RestServiceDeps): RestService {
   let mode: 'native' | 'none' = 'none';
+  let status: RestAlertStatus | null = null;
+  const listeners = new Set<() => void>();
   // Alert calls run one after another: two overlapping cancel-then-schedule pairs could otherwise
   // leave the alert of the older rest pending.
   let alertQueue: Promise<unknown> = Promise.resolve();
@@ -134,13 +151,61 @@ export function createRestService({
     }
   }
 
+  async function reconcile(activeSessionId: string | null): Promise<void> {
+    try {
+      // Read and delete in one transaction, so a rest started between the two is never deleted.
+      const { row, orphaned } = await database.transaction('rw', database.meta, async () => {
+        const stored = parseRestTimerRow((await database.meta.get('restTimer'))?.value);
+        if (stored !== null && stored.sessionId !== activeSessionId) {
+          await database.meta.delete('restTimer');
+          return { row: stored, orphaned: true };
+        }
+        return { row: stored, orphaned: false };
+      });
+      if (row === null) return;
+      if (orphaned) {
+        await dropAlert();
+        return;
+      }
+      if (row.endsAt > now() + MIN_LEAD_MS) {
+        await enqueue(() => alerts.cancel());
+        await setAlert(row, (await database.sets.get(row.setId))?.exerciseId);
+      } else {
+        // Over, or about to be: no new alert, the bar shows the overtime.
+        mode = 'none';
+      }
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+
+  async function refreshAlertStatus(): Promise<void> {
+    try {
+      const next = await alerts.status();
+      if (status?.display === next.display && status.exact === next.exact) return;
+      status = next;
+      for (const listener of [...listeners]) listener();
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+
   return {
     start,
     adjust,
     skip: remove,
     hide: remove,
     clear: remove,
+    reconcile,
     alertMode: () => mode,
+    refreshAlertStatus,
+    getAlertStatus: () => status,
+    subscribeAlertStatus(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }
 

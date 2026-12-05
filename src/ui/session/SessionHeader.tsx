@@ -5,6 +5,7 @@ import { useLocation } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import { discardSession } from '../../app/commands/discardSession';
 import { finishSession } from '../../app/commands/finishSession';
+import { appRestService } from '../../app/rest/restService';
 import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
 import { DEFAULT_SESSION_SETTINGS, loadSessionSettings, saveSetting } from '../../db/settingsRepo';
@@ -61,6 +62,11 @@ export function SessionHeader({ view }: { view: SessionView }) {
     if (outcome.kind === 'finished') {
       void requestBackup('session-finished');
     }
+    // The timer and its system alert go with the session. A session that was not active any more
+    // keeps them; the runtime's reconcile removes an orphaned row.
+    if (outcome.kind === 'finished' || outcome.kind === 'discarded') {
+      await appRestService.clear();
+    }
     navigate('/', { replace: true });
   }
 
@@ -70,6 +76,9 @@ export function SessionHeader({ view }: { view: SessionView }) {
     if (outcome.kind === 'failed') {
       setFailed(true);
       return;
+    }
+    if (outcome.kind === 'discarded') {
+      await appRestService.clear();
     }
     navigate('/', { replace: true });
   }

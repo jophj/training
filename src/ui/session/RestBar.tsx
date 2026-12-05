@@ -17,7 +17,7 @@ const LIVE_CROSSING_MS = 2000;
  * while a rest runs or within ten minutes after it ended.
  *
  * The end vibrates once, and only when this component watched the same rest cross its end while
- * the page was visible. A bar that mounts on an ended rest, a wake long after the end and a
+ * the page was visible and no native alert is pending for it. A bar that mounts on an ended rest, a wake long after the end and a
  * -30s that moves the end to now (a different endsAt) all stay silent.
  */
 export function RestBar({ state }: { state: RestTimerState }) {
@@ -45,7 +45,8 @@ export function RestBar({ state }: { state: RestTimerState }) {
       document.visibilityState === 'visible'
     ) {
       firedFor.current = endsAt;
-      hapticRestEnd();
+      // A pending native alert vibrates the phone itself; the app adds no vibration of its own.
+      if (appRestService.alertMode() !== 'native') hapticRestEnd();
       setAnnouncement(restCopy.ended);
     }
   }, [phase.kind, endsAt, now]);
