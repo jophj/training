@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Session, type SetEntry } from '../../db/schema';
+import { DEFAULT_STATS_SETTINGS } from '../../db/settingsRepo';
 import { loadStatsInput } from '../../db/statsRepo';
 import { loadWindowStart, weekStart } from '../../domain/stats/weeks';
 import { App } from '../App';
@@ -14,7 +15,18 @@ import { readStatsScroll, resetStatsView, saveStatsScroll } from './viewState';
 
 // The loader is the real one unless a case sets `override`, so a pending or failing query can be
 // simulated while every other case reads the fake-indexeddb database.
-const mocks = vi.hoisted(() => ({ override: null as null | (() => Promise<unknown>) }));
+const mocks = vi.hoisted(() => ({
+  override: null as null | (() => Promise<unknown>),
+  settingsOverride: null as null | (() => Promise<unknown>),
+}));
+vi.mock('../../db/settingsRepo', async (importActual) => {
+  const actual = await importActual<typeof import('../../db/settingsRepo')>();
+  return {
+    ...actual,
+    loadStatsSettings: (...args: Parameters<typeof actual.loadStatsSettings>) =>
+      mocks.settingsOverride ? mocks.settingsOverride() : actual.loadStatsSettings(...args),
+  };
+});
 vi.mock('../../db/statsRepo', async (importActual) => {
   const actual = await importActual<typeof import('../../db/statsRepo')>();
   return {
@@ -90,6 +102,7 @@ async function clearTrainingRows() {
 describe('Stats screen', () => {
   beforeEach(async () => {
     mocks.override = null;
+    mocks.settingsOverride = null;
     resetStatsView();
     window.location.hash = '#/stats';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
@@ -101,6 +114,7 @@ describe('Stats screen', () => {
   afterEach(async () => {
     cleanup();
     mocks.override = null;
+    mocks.settingsOverride = null;
     vi.useRealTimers();
     window.location.hash = '#/';
     await clearTrainingRows();
@@ -294,6 +308,64 @@ describe('Stats screen', () => {
 
     expect(await screen.findByText(statsCopy.weeklyVolume.title)).toBeTruthy();
     expect(main?.scrollTop).toBe(300);
+  });
+
+  it('keeps the saved scroll position for the cards when the settings answer after the stats', async () => {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    await db.sessions.put(finished('s3', '2026-12-07'));
+    await db.sets.put(setRow('c1', 's3', 0, 100, 8));
+    saveStatsScroll(300);
+
+    // Hold the settings read back so the stats answer lands first, with no card on screen yet.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mocks.settingsOverride = async () => {
+      await gate;
+      return DEFAULT_STATS_SETTINGS;
+    };
+
+    // happy-dom does not clamp scrollTop, so record each write and whether the cards were there.
+    const writes: { top: number; cardsShown: boolean }[] = [];
+    Object.defineProperty(HTMLElement.prototype, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set(top: number) {
+        writes.push({
+          top,
+          cardsShown: screen.queryByText(statsCopy.weeklyVolume.title) !== null,
+        });
+      },
+    });
+    try {
+      render(
+        <main>
+          <Stats />
+        </main>,
+      );
+      await waitFor(() => expect(screen.queryByText(shellCopy.stats.empty)).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
+
+      release();
+      expect(await screen.findByText(statsCopy.weeklyVolume.title)).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTop');
+    }
+
+    expect(writes).toEqual([{ top: 300, cardsShown: true }]);
   });
 
   it('remembers the scroll offset the user scrolled to', async () => {

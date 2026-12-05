@@ -30,7 +30,6 @@ export function Stats() {
   // The scroller is the tab layout's `main`; the view store remembers its offset (D-29).
   const contentRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
-  const answered = state !== 'loading';
 
   useLayoutEffect(() => {
     const scroller = contentRef.current?.closest('main');
@@ -43,13 +42,6 @@ export function Stats() {
       saveStatsScroll(top);
     };
   }, []);
-
-  useLayoutEffect(() => {
-    if (restored.current || !answered) return;
-    restored.current = true;
-    const scroller = contentRef.current?.closest('main');
-    if (scroller) scroller.scrollTop = readStatsScroll();
-  }, [answered]);
 
   let chips = false;
   let body = null;
@@ -88,6 +80,16 @@ export function Stats() {
       );
     }
   }
+
+  // Restore only once the body is on screen: the stats answer and the settings answer are separate
+  // queries, and a restore spent before the cards exist clamps to the top.
+  const bodyReady = body !== null;
+  useLayoutEffect(() => {
+    if (restored.current || !bodyReady) return;
+    restored.current = true;
+    const scroller = contentRef.current?.closest('main');
+    if (scroller) scroller.scrollTop = readStatsScroll();
+  }, [bodyReady]);
 
   return (
     <Stack ref={contentRef} gap="6">
