@@ -17,8 +17,8 @@ controlled clock, shorten, reload, rest over, Hide, Skip).
 Items (a) to (p) are the plan's device list; (q) is the in-app vibration fallback named in plan
 03-11; (r) to (u) collect the remaining phone-only checks from the 03-01 to 03-09 SUMMARY files.
 Items that need the native plugins (`@capacitor/local-notifications`, `@capacitor-community/keep-awake`)
-need the APK from plan 03-11, installed after its blocking package confirmation. Run them on that
-build.
+need the APK built after plan 03-11, which installed both (the user confirmed them on 2026-12-05).
+Run them on that build.
 
 Mark each item `[x]` in its Result line when it behaves as expected, or write what you saw. Items
 marked "decision" are choices for you to confirm or change, not pass or fail.
@@ -174,12 +174,19 @@ Rules for these checks, because the phone is the device of record:
 ### (k) Signed release APK under R8
 
 - Setup: the release APK from the build, not a debug build.
-- Steps: on the computer run `bash scripts/verify-apk.sh <apk> <versionName> <versionCode>`. It
-  checks the signature, that the build is not debuggable and, once plan 03-11 has added it, that the
-  manifest permissions match its allowlist; a permission outside the list fails the check and is
-  never added silently. Then repeat item (a) on that APK.
-- Expected: the script prints that the permissions match the allowlist and exits 0. The locked-screen
-  alert in (a) works under R8 (the plugin classes are kept in `proguard-rules.pro`; Pitfalls 13 and 14).
+- Steps: on the computer run `bash scripts/verify-apk.sh <apk> <versionName> <versionCode>` (the
+  build script already runs it). It checks the signature, that the build is not debuggable and that the
+  permissions in `aapt2 dump permissions` match its allowlist (`check_permissions`): INTERNET, VIBRATE,
+  POST_NOTIFICATIONS, USE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED, WAKE_LOCK and SCHEDULE_EXACT_ALARM with
+  max SDK 32 are required, the androidx dynamic-receiver permission is allowed, and anything else fails
+  the check; add a legitimate new permission to the list in the script with a comment, never silently.
+  `bash scripts/verify-apk.sh --self-test` proves the check without an SDK or APK. This is also the
+  first time the real `aapt2` line format and the merged manifest are seen: if the check rejects a
+  correct APK, read the printed dump and adjust the parser. Then repeat item (a) on that APK.
+- Expected: the script prints that the permissions match the allowlist and exits 0, with
+  SCHEDULE_EXACT_ALARM carrying maxSdkVersion 32 in the dump (the app line replaces the plugin's
+  unlimited one). The locked-screen alert in (a) works under R8 (the plugin classes are kept in
+  `proguard-rules.pro`; Pitfalls 13 and 14).
 - Result: [ ]
 
 ### (l) Notification body with a 40-character exercise name

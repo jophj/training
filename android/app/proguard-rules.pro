@@ -29,3 +29,9 @@
     @com.getcapacitor.PluginMethod <methods>;
     @com.getcapacitor.annotation.ActivityCallback <methods>;
 }
+
+# Rest alert and keep-awake plugins (LOG-06, SESS-11, T-03-20). The bridge reaches the plugin classes
+# by name, and the manifest names the alarm, dismiss and boot receivers and the asset provider of
+# local-notifications, so R8 must not rename or strip anything in these two packages.
+-keep class com.capacitorjs.plugins.localnotifications.** { *; }
+-keep class com.getcapacitor.community.keepawake.** { *; }
