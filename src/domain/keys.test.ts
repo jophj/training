@@ -32,7 +32,7 @@ describe('cleanLabel', () => {
   });
 
   it('cuts at 40 code points after collapsing whitespace', () => {
-    const typed = `${'a '.repeat(30)}end`;
+    const typed = `${'ab '.repeat(20)}end`;
     const cleaned = cleanLabel(typed);
     expect([...cleaned]).toHaveLength(LABEL_MAX);
     expect(cleaned).toBe(typed.replace(/\s+/g, ' ').slice(0, LABEL_MAX));
@@ -41,6 +41,10 @@ describe('cleanLabel', () => {
   it('does not split a surrogate pair at the cut', () => {
     const typed = `${'a'.repeat(LABEL_MAX - 1)}${GRINNING}b`;
     expect(cleanLabel(typed)).toBe(`${'a'.repeat(LABEL_MAX - 1)}${GRINNING}`);
+  });
+
+  it('drops a space left at the end by the cut', () => {
+    expect(cleanLabel(`${'a'.repeat(LABEL_MAX - 1)} bc`)).toBe('a'.repeat(LABEL_MAX - 1));
   });
 
   it('returns an empty string for whitespace only', () => {

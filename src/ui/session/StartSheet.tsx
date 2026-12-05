@@ -1,14 +1,29 @@
-import { Drawer, Field, Flex, Heading, IconButton, Input, Portal, Stack } from '@chakra-ui/react';
+import {
+  chakra,
+  Drawer,
+  Field,
+  Flex,
+  Heading,
+  IconButton,
+  Input,
+  Portal,
+  Stack,
+  Text,
+} from '@chakra-ui/react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { startSession } from '../../app/commands/startSession';
 import { db } from '../../db/schema';
-import { cleanLabel, LABEL_MAX } from '../../domain/keys';
+import { recentLabels } from '../../db/sessionRepo';
+import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
 import { ExerciseSearch } from '../components/ExerciseSearch';
 import { CloseIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
 import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom, insetTop } from '../theme/insets';
+
+const NO_LABELS: string[] = [];
 
 export interface StartSheetProps {
   open: boolean;
@@ -29,6 +44,8 @@ export function StartSheet({ open, onClose }: StartSheetProps) {
   const starting = useRef(false);
 
   useBackClose(open, onClose);
+  const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
+  const currentKey = normalizeKey(label);
 
   useEffect(() => {
     if (open) return;
@@ -125,6 +142,43 @@ export function StartSheet({ open, onClose }: StartSheetProps) {
                   />
                   <Field.ErrorText>{sessionCopy.start.labelRequired}</Field.ErrorText>
                 </Field.Root>
+                {recent.length === 0 ? null : (
+                  <Stack gap="2">
+                    <Text fontSize="13px" color="fg.muted">
+                      {sessionCopy.start.recentLabels}
+                    </Text>
+                    <Flex gap="2" overflowX="auto" touchAction="pan-x" pb="1">
+                      {recent.map((recentLabel) => {
+                        const selected = normalizeKey(recentLabel) === currentKey;
+                        return (
+                          <chakra.button
+                            key={recentLabel}
+                            type="button"
+                            onClick={() => {
+                              setLabel(recentLabel);
+                              setLabelError(false);
+                            }}
+                            aria-pressed={selected}
+                            flexShrink="0"
+                            h="12"
+                            px="4"
+                            borderRadius="full"
+                            borderWidth="1px"
+                            borderColor={selected ? 'border.emphasized' : 'border'}
+                            bg={selected ? 'bg.muted' : 'bg.panel'}
+                            fontSize="16px"
+                            fontWeight={selected ? 'semibold' : 'normal'}
+                            cursor="pointer"
+                            touchAction="manipulation"
+                            whiteSpace="nowrap"
+                          >
+                            {recentLabel}
+                          </chakra.button>
+                        );
+                      })}
+                    </Flex>
+                  </Stack>
+                )}
                 <Flex direction="column" flex="1" minH="0">
                   <ExerciseSearch
                     onSelect={(exerciseId) => void onSelect(exerciseId)}

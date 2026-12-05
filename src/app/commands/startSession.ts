@@ -1,4 +1,5 @@
-import type { TrainingDb } from '../../db/schema';
+import Dexie from 'dexie';
+import type { Session, TrainingDb } from '../../db/schema';
 import { newId } from '../../domain/ids';
 import { cleanLabel, normalizeKey } from '../../domain/keys';
 import { localDay } from '../../domain/time';
@@ -9,6 +10,25 @@ export type StartOutcome =
   | { kind: 'invalid_label' }
   | { kind: 'exercise_not_found' }
   | { kind: 'failed' };
+
+/** The newest earlier session (startedAt, then id) that has this labelKey. */
+async function newestWithKey(database: TrainingDb, labelKey: string): Promise<Session | undefined> {
+  const matches = await database.sessions
+    .where('[labelKey+startedAt]')
+    .between([labelKey, Dexie.minKey], [labelKey, Dexie.maxKey])
+    .toArray();
+  let newest: Session | undefined;
+  for (const candidate of matches) {
+    if (
+      newest === undefined ||
+      candidate.startedAt > newest.startedAt ||
+      (candidate.startedAt === newest.startedAt && candidate.id > newest.id)
+    ) {
+      newest = candidate;
+    }
+  }
+  return newest;
+}
 
 export interface StartInput {
   label: string;
@@ -42,12 +62,15 @@ export async function startSession(
         return { kind: 'exercise_not_found' };
       }
 
+      // A label that matches an earlier session by key shows that session's casing.
+      const labelKey = normalizeKey(label);
+      const earlier = await newestWithKey(database, labelKey);
       const startedAt = now();
       const sessionId = newId();
       await database.sessions.add({
         id: sessionId,
-        label,
-        labelKey: normalizeKey(label),
+        label: earlier?.label ?? label,
+        labelKey,
         status: 'active',
         startedAt,
         endedAt: null,

@@ -56,7 +56,9 @@ export async function loadActiveSessionView(database: TrainingDb): Promise<Sessi
 
 /** The most recent distinct labels (one per labelKey), newest first. */
 export async function recentLabels(database: TrainingDb, limit = 8): Promise<string[]> {
-  const sessions = await database.sessions.orderBy('startedAt').reverse().toArray();
+  const sessions = await database.sessions.orderBy('startedAt').toArray();
+  // Newest first; equal startedAt by id descending, whatever order the store returns ties in.
+  sessions.sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   const seen = new Set<string>();
   const labels: string[] = [];
   for (const session of sessions) {
