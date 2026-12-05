@@ -1,6 +1,6 @@
 import { Box, chakra, Flex, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
 import {
   addSessionExercise,
@@ -12,8 +12,10 @@ import { loadActiveSessionView, type SessionCard, type SessionView } from '../..
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PlusIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
+import { useRestTimer } from '../hooks/useRestTimer';
 import { ExerciseCard } from '../session/ExerciseCard';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
+import { RestBar } from '../session/RestBar';
 import { SessionHeader } from '../session/SessionHeader';
 import { SessionVolumeCard } from '../session/SessionVolumeCard';
 import { insetBottom } from '../theme/insets';
@@ -44,6 +46,7 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
 
 function SessionBody({ view }: { view: SessionView }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const rest = useRestTimer(view.session.id);
   const cardElements = useRef(new Map<string, HTMLElement>());
   // The card to bring into view once its element exists (a just-added card renders a tick later).
   const scrollTarget = useRef<string | null>(null);
@@ -185,8 +188,14 @@ function SessionBody({ view }: { view: SessionView }) {
     swapCardId === null
       ? undefined
       : view.cards.find((card) => card.sessionExercise.id === swapCardId);
+  // While the rest bar shows, the scroller ends 16px above it and the sticky Log button follows
+  // through --session-sticky-bottom (the card falls back to today's offset when it is unset).
+  const restVisible = rest.phase.kind !== 'hidden';
+  const rootStyle = restVisible
+    ? ({ '--session-sticky-bottom': '16px' } as CSSProperties)
+    : undefined;
   return (
-    <Flex direction="column" h="100dvh">
+    <Flex direction="column" h="100dvh" style={rootStyle}>
       <SessionHeader view={view} />
       <Box px="4" pt="4" pb="2" flexShrink="0">
         <SessionVolumeCard view={view} />
@@ -197,7 +206,7 @@ function SessionBody({ view }: { view: SessionView }) {
         minH="0"
         overflowY="auto"
         px="4"
-        pb={`calc(${insetBottom} + 16px)`}
+        pb={restVisible ? '4' : `calc(${insetBottom} + 16px)`}
         gap="2"
       >
         {view.cards.map((card) => {
@@ -248,6 +257,7 @@ function SessionBody({ view }: { view: SessionView }) {
           {sessionCopy.card.add}
         </chakra.button>
       </Stack>
+      <RestBar state={rest} />
       <ExerciseSearchSheet
         open={searchOpen}
         mode={swapCardId === null ? 'add' : 'swap'}
