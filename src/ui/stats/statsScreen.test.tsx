@@ -3,12 +3,14 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Session, type SetEntry } from '../../db/schema';
+import { loadStatsInput } from '../../db/statsRepo';
+import { loadWindowStart, weekStart } from '../../domain/stats/weeks';
 import { App } from '../App';
 import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { Stats } from '../screens/Stats';
 import { render } from '../test/render';
-import { resetStatsView } from './viewState';
+import { readStatsScroll, resetStatsView, saveStatsScroll } from './viewState';
 
 // The loader is the real one unless a case sets `override`, so a pending or failing query can be
 // simulated while every other case reads the fake-indexeddb database.
@@ -199,6 +201,125 @@ describe('Stats screen', () => {
     expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(3, '1,000'))).toBeTruthy();
   });
 
+  it('keeps the previous figures on screen while the next range loads, then shows the new ones', async () => {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    await db.sessions.bulkPut([
+      finished('s0', '2026-10-26'),
+      finished('s1', '2026-11-23'),
+      finished('s2', '2026-11-30'),
+      finished('s3', '2026-12-07'),
+    ]);
+    await db.sets.bulkPut([
+      setRow('z1', 's0', 0, 100, 5),
+      setRow('a1', 's1', 0, 100, 10),
+      setRow('b1', 's2', 0, 100, 10),
+      setRow('b2', 's2', 1, 100, 10),
+      setRow('c1', 's3', 0, 100, 8),
+      setRow('c2', 's3', 1, 100, 8),
+    ]);
+    const fourWeeks = await loadStatsInput(db, loadWindowStart(weekStart('2026-12-09'), '4w'));
+
+    render(<Stats />);
+    expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(6, '583'))).toBeTruthy();
+
+    let release: () => void = () => {};
+    let requested = false;
+    mocks.override = () =>
+      new Promise((resolve) => {
+        requested = true;
+        release = () => resolve(fourWeeks);
+      });
+    fireEvent.click(screen.getByRole('radio', { name: statsCopy.range.long['4w'] }));
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('radio', { name: statsCopy.range.long['4w'] }) as HTMLInputElement)
+          .checked,
+      ).toBe(true),
+    );
+    await waitFor(() => expect(requested).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText('1,600')).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.readoutAvg(6, '583'))).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('12w').trim())).toBeTruthy();
+    expect(screen.queryByText(statsCopy.noSessionsInRange)).toBeNull();
+
+    release();
+
+    expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(3, '1,000'))).toBeTruthy();
+    expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('4w').trim())).toBeTruthy();
+    expect(screen.getByText('1,600')).toBeTruthy();
+  });
+
+  it('restores the saved scroll position once the data has rendered', async () => {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    await db.sessions.put(finished('s3', '2026-12-07'));
+    await db.sets.put(setRow('c1', 's3', 0, 100, 8));
+    saveStatsScroll(300);
+
+    const { container } = render(
+      <main>
+        <Stats />
+      </main>,
+    );
+    const main = container.querySelector('main');
+
+    expect(await screen.findByText(statsCopy.weeklyVolume.title)).toBeTruthy();
+    expect(main?.scrollTop).toBe(300);
+  });
+
+  it('remembers the scroll offset the user scrolled to', async () => {
+    await db.exercises.put({
+      id: EXERCISE_ID,
+      name: 'E Bench',
+      nameKey: 'e bench',
+      equipment: 'barbell',
+      primaryMuscle: 'chest',
+      loadType: 'external',
+      source: 'custom',
+      sourceId: null,
+      datasetVersion: null,
+      archivedAt: null,
+    });
+    await db.sessions.put(finished('s3', '2026-12-07'));
+    await db.sets.put(setRow('c1', 's3', 0, 100, 8));
+
+    const { container, unmount } = render(
+      <main>
+        <Stats />
+      </main>,
+    );
+    const main = container.querySelector('main') as HTMLElement;
+    await screen.findByText(statsCopy.weeklyVolume.title);
+    main.scrollTop = 120;
+    fireEvent.scroll(main);
+    unmount();
+
+    expect(readStatsScroll()).toBe(120);
+  });
+
   async function seedExercise() {
     await db.exercises.put({
       id: EXERCISE_ID,
@@ -222,6 +343,8 @@ describe('Stats screen', () => {
     expect(within(main).getAllByText(shellCopy.stats.empty)).toHaveLength(1);
     expect(main.querySelectorAll('section')).toHaveLength(1);
     expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 
   it('renders nothing below the header before the first live answer', async () => {
@@ -242,6 +365,7 @@ describe('Stats screen', () => {
     render(<Stats />);
 
     expect(await screen.findByText(statsCopy.error)).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: statsCopy.range.group })).toBeTruthy();
     expect(screen.queryByText(statsCopy.weeklyVolume.title)).toBeNull();
     expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
   });
