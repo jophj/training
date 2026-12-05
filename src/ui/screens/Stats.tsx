@@ -7,6 +7,7 @@ import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { useStats } from '../hooks/useStats';
 import { useToday } from '../hooks/useToday';
+import { AttendanceCard } from '../stats/AttendanceCard';
 import { AvgRirCard } from '../stats/AvgRirCard';
 import { E1rmCard } from '../stats/E1rmCard';
 import { MuscleGroupCard } from '../stats/MuscleGroupCard';
@@ -82,6 +83,7 @@ export function Stats() {
           <E1rmCard base={state.base} range={state.base.range.id} />
           <MuscleGroupCard base={state.base} range={state.base.range.id} settings={settings} />
           <AvgRirCard base={state.base} range={state.base.range.id} />
+          <AttendanceCard base={state.base} range={state.base.range.id} settings={settings} />
         </Stack>
       );
     }
