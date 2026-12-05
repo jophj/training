@@ -25,7 +25,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 **Live workout**
 - [ ] Session volume bar: current volume against the last session with the same label, with the remaining kg ("1,430 to go") and a marker at last session's total.
 - [ ] Per exercise: the last time's sets (kg × reps · RIR), volume against last time, and top-set e1RM against last time.
-- [ ] Log a set with rotating wheel selectors for kg (2.5 steps), reps (1 step) and RIR (0.5 steps, 0–5), prefilled from the previous set in this session, or for the first set from set 1 last time, or from sensible defaults.
+- [ ] Log a set with rotating wheel selectors for kg (0.25 steps), reps (1 step) and RIR (0.5 steps, 0–5), prefilled from the previous set in this session, or for the first set from set 1 last time, or from sensible defaults.
 - [ ] RIR semantics: 0 = failure, 0.5 = partial rep left, 1 = one more full rep. It is called RIR, never RPE.
 - [ ] In a session: swap an exercise (autocomplete, session-only), remove an exercise, add an exercise.
 - [ ] The autocomplete ranks exercises done before (with last numbers and when) above the bundled exercise database.

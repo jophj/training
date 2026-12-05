@@ -123,7 +123,7 @@ describe('prefillSet', () => {
   });
 
   it('snaps an off-grid previous set of this session to the wheel grid', () => {
-    const session = [entry(0, 8125, 0, 4)];
+    const session = [entry(0, 8113, 0, 4)];
 
     const result = prefillSet({
       lastTimeSets: [],
@@ -132,9 +132,9 @@ describe('prefillSet', () => {
       exercise: BARBELL,
     });
 
-    expect(result.weightCentikg).toBe(8250);
+    expect(result.weightCentikg).toBe(8125);
     expect(result.reps).toBe(1);
-    expect(result.source.kind === 'previous' ? result.source.set.weightCentikg : -1).toBe(8125);
+    expect(result.source.kind === 'previous' ? result.source.set.weightCentikg : -1).toBe(8113);
   });
 
   it('uses the previous set of this session when there is no history', () => {
@@ -187,7 +187,7 @@ describe('prefillSet', () => {
       exercise: BARBELL,
     });
 
-    expect(kgIndex(result.weightCentikg)).toBe(200);
+    expect(kgIndex(result.weightCentikg)).toBe(2000);
     expect(result.weightCentikg).toBe(50000);
   });
 
@@ -205,8 +205,8 @@ describe('prefillSet', () => {
     expect(result.reps).toBe(1);
   });
 
-  it('snaps an off-grid 81.25 kg to 82.5 kg', () => {
-    const lastTime = [entry(0, 8125, 8, 4)];
+  it('snaps an off-grid 81.13 kg to 81.25 kg', () => {
+    const lastTime = [entry(0, 8113, 8, 4)];
 
     const result = prefillSet({
       lastTimeSets: lastTime,
@@ -215,11 +215,11 @@ describe('prefillSet', () => {
       exercise: BARBELL,
     });
 
-    expect(result.weightCentikg).toBe(8250);
+    expect(result.weightCentikg).toBe(8125);
   });
 
   it('keeps the recorded values in the source set, not the snapped ones', () => {
-    const lastTime = [entry(0, 8125, 8, 4)];
+    const lastTime = [entry(0, 8113, 8, 4)];
 
     const { source } = prefillSet({
       lastTimeSets: lastTime,
@@ -228,6 +228,6 @@ describe('prefillSet', () => {
       exercise: BARBELL,
     });
 
-    expect(source.kind === 'last-time' ? source.set.weightCentikg : -1).toBe(8125);
+    expect(source.kind === 'last-time' ? source.set.weightCentikg : -1).toBe(8113);
   });
 });

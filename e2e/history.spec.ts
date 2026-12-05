@@ -164,13 +164,13 @@ test("import, browse, edit a set: the edit is next time's prefill (HIST-01, HIST
   ).toBeVisible();
   await expect(page.getByRole('button', { name: setRow(1, '80', 8, '2') })).toBeVisible();
 
-  // Edit set 1 of E2E Bench: one keyboard step up on the kg wheel, 82.5 kg.
+  // Edit set 1 of E2E Bench: one keyboard page step (2.5 kg) up on the kg wheel, 82.5 kg.
   await page.getByRole('button', { name: setRow(1, '80', 8, '2') }).tap();
   await sheetAtRest(page);
   const kgWheel = wheel(page, loggingCopy.wheelNames.kg);
   await expect.poll(() => wheelValue(page, loggingCopy.wheelNames.kg)).toBe(80);
   await kgWheel.focus();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('PageUp');
   await expect.poll(() => wheelValue(page, loggingCopy.wheelNames.kg)).toBe(82.5);
   await page.getByRole('button', { name: historyCopy.editSet.save }).tap();
   await expect(wheel(page, loggingCopy.wheelNames.reps)).toHaveCount(0);

@@ -266,6 +266,53 @@ test('keys step the wheel and Log records the stepped value (LOG-01)', async ({ 
   await expect(rowsOf(page)).toHaveCount(1);
   const row = rowsOf(page).first();
   await expect(row).toHaveAttribute('data-reps-index', String(Math.max(0, 7 + 2 - 10)));
-  await expect(row).toHaveAttribute('data-kg-index', '32');
+  await expect(row).toHaveAttribute('data-kg-index', '320');
   await expect(row).toHaveAttribute('data-rir-index', '4');
+});
+
+test('the kg wheel steps 0.25 kg per arrow and 2.5 kg per page key (LOG-01)', async ({ page }) => {
+  await openHarness(page);
+  const kg = wheel(page, 'kg');
+  await expect(kg).toHaveAttribute('aria-valuenow', '80');
+  await kg.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(kg).toHaveAttribute('aria-valuenow', '80.25');
+  await expect(kg).toHaveAttribute('aria-valuetext', '80.25 kg');
+  await page.keyboard.press('PageUp');
+  await expect(kg).toHaveAttribute('aria-valuenow', '82.75');
+  await expect(kg).toHaveAttribute('aria-valuetext', '82.75 kg');
+
+  await logButton(page).click();
+  await expect(rowsOf(page)).toHaveCount(1);
+  await expect(rowsOf(page).first()).toHaveAttribute('data-kg-index', '331');
+});
+
+test('the widest kg value fits the centred row at 360 px (LOG-01)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openHarness(page);
+  const kg = wheel(page, 'kg');
+  await kg.focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowDown');
+  await expect(kg).toHaveAttribute('aria-valuetext', '499.75 kg');
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  const measured = await kg.evaluate((el) => {
+    const item = el.querySelector<HTMLElement>('[data-active]');
+    if (!item) {
+      throw new Error('no active item');
+    }
+    const range = document.createRange();
+    range.selectNodeContents(item);
+    return {
+      text: range.getBoundingClientRect().width,
+      column: el.getBoundingClientRect().width,
+      fontSize: getComputedStyle(item).fontSize,
+    };
+  });
+  const info = test.info();
+  info.annotations.push({ type: 'text-width', description: String(measured.text) });
+  info.annotations.push({ type: 'column-width', description: String(measured.column) });
+  info.annotations.push({ type: 'font-size', description: measured.fontSize });
+  expect(measured.text).toBeLessThanOrEqual(measured.column);
 });

@@ -12,9 +12,9 @@ import {
 } from './units';
 
 describe('wheel grids', () => {
-  it('has 201 kg items (0 to 500 in 2.5 steps), 50 reps items and 11 RIR items', () => {
-    expect(KG_STEP_CENTI).toBe(250);
-    expect(KG_ITEMS).toBe(201);
+  it('has 2001 kg items (0 to 500 in 0.25 steps), 50 reps items and 11 RIR items', () => {
+    expect(KG_STEP_CENTI).toBe(25);
+    expect(KG_ITEMS).toBe(2001);
     expect((KG_ITEMS - 1) * KG_STEP_CENTI).toBe(50000);
     expect(REPS_ITEMS).toBe(50);
     expect(RIR_ITEMS).toBe(11);
@@ -22,18 +22,20 @@ describe('wheel grids', () => {
 });
 
 describe('kgIndex', () => {
-  it('snaps 81.25 kg up to the 82.5 kg item (round half up)', () => {
-    expect(kgIndex(8125)).toBe(33);
+  it('snaps an off-grid 81.13 kg to the 81.25 kg item', () => {
+    expect(kgIndex(8113)).toBe(325);
+    expect(kgIndex(8112)).toBe(324);
   });
 
   it('keeps on-grid weights exactly', () => {
     expect(kgIndex(0)).toBe(0);
-    expect(kgIndex(8250)).toBe(33);
-    expect(kgIndex(50000)).toBe(200);
+    expect(kgIndex(8225)).toBe(329);
+    expect(kgIndex(8250)).toBe(330);
+    expect(kgIndex(50000)).toBe(2000);
   });
 
   it('clamps above 500 kg and below 0 kg', () => {
-    expect(kgIndex(60000)).toBe(200);
+    expect(kgIndex(60000)).toBe(2000);
     expect(kgIndex(-5)).toBe(0);
   });
 });
@@ -57,12 +59,16 @@ describe('rirIndex', () => {
 });
 
 describe('formatKg', () => {
-  it('shows at most one decimal and no trailing zero', () => {
+  it('shows at most two decimals and no trailing zero', () => {
+    expect(formatKg(8225)).toBe('82.25');
     expect(formatKg(8250)).toBe('82.5');
+    expect(formatKg(8275)).toBe('82.75');
     expect(formatKg(8000)).toBe('80');
     expect(formatKg(0)).toBe('0');
+    expect(formatKg(25)).toBe('0.25');
     expect(formatKg(50000)).toBe('500');
-    expect(formatKg(250)).toBe('2.5');
+    expect(formatKg(8113)).toBe('81.13');
+    expect(formatKg(8230)).toBe('82.3');
   });
 });
 
