@@ -222,3 +222,77 @@ describe('ExerciseSearch with a custom exercise', () => {
     expect(onSelect).toHaveBeenCalledWith('custom:one');
   });
 });
+
+describe('ExerciseSearch Create row (EXER-03)', () => {
+  beforeEach(async () => {
+    await clearTables();
+    await seedBundledExercises(db);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await clearTables();
+  });
+
+  async function openCreate(query: string) {
+    fireEvent.change(await field(), { target: { value: query } });
+    fireEvent.click(
+      await screen.findByRole('button', { name: exercisesCopy.search.create(query) }),
+    );
+    return (await screen.findByLabelText(exercisesCopy.create.name)) as HTMLInputElement;
+  }
+
+  it('creates a custom exercise from the Create row and selects it', async () => {
+    const onSelect = vi.fn();
+    render(<ExerciseSearch onSelect={onSelect} />);
+
+    const name = await openCreate('landmine press');
+    expect(name.value).toBe('landmine press');
+    fireEvent.click(screen.getByRole('button', { name: exercisesCopy.create.submit }));
+
+    await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
+    const rows = await db.exercises.where('source').equals('custom').toArray();
+    expect(rows).toHaveLength(1);
+    expect(onSelect).toHaveBeenCalledWith(rows[0]?.id);
+    await waitFor(() => expect(screen.queryByLabelText(exercisesCopy.create.name)).toBeNull());
+  });
+
+  it('offers Create under the no-match line when nothing matches', async () => {
+    render(<ExerciseSearch onSelect={() => {}} />);
+
+    fireEvent.change(await field(), { target: { value: 'zzzz' } });
+
+    expect(await screen.findByText(exercisesCopy.search.noMatch('zzzz'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: exercisesCopy.search.create('zzzz') })).toBeTruthy();
+  });
+
+  it('does not offer Create for a name that already exists', async () => {
+    render(<ExerciseSearch onSelect={() => {}} />);
+
+    fireEvent.change(await field(), { target: { value: 'barbell bench press' } });
+
+    await screen.findByRole('button', { name: /^Barbell Bench Press/ });
+    expect(screen.queryByRole('button', { name: /^Create/ })).toBeNull();
+  });
+
+  it('shows the duplicate error when the typed name is taken', async () => {
+    render(<ExerciseSearch onSelect={() => {}} />);
+
+    const name = await openCreate('landmine press');
+    fireEvent.change(name, { target: { value: 'Barbell Bench Press' } });
+    fireEvent.click(screen.getByRole('button', { name: exercisesCopy.create.submit }));
+
+    expect(await screen.findByText(exercisesCopy.create.duplicate)).toBeTruthy();
+    expect(await db.exercises.where('source').equals('custom').count()).toBe(0);
+  });
+
+  it('asks for a name when the field is emptied', async () => {
+    render(<ExerciseSearch onSelect={() => {}} />);
+
+    const name = await openCreate('landmine press');
+    fireEvent.change(name, { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: exercisesCopy.create.submit }));
+
+    expect(await screen.findByText(exercisesCopy.create.nameRequired)).toBeTruthy();
+  });
+});
