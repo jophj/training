@@ -788,7 +788,7 @@ useEffect(() => {
 | A8 | `Notification` on Android Chrome requires `ServiceWorkerRegistration.showNotification` (the constructor throws) | Pattern 4 | PWA background alert would not display; best effort anyway |
 | A9 | Auto Backup (`allowBackup="true"`) restoring the plugin's SharedPreferences on a new phone does not re-arm a stale rest alert | F6 | A single spurious rest notification after a restore; low impact |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **O1: Vibrate-only channel needs a silent sound resource (RESOLVED recommendation).**
    - What we know: the plugin cannot set a null channel sound (F4); the default sound is [ASSUMED] to be the platform default.
@@ -803,7 +803,7 @@ useEffect(() => {
 
 5. **O5: Notification body when the logging exercise was removed (RESOLVED).** Fall back to a duration-only body (`{m:ss} rest`); add `restCopy.notification.bodyNoExercise` (copy-guarded). The UI-SPEC string `{exercise} · {m:ss} rest` is used otherwise.
 
-6. **O6: Is `USE_EXACT_ALARM` honoured on this phone? (open, device check A1.)** Not resolvable in a browser. Plan: log `checkExactNotificationSetting()` at start in the device checklist; if `denied`, the offer and Settings route work as designed.
+6. **O6: Is `USE_EXACT_ALARM` honoured on this phone? (RESOLVED: designed for both outcomes; confirmed on device by check A1 in 03-MANUAL-TESTS.)** Not resolvable in a browser. Plan: log `checkExactNotificationSetting()` at start in the device checklist; if `denied`, the offer and Settings route work as designed.
 
 7. **O7: `SCHEDULE_EXACT_ALARM` with `maxSdkVersion` 32 or plain? (RESOLVED.)** Follow CONTEXT (`maxSdkVersion="32"`), verified by the merge table; prove it with `aapt2 dump permissions` in the final plan.
 

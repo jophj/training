@@ -117,7 +117,35 @@ Plans:
   3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (bodyweight on or before the session date + added load) × reps in every volume figure.
   4. Logging a set starts a rest timer that shows the correct remaining time after the app is backgrounded or reopened. On Android, the phone notifies and vibrates when rest ends, even with the screen locked.
   5. The screen stays awake during an active session, and a setting turns this off.
-**Plans**: TBD
+**Plans:** 11 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Session volume card: volume and bodyweight math in centikg, baseline by label, VolumeBar with to-go and marker, no-baseline state (W1)
+- [ ] 03-02-PLAN.md — Keep screen on: keepAwake port (native plugin, Wake Lock fallback), SessionRuntime, Settings toggle and session menu item (W1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-03-PLAN.md — Rest timer: persisted meta row, restService, RestBar with -30s/+30s/Skip/Hide, start on set logged, rest-end vibration (W2)
+- [ ] 03-04-PLAN.md — Per-exercise comparison: Epley e1RM on effective reps, lastTimeFor, card volume and e1RM lines, collapsed summary (W2)
+- [ ] 03-05-PLAN.md — Bodyweight entries: dated entry command, entry sheet, Settings bodyweight section (W2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-06-PLAN.md — LAST column: last time's sets beside each set row with W/D markers and next-set cue (W3)
+- [ ] 03-07-PLAN.md — Native rest alert: restAlerts port (Android channel, exact alarm, cancel/remove, tap to session, web fallback), reconcile on resume (W3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-08-PLAN.md — Count as bodyweight: per-exercise load type toggle, added-kg logging and prefill, bodyweight line on the card (W4)
+- [ ] 03-09-PLAN.md — Rest alert offers: one-time permission and exact-alarm offers, Settings rest alert rows (W4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-10-PLAN.md — Phase e2e (volume and rest timer specs on E2E_PORT) and the 03-MANUAL-TESTS.md device checklist (W5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-11-PLAN.md — Native install (blocking-human legitimacy check): local-notifications 9.0.0 and keep-awake 8.0.1 exact pins, manifest exact-alarm permissions, silent sound, status icon, APK permission allowlist (W6)
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- With the screen locked, the phone vibrates and shows a 'Rest over' notification when the rest ends, and tapping it opens the live session (LOG-06)
+
 **UI hint**: yes
 **Spikes**: Android 14+ exact-alarm policy and a contextual POST_NOTIFICATIONS request for the rest alert (cancel the alert when the next set is logged early). Confirm keep-awake works with the Capacitor version chosen in Phase 1.
 
