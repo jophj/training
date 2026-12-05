@@ -20,6 +20,9 @@ export function ExerciseComparison({ data }: { data: ExerciseComparisonData }) {
   const { current, last } = data;
   const currentKg = formatVolumeKg(wholeKg(current.volumeCentikg));
   const lastVolume = last?.figures.volumeCentikg ?? 0;
+  // A bodyweight exercise with no bodyweight entry has an effective load of its added load only, so
+  // a bare bodyweight set reads zero. That zero is "not known", never a figure to show (IN-02).
+  const bodyweightUnknown = data.loadType === 'bodyweight' && !data.bodyweight.known;
 
   let volumeLine = null;
   let bar = null;
@@ -54,13 +57,17 @@ export function ExerciseComparison({ data }: { data: ExerciseComparisonData }) {
     // Last time had no working volume, or there is no last time but sets exist: the figure alone.
     volumeLine = (
       <Text fontFamily="heading" fontSize="20px" fontWeight="semibold" lineHeight="1.2">
-        {copy.currentKg(currentKg)}
+        {copy.currentKg(
+          bodyweightUnknown && current.volumeCentikg === 0 ? copy.missing : currentKg,
+        )}
       </Text>
     );
   }
 
-  const thisTenths = current.topE1rmTenths;
-  const lastTenths = last?.figures.topE1rmTenths ?? null;
+  const unknownIfZero = (tenths: number | null) =>
+    bodyweightUnknown && tenths === 0 ? null : tenths;
+  const thisTenths = unknownIfZero(current.topE1rmTenths);
+  const lastTenths = unknownIfZero(last?.figures.topE1rmTenths ?? null);
   // A missing side reads a dash; the line is absent when neither side has an eligible set. The
   // difference never changes colour with its sign.
   const e1rmLine =

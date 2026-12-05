@@ -242,6 +242,64 @@ describe('Exercise card comparison (LOG-04)', () => {
       expect(card.getByText('+2.5')).toBeTruthy();
     });
   });
+
+  describe('a bodyweight exercise with no bodyweight entry (IN-02)', () => {
+    const DASH = '—';
+    const PULL: Exercise = {
+      ...BENCH,
+      id: 'test:pull',
+      name: 'Test Pull-up',
+      nameKey: 'test pull-up',
+      loadType: 'bodyweight',
+    };
+
+    it('reads a dash, not 0 kg or 0.0, for bare bodyweight sets with no earlier session', async () => {
+      await db.exercises.put(PULL);
+      await seedActive(PULL.id, [set('live', 0, 8, 0, 'normal', PULL.id)]);
+      render(<App />);
+
+      const card = within(await slot('No earlier sets for this exercise.'));
+      expect(card.getByText(`${DASH} kg`)).toBeTruthy();
+      expect(card.queryByText('0 kg')).toBeNull();
+      expect(card.queryByText('0.0')).toBeNull();
+      expect(card.queryByText('Top set e1RM')).toBeNull();
+      expect(card.getByText(bodyweightCopy.card.notSet)).toBeTruthy();
+    });
+
+    it('reads a dash for the e1RM side that came from a zero load, with no difference', async () => {
+      await db.exercises.put(PULL);
+      await seedFinished(PULL.id, [set('last', 0, 8, 0, 'normal', PULL.id)]);
+      await seedActive(PULL.id, [
+        set('live', 0, 8, 0, 'normal', PULL.id),
+        set('live', 5, 8, 0, 'normal', PULL.id),
+      ]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov · 1 set'));
+      expect(card.getByText('Top set e1RM')).toBeTruthy();
+      // This session's best set carries 5 kg of added load: a real figure. Last time was bare.
+      expect(card.getByText('6.3')).toBeTruthy();
+      expect(card.getByText(`/ ${DASH} kg`)).toBeTruthy();
+      expect(card.queryByText('0.0')).toBeNull();
+      expect(card.queryByText(/^[+−]\d/)).toBeNull();
+      expect(card.queryByText('0 kg')).toBeNull();
+    });
+
+    it('keeps the numbers once a bodyweight entry exists', async () => {
+      await db.exercises.put(PULL);
+      await db.bodyweights.put({
+        id: 'bw1',
+        measuredAt: Date.parse('2026-11-20T08:00:00Z'),
+        weightCentikg: 8_000,
+      });
+      await seedActive(PULL.id, [set('live', 0, 8, 0, 'normal', PULL.id)]);
+      render(<App />);
+
+      const card = within(await slot('No earlier sets for this exercise.'));
+      expect(card.getByText('640 kg')).toBeTruthy();
+      expect(card.getByText('101.3')).toBeTruthy();
+    });
+  });
 });
 
 describe('Collapsed exercise card and empty states (LOG-04)', () => {
