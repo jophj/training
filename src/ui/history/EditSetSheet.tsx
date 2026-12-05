@@ -6,16 +6,25 @@ import {
   Flex,
   Grid,
   Heading,
+  IconButton,
   Portal,
   SegmentGroup,
   Stack,
   Text,
 } from '@chakra-ui/react';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
-import { type SetPatch, updateSet } from '../../app/commands/historyEdit';
+import {
+  addSetToPastSession,
+  deleteSet,
+  type SetPatch,
+  updateSet,
+} from '../../app/commands/historyEdit';
 import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
+import { newId } from '../../domain/ids';
+import { prefillSet } from '../../domain/session/prefill';
+import { nextSetIndex, stickyKind } from '../../domain/session/sets';
 import {
   formatKg,
   formatRir,
@@ -27,10 +36,13 @@ import {
   repsIndex,
   rirIndex,
 } from '../../domain/units';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TrashIcon } from '../components/icons';
 import { Wheel, type WheelHandle } from '../components/Wheel';
 import { historyCopy } from '../copy/history';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
+import { formatLoad } from '../copy/volume';
 import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom } from '../theme/insets';
 
@@ -64,7 +76,7 @@ export interface EditSetSheetProps {
   onDone: (announcement: string, sessionDeleted: boolean) => void;
 }
 
-/** The row focus returns to when the sheet closes: the edited set. */
+/** The row focus returns to when the sheet closes: the edited set, or the one just added. */
 function setRow(id: string | null): HTMLElement | null {
   if (id === null) return null;
   for (const element of document.querySelectorAll<HTMLElement>('[data-set-id]')) {
@@ -74,19 +86,29 @@ function setRow(id: string | null): HTMLElement | null {
 }
 
 /**
- * Edits one past set. Three wheels and a set type as in the Log-a-set sheet; Save waits for every
- * wheel to come to rest. It writes only the fields whose wheel or type changed (an off-grid
- * imported value is never rounded) and never a timestamp. No rest timer starts from here.
+ * Edits one past set, or adds one to a card of a past session. Three wheels and a set type as in
+ * the Log-a-set sheet; Save waits for every wheel to come to rest. Edit mode writes only the fields
+ * whose wheel or type changed (an off-grid imported value is never rounded) and never a timestamp;
+ * it also holds the delete button. No rest timer starts from here.
  */
-export function EditSetSheet({ open, card, set, onClose, onDone }: EditSetSheetProps) {
+export function EditSetSheet({
+  open,
+  mode,
+  card,
+  set,
+  sessionSetCount,
+  onClose,
+  onDone,
+}: EditSetSheetProps) {
   useBackClose(open, onClose);
-  // Each open gets its own body (its own wheel positions and snapshot of the card).
+  // Each open gets its own body (its own set id, wheel positions and snapshot of the card).
   const [wasOpen, setWasOpen] = useState(open);
   const [openCount, setOpenCount] = useState(0);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setOpenCount((count) => count + 1);
   }
+  const focusId = useRef<string | null>(null);
 
   return (
     <Drawer.Root
@@ -96,7 +118,7 @@ export function EditSetSheet({ open, card, set, onClose, onDone }: EditSetSheetP
       }}
       placement="bottom"
       size="full"
-      finalFocusEl={() => setRow(set?.id ?? null)}
+      finalFocusEl={() => setRow(focusId.current)}
       lazyMount
       unmountOnExit
     >
@@ -104,7 +126,16 @@ export function EditSetSheet({ open, card, set, onClose, onDone }: EditSetSheetP
         <Drawer.Backdrop bg="blackAlpha.600" />
         <Drawer.Positioner>
           <Drawer.Content bg="bg.panel" h="auto" borderTopRadius="24px">
-            <EditSetBody key={openCount} card={card} set={set} onClose={onClose} onDone={onDone} />
+            <EditSetBody
+              key={openCount}
+              mode={mode}
+              card={card}
+              set={set}
+              sessionSetCount={sessionSetCount}
+              focusId={focusId}
+              onClose={onClose}
+              onDone={onDone}
+            />
           </Drawer.Content>
         </Drawer.Positioner>
       </Portal>
@@ -112,39 +143,64 @@ export function EditSetSheet({ open, card, set, onClose, onDone }: EditSetSheetP
   );
 }
 
-interface BodyProps {
-  card: SessionCard;
-  set?: SetEntry;
-  onClose: () => void;
-  onDone: (announcement: string, sessionDeleted: boolean) => void;
+interface BodyProps extends Omit<EditSetSheetProps, 'open'> {
+  focusId: { current: string | null };
 }
 
 /** Mounted once per open: the card and set are read as they were when the sheet opened. */
-function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
+function EditSetBody({ mode, card, set, sessionSetCount, focusId, onClose, onDone }: BodyProps) {
   const opening = useRef({ card, set });
   const openedCard = opening.current.card;
   const openedSet = opening.current.set;
   const name = openedCard.exercise?.name ?? sessionCopy.card.unknownExercise;
   const loadType: LoadType = openedCard.exercise?.loadType ?? 'external';
   const bodyweight = loadType === 'bodyweight';
-  // The set number is its position on the card, the same number the rows show.
-  const number =
-    openedSet === undefined
-      ? 1
-      : Math.max(
-          openedCard.sets.findIndex((entry) => entry.id === openedSet.id),
-          0,
-        ) + 1;
+  const editing = mode === 'edit' && openedSet !== undefined;
+  // Set numbers are positions on the card, the same numbers the rows show.
+  const position = editing ? openedCard.sets.findIndex((entry) => entry.id === openedSet.id) : -1;
+  const number = editing ? Math.max(position, 0) + 1 : openedCard.sets.length + 1;
+  // Minted when the sheet opens: a double tap or a retry returns `duplicate` and never writes twice.
+  const [newSetId] = useState(newId);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleting = useRef(false);
 
-  // Where the wheels open: the stored values, never rounded to the wheel grid on their own.
-  const [start] = useState<{ indexes: Indexes; kind: SetKind }>(() => ({
-    indexes: {
-      kg: kgIndex(openedSet?.weightCentikg ?? 0),
-      reps: repsIndex(openedSet?.reps ?? 1),
-      rir: rirIndex(openedSet?.rirHalves ?? 0),
-    },
-    kind: openedSet?.kind ?? 'normal',
-  }));
+  useEffect(() => {
+    focusId.current = editing ? openedSet.id : newSetId;
+  }, [focusId, editing, openedSet, newSetId]);
+
+  // Where the wheels open and where the prefill line says it came from.
+  const [start] = useState(() => {
+    if (editing) {
+      return {
+        indexes: {
+          kg: kgIndex(openedSet.weightCentikg),
+          reps: repsIndex(openedSet.reps),
+          rir: rirIndex(openedSet.rirHalves),
+        } satisfies Indexes,
+        kind: openedSet.kind,
+        line: null as string | null,
+      };
+    }
+    const prefill = prefillSet({
+      lastTimeSets: [],
+      sessionSets: openedCard.sets,
+      setIndex: nextSetIndex(openedCard.sets),
+      exercise: openedCard.exercise,
+    });
+    return {
+      indexes: {
+        kg: kgIndex(prefill.weightCentikg),
+        reps: repsIndex(prefill.reps),
+        rir: rirIndex(prefill.rirHalves),
+      } satisfies Indexes,
+      kind: stickyKind(openedCard.sets),
+      line:
+        openedCard.sets.length > 0
+          ? historyCopy.editSet.prefillPrevious(openedCard.sets.length)
+          : historyCopy.editSet.prefillDefault,
+    };
+  });
 
   const kgRef = useRef<WheelHandle>(null);
   const repsRef = useRef<WheelHandle>(null);
@@ -185,7 +241,7 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
   }
 
   async function onSave() {
-    if (writing.current || openedSet === undefined) return;
+    if (writing.current) return;
     writing.current = true;
     setBusy(true);
     setFailed(false);
@@ -195,28 +251,52 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
         setFailed(true);
         return;
       }
-      // Only what the user moved: a wheel left alone keeps the stored value, even one that is off
-      // the wheel grid.
-      const patch: SetPatch = {};
-      if (read.kg !== start.indexes.kg) patch.weightCentikg = read.kg * KG_STEP_CENTI;
-      if (read.reps !== start.indexes.reps) patch.reps = read.reps + 1;
-      if (read.rir !== start.indexes.rir) patch.rirHalves = read.rir;
-      if (kind !== openedSet.kind) patch.kind = kind;
-      if (Object.keys(patch).length === 0) {
-        onClose();
+      if (editing) {
+        // Only what the user moved: a wheel left alone keeps the stored value, even one that is
+        // off the wheel grid.
+        const patch: SetPatch = {};
+        if (read.kg !== start.indexes.kg) patch.weightCentikg = read.kg * KG_STEP_CENTI;
+        if (read.reps !== start.indexes.reps) patch.reps = read.reps + 1;
+        if (read.rir !== start.indexes.rir) patch.rirHalves = read.rir;
+        if (kind !== openedSet.kind) patch.kind = kind;
+        if (Object.keys(patch).length === 0) {
+          onClose();
+          return;
+        }
+        const outcome = await updateSet(db, openedSet.id, patch);
+        if (outcome.kind === 'updated') {
+          void requestBackup('history-edit');
+          onDone(historyCopy.detail.announce.updated(number), false);
+          onClose();
+        } else if (
+          outcome.kind === 'unchanged' ||
+          outcome.kind === 'not_found' ||
+          outcome.kind === 'session_active'
+        ) {
+          // Nothing to write, or the set or session changed under the sheet: the live screen shows it.
+          onClose();
+        } else {
+          setFailed(true);
+        }
         return;
       }
-      const outcome = await updateSet(db, openedSet.id, patch);
-      if (outcome.kind === 'updated') {
+      const outcome = await addSetToPastSession(db, {
+        id: newSetId,
+        sessionExerciseId: openedCard.sessionExercise.id,
+        weightCentikg: read.kg * KG_STEP_CENTI,
+        reps: read.reps + 1,
+        rirHalves: read.rir,
+        kind,
+      });
+      if (outcome.kind === 'added') {
         void requestBackup('history-edit');
-        onDone(historyCopy.detail.announce.updated(number), false);
+        onDone(historyCopy.detail.announce.added(number), false);
         onClose();
       } else if (
-        outcome.kind === 'unchanged' ||
+        outcome.kind === 'duplicate' ||
         outcome.kind === 'not_found' ||
         outcome.kind === 'session_active'
       ) {
-        // Nothing to write, or the set or session changed under the sheet: the live screen shows it.
         onClose();
       } else {
         setFailed(true);
@@ -226,6 +306,41 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
       setBusy(false);
     }
   }
+
+  async function onConfirmDelete() {
+    if (!editing || deleting.current) return;
+    deleting.current = true;
+    setDeleteError(null);
+    try {
+      const outcome = await deleteSet(db, openedSet.id);
+      if (outcome.kind === 'deleted') {
+        void requestBackup('history-edit');
+        setConfirmOpen(false);
+        onDone(historyCopy.detail.announce.deleted, false);
+        onClose();
+      } else if (outcome.kind === 'session_deleted') {
+        void requestBackup('history-edit');
+        setConfirmOpen(false);
+        onDone('', true);
+        onClose();
+      } else if (outcome.kind === 'not_found' || outcome.kind === 'session_active') {
+        setConfirmOpen(false);
+        onClose();
+      } else {
+        setDeleteError(
+          sessionSetCount === 1
+            ? historyCopy.dialogs.deleteSession.failed
+            : historyCopy.dialogs.deleteSet.failed,
+        );
+      }
+    } finally {
+      deleting.current = false;
+    }
+  }
+
+  const onlySet = sessionSetCount === 1;
+  const dialogLabels = onlySet ? historyCopy.dialogs.deleteOnlySet : historyCopy.dialogs.deleteSet;
+  const spokenLoad = editing ? formatLoad(loadType, openedSet.weightCentikg) : '';
 
   return (
     <Drawer.Body
@@ -237,17 +352,45 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
       pb={`max(${insetBottom}, 24px)`}
       overflow="visible"
     >
-      <Drawer.Title asChild>
-        <Heading
-          as="h2"
-          fontFamily="heading"
-          fontSize="20px"
-          fontWeight="semibold"
-          overflowWrap="anywhere"
-        >
-          {loggingCopy.sheet.title(name, number)}
-        </Heading>
-      </Drawer.Title>
+      <Stack gap="1">
+        <Flex align="center" gap="2">
+          <Drawer.Title asChild>
+            <Heading
+              as="h2"
+              fontFamily="heading"
+              fontSize="20px"
+              fontWeight="semibold"
+              flex="1"
+              minW="0"
+              overflowWrap="anywhere"
+            >
+              {loggingCopy.sheet.title(name, number)}
+            </Heading>
+          </Drawer.Title>
+          {editing ? (
+            <IconButton
+              type="button"
+              variant="ghost"
+              boxSize="12"
+              borderRadius="full"
+              flexShrink="0"
+              color="fg.muted"
+              aria-label={historyCopy.editSet.deleteLabel(number)}
+              onClick={() => {
+                setDeleteError(null);
+                setConfirmOpen(true);
+              }}
+            >
+              <TrashIcon />
+            </IconButton>
+          ) : null}
+        </Flex>
+        {start.line === null ? null : (
+          <Text fontSize="13px" color="fg.muted">
+            {start.line}
+          </Text>
+        )}
+      </Stack>
 
       <Box position="relative">
         <Box
@@ -320,21 +463,20 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
         ))}
       </SegmentGroup.Root>
 
-      <Stack gap="1">
-        <Flex columnGap="4" rowGap="1" wrap="wrap">
-          <Text fontSize="13px" color="fg.muted">
-            {loggingCopy.hintSwipe}
-          </Text>
-          <Text fontSize="13px" color="fg.muted">
-            {loggingCopy.hintRir}
-          </Text>
-        </Flex>
-        {failed ? (
-          <Text fontSize="13px" color="danger.fg" role="alert">
-            {loggingCopy.failed}
-          </Text>
-        ) : null}
-      </Stack>
+      <Flex columnGap="4" rowGap="1" wrap="wrap">
+        <Text fontSize="13px" color="fg.muted">
+          {loggingCopy.hintSwipe}
+        </Text>
+        <Text fontSize="13px" color="fg.muted">
+          {loggingCopy.hintRir}
+        </Text>
+      </Flex>
+
+      {failed ? (
+        <Text fontSize="13px" color="danger.fg" role="alert">
+          {loggingCopy.failed}
+        </Text>
+      ) : null}
 
       <Flex gap="2">
         <Drawer.CloseTrigger asChild position="static">
@@ -352,9 +494,39 @@ function EditSetBody({ card, set, onClose, onDone }: BodyProps) {
           aria-busy={busy}
           onClick={() => void onSave()}
         >
-          <chakra.span opacity={moving ? 0.6 : 1}>{historyCopy.editSet.save}</chakra.span>
+          <chakra.span opacity={moving ? 0.6 : 1}>
+            {editing ? historyCopy.editSet.save : historyCopy.editSet.add(number)}
+          </chakra.span>
         </Button>
       </Flex>
+
+      {editing ? (
+        <ConfirmDialog
+          open={confirmOpen}
+          title={
+            onlySet
+              ? historyCopy.dialogs.deleteOnlySet.title
+              : historyCopy.dialogs.deleteSet.title(number)
+          }
+          body={
+            onlySet
+              ? historyCopy.dialogs.deleteOnlySet.body
+              : historyCopy.dialogs.deleteSet.body(
+                  name,
+                  number,
+                  spokenLoad,
+                  openedSet.reps,
+                  formatRir(openedSet.rirHalves),
+                )
+          }
+          cancelLabel={dialogLabels.keep}
+          confirmLabel={dialogLabels.confirm}
+          tone="danger"
+          error={deleteError}
+          onConfirm={onConfirmDelete}
+          onCancel={() => setConfirmOpen(false)}
+        />
+      ) : null}
     </Drawer.Body>
   );
 }

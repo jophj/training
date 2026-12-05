@@ -4,22 +4,28 @@ import {
   Flex,
   Heading,
   IconButton,
+  Menu,
+  Portal,
   Stack,
   Text,
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Redirect, useLocation, useParams } from 'wouter';
+import { requestBackup } from '../../app/backup/scheduler';
+import { deleteSession } from '../../app/commands/historyEdit';
 import { loadSessionDetail, type SessionDetailData } from '../../db/historyRepo';
 import { db, type SetEntry } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
-import { BackIcon } from '../components/icons';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { BackIcon, MoreIcon } from '../components/icons';
 import { formatStartTime, historyCopy } from '../copy/history';
 import { formatSessionDate } from '../copy/volume';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
 import { SessionStats } from '../history/SessionStats';
+import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom, insetTop } from '../theme/insets';
 
 const LOADING = 'loading' as const;
@@ -44,7 +50,9 @@ function MissingSession() {
 }
 
 /** What the Edit-set sheet works on; kept after it closes so its text does not vanish mid-exit. */
-type EditTarget = { card: SessionCard; set: SetEntry };
+type EditTarget =
+  | { mode: 'edit'; card: SessionCard; set: SetEntry }
+  | { mode: 'add'; card: SessionCard };
 
 function DetailBody({ detail }: { detail: SessionDetailData }) {
   const [, navigate] = useLocation();
@@ -53,6 +61,13 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
   const [announcement, setAnnouncement] = useState('');
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The ref closes the gap between a tap and the next render (single-flight).
+  const deleting = useRef(false);
+
+  useBackClose(menuOpen, () => setMenuOpen(false));
 
   function leave() {
     if (window.history.length > 1) window.history.back();
@@ -60,8 +75,34 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
   }
 
   function onEditSet(card: SessionCard, set: SetEntry) {
-    setTarget({ card, set });
+    setTarget({ mode: 'edit', card, set });
     setSheetOpen(true);
+  }
+
+  function onAddSet(card: SessionCard) {
+    setTarget({ mode: 'add', card });
+    setSheetOpen(true);
+  }
+
+  async function confirmDeleteSession() {
+    if (deleting.current) return;
+    deleting.current = true;
+    setDeleteError(null);
+    try {
+      const outcome = await deleteSession(db, session.id);
+      if (outcome.kind === 'failed') {
+        setDeleteError(historyCopy.dialogs.deleteSession.failed);
+        return;
+      }
+      if (outcome.kind === 'deleted') {
+        void requestBackup('history-edit');
+      }
+      // Deleted, or already gone: either way there is nothing left to show here.
+      setDeleteOpen(false);
+      navigate('/history', { replace: true });
+    } finally {
+      deleting.current = false;
+    }
   }
 
   const totalSets = view.cards.reduce((sum, card) => sum + card.sets.length, 0);
@@ -105,6 +146,47 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
               )}
             </Text>
           </Box>
+          <Menu.Root
+            open={menuOpen}
+            onOpenChange={(details) => setMenuOpen(details.open)}
+            positioning={{ placement: 'bottom-end' }}
+          >
+            <Menu.Trigger asChild>
+              <IconButton
+                type="button"
+                variant="ghost"
+                boxSize="12"
+                borderRadius="full"
+                flexShrink="0"
+                color="fg.muted"
+                aria-label={historyCopy.detail.menu}
+              >
+                <MoreIcon />
+              </IconButton>
+            </Menu.Trigger>
+            <Portal>
+              <Menu.Positioner>
+                <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                  <Menu.Item
+                    value="delete-session"
+                    minH="12"
+                    px="4"
+                    fontSize="16px"
+                    fontWeight="semibold"
+                    color="danger.fg"
+                    cursor="pointer"
+                    onSelect={() => {
+                      setMenuOpen(false);
+                      setDeleteError(null);
+                      setDeleteOpen(true);
+                    }}
+                  >
+                    {historyCopy.detail.deleteSession}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Positioner>
+            </Portal>
+          </Menu.Root>
         </Flex>
       </Box>
 
@@ -137,7 +219,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
                 cardFigures.get(card.sessionExercise.id) ?? { workingSets: 0, volumeCentikg: 0 }
               }
               onEditSet={onEditSet}
-              onAddSet={() => {}}
+              onAddSet={onAddSet}
             />
           ))}
         </Stack>
@@ -147,14 +229,28 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
       {target === null ? null : (
         <EditSetSheet
           open={sheetOpen}
-          mode="edit"
+          mode={target.mode}
           card={liveCard ?? target.card}
-          set={target.set}
+          set={target.mode === 'edit' ? target.set : undefined}
           sessionSetCount={totalSets}
           onClose={() => setSheetOpen(false)}
-          onDone={(text) => setAnnouncement(text)}
+          onDone={(text, sessionDeleted) => {
+            if (sessionDeleted) navigate('/history', { replace: true });
+            else setAnnouncement(text);
+          }}
         />
       )}
+      <ConfirmDialog
+        open={deleteOpen}
+        title={historyCopy.dialogs.deleteSession.title}
+        body={historyCopy.dialogs.deleteSession.body(totalSets)}
+        cancelLabel={historyCopy.dialogs.deleteSession.keep}
+        confirmLabel={historyCopy.dialogs.deleteSession.confirm}
+        tone="danger"
+        error={deleteError}
+        onConfirm={confirmDeleteSession}
+        onCancel={() => setDeleteOpen(false)}
+      />
     </Flex>
   );
 }
