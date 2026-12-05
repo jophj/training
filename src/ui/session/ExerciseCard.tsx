@@ -14,7 +14,7 @@ import {
 import { useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import { setLoadType } from '../../app/commands/setLoadType';
-import type { LoadType } from '../../db/schema';
+import type { LoadType, SetEntry } from '../../db/schema';
 import { db } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { buildGridRows } from '../../domain/session/gridRows';
@@ -25,6 +25,7 @@ import { CheckIcon, MoreIcon, SwapIcon } from '../components/icons';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { formatLoad, volumeCopy } from '../copy/volume';
+import { EditSetSheet } from '../history/EditSetSheet';
 import { useBackClose } from '../hooks/useBackClose';
 import { useExerciseComparison } from '../hooks/useExerciseComparison';
 import { insetBottom } from '../theme/insets';
@@ -68,6 +69,9 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const name = cardName(card);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  // The set being edited stays after the sheet closes, so its text does not vanish mid-exit.
+  const [editSet, setEditSet] = useState<SetEntry | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
   const [loadTypeError, setLoadTypeError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const logButton = useRef<HTMLButtonElement>(null);
@@ -258,7 +262,15 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
           <SetGridHeader />
           <Stack as="ul" listStyleType="none" gap="0" p="0" m="0">
             {rows.map((row) => (
-              <SetRow key={row.current?.id ?? `pending-${row.n}`} row={row} loadType={loadType} />
+              <SetRow
+                key={row.current?.id ?? `pending-${row.n}`}
+                row={row}
+                loadType={loadType}
+                onEdit={(entry) => {
+                  setEditSet(entry);
+                  setEditOpen(true);
+                }}
+              />
             ))}
           </Stack>
         </Stack>
@@ -303,6 +315,18 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
         }
         returnFocusTo={() => logButton.current}
       />
+      {editSet !== null ? (
+        <EditSetSheet
+          open={editOpen}
+          mode="edit"
+          scope="live"
+          card={card}
+          set={editSet}
+          sessionSetCount={card.sets.length}
+          onClose={() => setEditOpen(false)}
+          onDone={(text) => setAnnouncement(text)}
+        />
+      ) : null}
     </Stack>
   );
 }
