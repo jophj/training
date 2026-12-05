@@ -28,6 +28,7 @@ import { RenameLabelSheet } from '../history/RenameLabelSheet';
 import { SaveAsWorkoutSheet } from '../history/SaveAsWorkoutSheet';
 import { SessionStats } from '../history/SessionStats';
 import { useBackClose } from '../hooks/useBackClose';
+import { exerciseHistoryPath } from '../stats/routes';
 import { insetBottom, insetTop } from '../theme/insets';
 
 const LOADING = 'loading' as const;
@@ -257,6 +258,19 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
               sessionSetCount={totalSets}
               onAnnounce={setAnnouncement}
               onSessionDeleted={() => navigate('/history', { replace: true })}
+              menuLeading={
+                <Menu.Item
+                  value="exercise-history"
+                  minH="12"
+                  px="4"
+                  fontSize="16px"
+                  fontWeight="semibold"
+                  cursor="pointer"
+                  onSelect={() => navigate(exerciseHistoryPath(card.sessionExercise.exerciseId))}
+                >
+                  {historyCopy.menu.exerciseHistory}
+                </Menu.Item>
+              }
             />
           ))}
         </Stack>
