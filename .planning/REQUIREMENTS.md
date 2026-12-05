@@ -26,7 +26,7 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Logging
 
 - [x] **LOG-01**: User logs a set with rotating wheel selectors: kg (2.5 kg steps), reps (1 step) and RIR (0.5 steps, 0–5). A value still settling after a flick is never logged.
-- [x] **LOG-02**: Wheels prefill from the same set number of that exercise last time, otherwise from the previous set in this session, otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
+- [x] **LOG-02**: Wheels prefill from the previous set of that exercise in this session (kg, reps and RIR); for the exercise's first set in a session, from set 1 of that exercise last time; otherwise from sensible defaults. The RIR shown when logging is recorded as the set's RIR.
 - [x] **LOG-03**: User can mark a set as normal, warm-up or drop. Warm-up sets are excluded from volume, hard sets and e1RM. Failure is RIR 0, not a set type.
 - [x] **LOG-04**: Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time, and top-set e1RM against last time
 - [x] **LOG-05**: A rest timer starts at 0:00 automatically after a set is logged and counts up until the next set is logged, with no rest configuration; it shows the correct elapsed time after the app is backgrounded and reopened (changed 2026-12-05, quick 261205-d6m)
