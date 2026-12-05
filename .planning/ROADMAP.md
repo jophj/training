@@ -159,7 +159,7 @@ Plans:
   2. The start screen lists saved workouts with exercise count, last date and last volume, plus a summary of the last session (volume, sets, duration). Starting from a saved workout loads its exercises in the saved order, and the user can reorder exercises during the session.
   3. When finishing a session started from a saved workout that was changed, user gets one toggle per change to update the saved workout. All toggles default to keeping the workout as it is, and only the toggled changes are applied.
   4. User browses past sessions (date, label, volume, sets, duration), opens one, and edits or deletes its sets and exercises or deletes the whole session. "Last time", prefill and the volume baseline reflect the change immediately.
-**Plans:** 8/11 plans executed
+**Plans:** 10/11 plans executed
 
 Plans:
 **Wave 1**
@@ -177,8 +177,8 @@ Plans:
 - [x] 04-08-PLAN.md — Editor completion: move/remove rows, In workout search mode, unsaved-changes guard, Delete workout (W3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-09-PLAN.md — History list: Workouts tab Saved/History segments, 30-row paging, nav highlight (W4)
-- [ ] 04-10-PLAN.md — Past-session structure: rename label, change/delete exercise, save session as workout (W4)
+- [x] 04-09-PLAN.md — History list: Workouts tab Saved/History segments, 30-row paging, nav highlight (W4)
+- [x] 04-10-PLAN.md — Past-session structure: rename label, change/delete exercise, save session as workout (W4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 04-11-PLAN.md — Phase e2e (workouts and history specs on E2E_PORT, 360px backstops) and the 04-MANUAL-TESTS.md phone checklist (W5)
@@ -229,5 +229,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
 | 2. Improvised Workout Logging | 11/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
-| 4. Saved Workouts & History | 8/11 | In Progress | - |
+| 4. Saved Workouts & History | 10/11 | In Progress | - |
 | 5. Stats & Attendance | 0/TBD | Not started | - |
