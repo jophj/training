@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { App } from '../App';
+import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
 const BENCH: Exercise = {
@@ -416,6 +417,42 @@ describe('Collapsed exercise card and empty states (LOG-04)', () => {
     const card = within(await slot('Last: Mon 30 Nov · 1 set'));
     expect(card.getByText('+160')).toBeTruthy();
     expect(card.getByLabelText('160 kg more than last time')).toBeTruthy();
+  });
+
+  describe('set grid rows (LOG-04)', () => {
+    it('shows one pending row per last-time set with row 1 next when nothing is logged', async () => {
+      await seedFinished(BENCH.id, LAST_BENCH());
+      await seedActive(BENCH.id, []);
+      render(<App />);
+
+      expect(await screen.findByText('Set 1, not logged')).toBeTruthy();
+      expect(screen.getByText('Set 2, not logged')).toBeTruthy();
+      expect(screen.getByText('Set 3, not logged')).toBeTruthy();
+      expect(screen.getByText('Set 4, not logged')).toBeTruthy();
+      expect(screen.queryByText(sessionCopy.card.empty)).toBeNull();
+      expect(screen.getAllByRole('img', { name: 'Next set' })).toHaveLength(1);
+      expect(screen.getAllByText('80×8')).toHaveLength(2);
+    });
+
+    it('lists logged rows then the remaining last-time sets, aligned by set number', async () => {
+      await seedFinished(BENCH.id, LAST_BENCH());
+      await seedActive(BENCH.id, [set('live', 80, 8, 2), set('live', 82.5, 8, 1)]);
+      render(<App />);
+
+      expect(await screen.findByText('Set 3, not logged')).toBeTruthy();
+      expect(screen.getByText('Set 4, not logged')).toBeTruthy();
+      expect(screen.queryByText('Set 1, not logged')).toBeNull();
+      expect(screen.getAllByRole('img', { name: 'Logged' })).toHaveLength(2);
+      expect(screen.getAllByRole('img', { name: 'Next set' })).toHaveLength(1);
+    });
+
+    it("keeps 'No sets logged.' with no sets and no last time", async () => {
+      await seedActive(BENCH.id, []);
+      render(<App />);
+
+      expect(await screen.findByText(sessionCopy.card.empty)).toBeTruthy();
+      expect(screen.queryByRole('img', { name: 'Next set' })).toBeNull();
+    });
   });
 
   it('offsets the sticky Log set button with --session-sticky-bottom and the safe area as fallback', async () => {

@@ -2,7 +2,16 @@
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render } from '../test/render';
-import { CheckIcon, CloseIcon, MoreIcon, PlusIcon, SearchIcon, SwapIcon, TrashIcon } from './icons';
+import {
+  CheckIcon,
+  CloseIcon,
+  MoreIcon,
+  NextSetIcon,
+  PlusIcon,
+  SearchIcon,
+  SwapIcon,
+  TrashIcon,
+} from './icons';
 
 const icons = [
   ['SearchIcon', SearchIcon],
@@ -12,6 +21,7 @@ const icons = [
   ['MoreIcon', MoreIcon],
   ['SwapIcon', SwapIcon],
   ['TrashIcon', TrashIcon],
+  ['NextSetIcon', NextSetIcon],
 ] as const;
 
 afterEach(cleanup);

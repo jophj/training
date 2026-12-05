@@ -12,6 +12,7 @@ import {
 import { useRef, useState } from 'react';
 import type { LoadType } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
+import { buildGridRows } from '../../domain/session/gridRows';
 import { nextSetIndex } from '../../domain/session/sets';
 import type { LastTimeSummary } from '../../domain/stats/exerciseComparison';
 import { formatKg, formatRir } from '../../domain/units';
@@ -63,6 +64,11 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const [announcement, setAnnouncement] = useState('');
   const logButton = useRef<HTMLButtonElement>(null);
   const comparison = useExerciseComparison(card);
+  const loadType: LoadType = card.exercise?.loadType ?? 'external';
+  // Last time's sets pair with this session's by set number; empty while the comparison loads.
+  const lastSets =
+    comparison !== 'loading' && comparison.kind === 'ready' ? (comparison.last?.sets ?? []) : [];
+  const rows = buildGridRows(card.sets, lastSets);
 
   if (!expanded) {
     const ready = comparison !== 'loading' && comparison.kind === 'ready' ? comparison : null;
@@ -164,7 +170,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
       {comparison !== 'loading' && comparison.kind === 'ready' ? (
         <ExerciseComparison data={comparison} />
       ) : null}
-      {card.sets.length === 0 ? (
+      {rows.length === 0 ? (
         <Box>
           <Text fontSize="13px" color="fg.muted">
             {sessionCopy.card.empty}
@@ -174,8 +180,8 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
         <Stack gap="1">
           <SetGridHeader />
           <Stack as="ul" listStyleType="none" gap="0" p="0" m="0">
-            {card.sets.map((entry) => (
-              <SetRow key={entry.id} set={entry} />
+            {rows.map((row) => (
+              <SetRow key={row.current?.id ?? `pending-${row.n}`} row={row} loadType={loadType} />
             ))}
           </Stack>
         </Stack>
