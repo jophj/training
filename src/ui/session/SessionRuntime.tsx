@@ -1,13 +1,12 @@
 import { Capacitor } from '@capacitor/core';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef } from 'react';
-import { useLocation } from 'wouter';
+import { useEffect } from 'react';
 import { appRestService } from '../../app/rest/restService';
 import { db } from '../../db/schema';
 import { getActiveSession } from '../../db/sessionRepo';
 import { loadSessionSettings } from '../../db/settingsRepo';
 import { keepAwake } from '../../platform/keepAwake';
-import { restAlerts } from '../../platform/restAlerts';
+import { clearLegacyRestAlert } from '../../platform/restAlerts';
 
 /**
  * Holds the screen on while `hold` is true and the app is in the foreground. Acquires when the
@@ -58,89 +57,23 @@ function logError(error: unknown): void {
 }
 
 /**
- * Keeps the stored rest timer and the system rest alert in step with the live session. `activeId`
- * is undefined until the first read resolves, null with no active session. Reconciles (a timer of
- * another session is deleted with its alert, a running one gets its alert set again, a past one
- * gets none) and re-reads notification permission and exact-alarm state when the id first
- * resolves, whenever it changes and every time the app comes back to the foreground. Nothing here
- * ever asks the user for a permission.
+ * Keeps the stored rest timer in step with the live session. `activeId` is undefined until the
+ * first read resolves, null with no active session. A timer of another session is deleted when the
+ * id first resolves and whenever it changes.
  */
-function useRestAlertSync(activeId: string | null | undefined) {
-  const latestId = useRef(activeId);
-  latestId.current = activeId;
-
+function useRestTimerSync(activeId: string | null | undefined) {
   useEffect(() => {
     if (activeId === undefined) return;
     void appRestService.reconcile(activeId);
-    void appRestService.refreshAlertStatus();
   }, [activeId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let removeAppListener: (() => void) | undefined;
-
-    const resume = () => {
-      const id = latestId.current;
-      if (id === undefined) return;
-      void appRestService.reconcile(id);
-      void appRestService.refreshAlertStatus();
-    };
-
-    if (Capacitor.isNativePlatform()) {
-      void (async () => {
-        try {
-          const { App } = await import('@capacitor/app');
-          const handle = await App.addListener('appStateChange', ({ isActive }) => {
-            if (isActive) resume();
-          });
-          if (cancelled) void handle.remove().catch(logError);
-          else removeAppListener = () => void handle.remove().catch(logError);
-        } catch (error) {
-          logError(error);
-        }
-      })();
-      return () => {
-        cancelled = true;
-        removeAppListener?.();
-      };
-    }
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') resume();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-}
-
-/** Opens the live session when the rest alert is tapped. The tap payload is ignored. */
-function useRestAlertTap() {
-  const [, navigate] = useLocation();
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
-
-  useEffect(() => {
-    let cancelled = false;
-    let remove: (() => void) | undefined;
-    void restAlerts
-      .onTap(() => navigateRef.current('/session'))
-      .then((remover) => {
-        if (cancelled) remover();
-        else remove = remover;
-      });
-    return () => {
-      cancelled = true;
-      remove?.();
-    };
-  }, []);
 }
 
 /**
  * App-wide session effects, mounted once beside ResumeGate so they hold on every screen (Train and
- * Settings included), not only on /session. Renders nothing. It keeps the screen on while a
- * session is active and the keep-awake setting is on, and keeps the rest timer and its system alert
- * in step with the active session (reconcile at start, on resume and when the session changes; a
- * tap on the alert opens /session).
+ * Settings included), not only on /session. Renders nothing. It keeps the screen on while a session
+ * is active and the keep-awake setting is on, keeps the stored rest timer in step with the active
+ * session, and clears the rest alert that version 0.3.0 may have left on Android, once per app
+ * start (the cleanup is idempotent, so a StrictMode double effect is harmless).
  */
 export function SessionRuntime() {
   // Undefined while loading, null with no active session, else the active session's id.
@@ -150,8 +83,11 @@ export function SessionRuntime() {
   const settings = useLiveQuery(() => loadSessionSettings(db), []);
 
   useKeepAwake(typeof activeId === 'string' && settings?.keepAwake === true);
-  useRestAlertSync(activeId);
-  useRestAlertTap();
+  useRestTimerSync(activeId);
+
+  useEffect(() => {
+    void clearLegacyRestAlert();
+  }, []);
 
   return null;
 }
