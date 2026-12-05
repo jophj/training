@@ -8,6 +8,7 @@ import { Session } from './screens/Session';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Train } from './screens/Train';
+import { WorkoutEditor } from './screens/WorkoutEditor';
 import { Workouts } from './screens/Workouts';
 import { ResumeGate } from './session/ResumeGate';
 import { SessionRuntime } from './session/SessionRuntime';
@@ -52,6 +53,8 @@ export function App() {
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route path="/session" component={Session} />
+        <Route path="/workouts/new" component={WorkoutEditor} />
+        <Route path="/workouts/:templateId" component={WorkoutEditor} />
         <Route>
           <TabLayout>
             <Switch>

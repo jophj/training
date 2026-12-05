@@ -1,0 +1,508 @@
+import {
+  Box,
+  Button,
+  chakra,
+  Field,
+  Flex,
+  Heading,
+  IconButton,
+  Input,
+  Stack,
+  Text,
+  VisuallyHidden,
+} from '@chakra-ui/react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useRef, useState } from 'react';
+import { useLocation, useParams } from 'wouter';
+import { requestBackup } from '../../app/backup/scheduler';
+import {
+  type CreateTemplateOutcome,
+  createTemplate,
+  type UpdateTemplateOutcome,
+  updateTemplate,
+} from '../../app/commands/templates';
+import { db, type Exercise } from '../../db/schema';
+import { recentLabels } from '../../db/sessionRepo';
+import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
+import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
+import { BackIcon, PlusIcon } from '../components/icons';
+import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
+import { sessionCopy } from '../copy/session';
+import { workoutsCopy } from '../copy/workouts';
+import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
+import { insetBottom, insetTop } from '../theme/insets';
+
+const NO_LABELS: string[] = [];
+const NO_IDS: readonly string[] = [];
+
+interface DraftSlot {
+  /** React key: survives moves; a client id for a row that has no stored slot yet. */
+  key: string;
+  /** The stored slotId of a loaded row; null for a row added in this editor. */
+  slotId: string | null;
+  exerciseId: string;
+}
+
+interface Draft {
+  name: string;
+  label: string;
+  /** False while the label still mirrors the name (new workouts only, D-37). */
+  labelTouched: boolean;
+  slots: DraftSlot[];
+}
+
+type FieldErrors = { name: boolean; label: boolean; exercises: boolean };
+const NO_ERRORS: FieldErrors = { name: false, label: false, exercises: false };
+
+const EMPTY_DRAFT: Draft = { name: '', label: '', labelTouched: false, slots: [] };
+const NO_EXERCISES: ReadonlyMap<string, Exercise> = new Map();
+const LOADING = 'loading' as const;
+const FAILED = 'error' as const;
+
+let draftKeyCounter = 0;
+function nextDraftKey(): string {
+  draftKeyCounter += 1;
+  return `draft-${draftKeyCounter}`;
+}
+
+/** The way out of the editor: back to where it was opened from, else the Saved list. */
+function useLeave(): () => void {
+  const [, navigate] = useLocation();
+  return () => {
+    if (window.history.length > 1) window.history.back();
+    else navigate('/workouts', { replace: true });
+  };
+}
+
+function ExerciseRow({ exercise }: { exercise: Exercise | undefined }) {
+  return (
+    <Flex bg="bg.panel" borderRadius="2xl" px="4" py="2" minH="16" align="center">
+      <Stack gap="1" flex="1" minW="0">
+        <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
+          {exercise ? exercise.name : sessionCopy.card.unknownExercise}
+        </Text>
+        {exercise ? (
+          <Text fontSize="13px" color="fg.muted" truncate>
+            {exercisesCopy.search.meta(
+              equipmentLabel(exercise.equipment),
+              muscleLabel(exercise.primaryMuscle),
+            )}
+          </Text>
+        ) : null}
+      </Stack>
+    </Flex>
+  );
+}
+
+interface EditorFormProps {
+  /** The stored workout being edited; null on /workouts/new. */
+  templateId: string | null;
+  initial: Draft;
+  initialExercises: ReadonlyMap<string, Exercise>;
+}
+
+/** A neutral screen for a workout that was deleted or never existed. */
+function MissingWorkout() {
+  const [, navigate] = useLocation();
+  return (
+    <Stack as="main" gap="4" px="4" pt={insetTop} pb={`calc(${insetBottom} + 16px)`} minH="100dvh">
+      <Text fontSize="16px">{workoutsCopy.editor.missing}</Text>
+      <Button
+        type="button"
+        colorPalette="gray"
+        variant="subtle"
+        onClick={() => navigate('/workouts', { replace: true })}
+      >
+        {workoutsCopy.editor.backToWorkouts}
+      </Button>
+    </Stack>
+  );
+}
+
+function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) {
+  const leave = useLeave();
+  const isNew = templateId === null;
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [known, setKnown] = useState<Map<string, Exercise>>(() => new Map(initialExercises));
+  const [gone, setGone] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [duplicateName, setDuplicateName] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const labelInput = useRef<HTMLInputElement>(null);
+  const addRow = useRef<HTMLButtonElement>(null);
+  // The ref closes the gap between a tap and the next render (single-flight).
+  const saving = useRef(false);
+
+  const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
+  const currentKey = normalizeKey(draft.label);
+
+  function setName(name: string) {
+    setDraft((current) => ({
+      ...current,
+      name,
+      label: current.labelTouched ? current.label : name,
+    }));
+    setErrors((current) => ({ ...current, name: false }));
+  }
+
+  function setLabel(label: string) {
+    setDraft((current) => ({ ...current, label, labelTouched: true }));
+    setErrors((current) => ({ ...current, label: false }));
+  }
+
+  async function onPick(exerciseId: string) {
+    setSearchOpen(false);
+    if (draft.slots.some((slot) => slot.exerciseId === exerciseId)) {
+      // One exercise appears at most once in a workout (D-05).
+      setDuplicateName(known.get(exerciseId)?.name ?? sessionCopy.card.unknownExercise);
+      return;
+    }
+    setDuplicateName(null);
+    const row = await db.exercises.get(exerciseId);
+    if (row) setKnown((current) => new Map(current).set(row.id, row));
+    setDraft((current) =>
+      current.slots.some((slot) => slot.exerciseId === exerciseId)
+        ? current
+        : {
+            ...current,
+            slots: [...current.slots, { key: nextDraftKey(), slotId: null, exerciseId }],
+          },
+    );
+    setErrors((current) => ({ ...current, exercises: false }));
+  }
+
+  async function onSave() {
+    if (saving.current) return;
+    const name = cleanLabel(draft.name);
+    const label = cleanLabel(draft.label);
+    const next: FieldErrors = {
+      name: name === '',
+      label: label === '',
+      exercises: draft.slots.length === 0,
+    };
+    setSaveFailed(false);
+    setErrors(next);
+    if (next.name || next.label || next.exercises) {
+      if (next.name) nameInput.current?.focus();
+      else if (next.label) labelInput.current?.focus();
+      else addRow.current?.focus();
+      return;
+    }
+
+    saving.current = true;
+    setRunning(true);
+    try {
+      const outcome: CreateTemplateOutcome | UpdateTemplateOutcome =
+        templateId === null
+          ? await createTemplate(db, {
+              name,
+              label,
+              exerciseIds: draft.slots.map((slot) => slot.exerciseId),
+            })
+          : await updateTemplate(db, templateId, {
+              name,
+              label,
+              slots: draft.slots.map((slot) => ({
+                slotId: slot.slotId,
+                exerciseId: slot.exerciseId,
+              })),
+            });
+      if (outcome.kind === 'created' || outcome.kind === 'updated') {
+        void requestBackup('workout-change');
+        setAnnouncement(workoutsCopy.editor.saved(name));
+        leave();
+      } else if (outcome.kind === 'unchanged') {
+        // Nothing differs from the stored workout: leave without a write or a backup.
+        leave();
+      } else if (outcome.kind === 'not_found') {
+        setGone(true);
+      } else if (outcome.kind === 'invalid_name') {
+        setErrors({ ...NO_ERRORS, name: true });
+        nameInput.current?.focus();
+      } else if (outcome.kind === 'invalid_label') {
+        setErrors({ ...NO_ERRORS, label: true });
+        labelInput.current?.focus();
+      } else if (outcome.kind === 'no_exercises') {
+        setErrors({ ...NO_ERRORS, exercises: true });
+      } else {
+        setSaveFailed(true);
+      }
+    } finally {
+      saving.current = false;
+      setRunning(false);
+    }
+  }
+
+  if (gone) return <MissingWorkout />;
+
+  return (
+    <Flex direction="column" h="100dvh">
+      <Box as="header" pt={insetTop} px="4" pb="2">
+        <Flex align="center" justify="space-between" gap="2">
+          <IconButton
+            variant="ghost"
+            boxSize="12"
+            borderRadius="full"
+            color="fg"
+            aria-label={workoutsCopy.editor.back}
+            onClick={leave}
+          >
+            <BackIcon />
+          </IconButton>
+          <Button
+            type="button"
+            colorPalette="accent"
+            h="12"
+            px="5"
+            borderRadius="full"
+            disabled={running}
+            onClick={() => void onSave()}
+          >
+            {workoutsCopy.editor.save}
+          </Button>
+        </Flex>
+        <Heading
+          as="h1"
+          fontFamily="heading"
+          fontSize="20px"
+          fontWeight="semibold"
+          pt="2"
+          overflowWrap="anywhere"
+        >
+          {isNew ? workoutsCopy.editor.titleNew : workoutsCopy.editor.titleEdit}
+        </Heading>
+        {saveFailed ? (
+          <Text role="alert" fontSize="13px" color="danger.fg" pt="1">
+            {workoutsCopy.editor.saveFailed}
+          </Text>
+        ) : null}
+      </Box>
+
+      <Stack
+        as="main"
+        flex="1"
+        minH="0"
+        overflowY="auto"
+        px="4"
+        pt="2"
+        pb={`calc(${insetBottom} + 16px)`}
+        gap="4"
+      >
+        <Field.Root invalid={errors.name}>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {workoutsCopy.editor.nameLabel}
+          </Field.Label>
+          <Input
+            ref={nameInput}
+            autoFocus={isNew}
+            value={draft.name}
+            maxLength={LABEL_MAX}
+            onChange={(event) => setName(event.currentTarget.value)}
+            onBlur={() => setName(draft.name.trim().replace(/\s+/g, ' '))}
+            placeholder={workoutsCopy.editor.namePlaceholder}
+            h="14"
+            px="4"
+            fontSize="16px"
+            borderRadius="2xl"
+            bg="bg.panel"
+            autoComplete="off"
+          />
+          <Field.ErrorText>{workoutsCopy.editor.nameRequired}</Field.ErrorText>
+        </Field.Root>
+
+        <Stack gap="2">
+          <Field.Root invalid={errors.label}>
+            <Field.Label fontSize="13px" color="fg.muted">
+              {workoutsCopy.editor.labelLabel}
+            </Field.Label>
+            <Input
+              ref={labelInput}
+              value={draft.label}
+              maxLength={LABEL_MAX}
+              onChange={(event) => setLabel(event.currentTarget.value)}
+              onBlur={() =>
+                setDraft((current) => ({
+                  ...current,
+                  label: current.label.trim().replace(/\s+/g, ' '),
+                }))
+              }
+              placeholder={workoutsCopy.editor.namePlaceholder}
+              h="14"
+              px="4"
+              fontSize="16px"
+              borderRadius="2xl"
+              bg="bg.panel"
+              autoComplete="off"
+            />
+            <Field.HelperText fontSize="13px" color="fg.muted">
+              {workoutsCopy.editor.labelHelper}
+            </Field.HelperText>
+            <Field.ErrorText>{sessionCopy.start.labelRequired}</Field.ErrorText>
+          </Field.Root>
+          {recent.length === 0 ? null : (
+            <Stack gap="2">
+              <Text fontSize="13px" color="fg.muted">
+                {workoutsCopy.editor.recentLabels}
+              </Text>
+              <Flex gap="2" overflowX="auto" touchAction="pan-x" pb="1">
+                {recent.map((recentLabel) => {
+                  const selected = normalizeKey(recentLabel) === currentKey;
+                  return (
+                    <chakra.button
+                      key={recentLabel}
+                      type="button"
+                      onClick={() => setLabel(recentLabel)}
+                      aria-pressed={selected}
+                      flexShrink="0"
+                      h="12"
+                      px="4"
+                      borderRadius="full"
+                      borderWidth="1px"
+                      borderColor={selected ? 'border.emphasized' : 'border'}
+                      bg={selected ? 'bg.muted' : 'bg.panel'}
+                      fontSize="16px"
+                      fontWeight={selected ? 'semibold' : 'normal'}
+                      cursor="pointer"
+                      touchAction="manipulation"
+                      whiteSpace="nowrap"
+                    >
+                      {recentLabel}
+                    </chakra.button>
+                  );
+                })}
+              </Flex>
+            </Stack>
+          )}
+        </Stack>
+
+        <Stack gap="2">
+          <Flex align="baseline" gap="2">
+            <Heading as="h2" fontFamily="heading" fontSize="16px" fontWeight="semibold">
+              {workoutsCopy.editor.exercisesHeading}
+            </Heading>
+            <Text fontSize="13px" color="fg.muted">
+              {draft.slots.length}
+            </Text>
+          </Flex>
+          {draft.slots.length === 0 ? (
+            <Text fontSize="13px" color="fg.muted">
+              {workoutsCopy.editor.exercisesEmpty}
+            </Text>
+          ) : (
+            <Stack gap="2">
+              {draft.slots.map((slot) => (
+                <ExerciseRow key={slot.key} exercise={known.get(slot.exerciseId)} />
+              ))}
+            </Stack>
+          )}
+          <Field.Root invalid={errors.exercises}>
+            <chakra.button
+              ref={addRow}
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+              gap="2"
+              w="full"
+              h="14"
+              borderRadius="2xl"
+              borderWidth="1px"
+              borderStyle="dashed"
+              borderColor="border.emphasized"
+              fontSize="16px"
+              fontWeight="semibold"
+              cursor="pointer"
+              touchAction="manipulation"
+            >
+              <PlusIcon />
+              {workoutsCopy.editor.addExercise}
+            </chakra.button>
+            <Field.ErrorText>{workoutsCopy.editor.exercisesRequired}</Field.ErrorText>
+          </Field.Root>
+          {duplicateName === null ? null : (
+            <Text role="status" fontSize="13px" color="fg.muted">
+              {workoutsCopy.editor.duplicate(duplicateName)}
+            </Text>
+          )}
+        </Stack>
+      </Stack>
+
+      <VisuallyHidden role="status" aria-live="polite">
+        {announcement}
+      </VisuallyHidden>
+      <ExerciseSearchSheet
+        open={searchOpen}
+        mode="add"
+        sessionExerciseIds={NO_IDS}
+        error={null}
+        onSelect={(exerciseId) => void onPick(exerciseId)}
+        onClose={() => setSearchOpen(false)}
+      />
+    </Flex>
+  );
+}
+
+/** Loads a stored workout once, then hands the editor a draft that later live updates never touch. */
+function ExistingWorkout({ templateId }: { templateId: string }) {
+  const result = useLiveQuery(
+    async () => {
+      try {
+        return await loadTemplate(db, templateId);
+      } catch {
+        return FAILED;
+      }
+    },
+    [templateId],
+    LOADING,
+  );
+  // Seeded once (Pattern 9): a later emission, for example this very Save, must not overwrite typing.
+  const seed = useRef<TemplateDetail | null>(null);
+  if (seed.current === null && result !== LOADING && result !== FAILED && result !== null) {
+    seed.current = result;
+  }
+
+  if (seed.current !== null) {
+    const { template, exercises } = seed.current;
+    return (
+      <EditorForm
+        templateId={templateId}
+        initial={{
+          name: template.name,
+          label: template.label,
+          labelTouched: true,
+          slots: template.slots.map((slot) => ({
+            key: slot.slotId,
+            slotId: slot.slotId,
+            exerciseId: slot.exerciseId,
+          })),
+        }}
+        initialExercises={exercises}
+      />
+    );
+  }
+  if (result === FAILED) {
+    return (
+      <Stack as="main" px="4" pt={insetTop} minH="100dvh">
+        <Text role="alert" fontSize="16px">
+          {workoutsCopy.editor.loadFailed}
+        </Text>
+      </Stack>
+    );
+  }
+  if (result === null) return <MissingWorkout />;
+  return null;
+}
+
+/** `#/workouts/new` and `#/workouts/:templateId`: one full-screen editor for both. */
+export function WorkoutEditor() {
+  const { templateId } = useParams<{ templateId?: string }>();
+  if (templateId === undefined) {
+    return <EditorForm templateId={null} initial={EMPTY_DRAFT} initialExercises={NO_EXERCISES} />;
+  }
+  return <ExistingWorkout key={templateId} templateId={templateId} />;
+}

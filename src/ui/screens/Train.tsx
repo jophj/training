@@ -12,6 +12,7 @@ import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
 import { useNow } from '../hooks/useNow';
 import { StartSheet } from '../session/StartSheet';
+import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
 
 const LOADING = 'loading' as const;
 
@@ -115,6 +116,7 @@ export function Train() {
       />
       {active === null ? <ImproviseBlock /> : null}
       {active !== null && active !== LOADING ? <ActiveSessionCard view={active} /> : null}
+      <SavedWorkoutList />
       {sessionCount === 0 ? (
         <SectionCard>
           <Text fontSize="14px" color="fg.muted">
