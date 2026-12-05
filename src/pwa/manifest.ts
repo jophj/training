@@ -23,3 +23,15 @@ export const pwaManifest: Partial<ManifestOptions> = {
     },
   ],
 };
+
+export const DEMO_APP_NAME = 'Training Demo';
+
+// The demo build serves under <base>demo/, so the relative start_url and scope resolve to
+// /training/demo/ and the demo gets its own manifest scope and default id. No explicit `id` on
+// either manifest: adding one to the live manifest would change the installed app's identity.
+export const demoPwaManifest: Partial<ManifestOptions> = {
+  ...pwaManifest,
+  name: DEMO_APP_NAME,
+  short_name: DEMO_APP_NAME,
+  description: 'Weight-training log with sample data',
+};

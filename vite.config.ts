@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { pwaManifest } from './src/pwa/manifest.ts';
+import { DEMO_APP_NAME, demoPwaManifest, pwaManifest } from './src/pwa/manifest.ts';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
@@ -14,6 +14,9 @@ const appBuild = String(major * 10000 + minor * 100 + patch);
 export default defineConfig(({ mode }) => {
   const demo = mode === 'demo';
   const pwaBase = process.env.PWA_BASE ?? '/training/';
+  // Anchored at the start; pwaBase is escaped so its dots and slashes match literally.
+  const escapedDemoPath = `${pwaBase}demo/`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const demoPathPattern = new RegExp(`^${escapedDemoPath}`);
   return {
     // Android build serves from the app's own origin root. The PWA is a GitHub Pages
     // project site under /training/ (D-15); hash routing, so no SPA fallback is needed.
@@ -24,17 +27,30 @@ export default defineConfig(({ mode }) => {
     build: { outDir: demo ? 'dist/demo' : 'dist' },
     plugins: [
       react(),
+      demo && {
+        // The demo is a second app on the same origin: title it as such. Throws when the source
+        // title is renamed, so the demo cannot silently ship as 'Training'.
+        name: 'training-demo-title',
+        transformIndexHtml(html: string) {
+          const source = '<title>Training</title>';
+          if (!html.includes(source)) throw new Error(`index.html has no ${source} to replace`);
+          return html.replace(source, `<title>${DEMO_APP_NAME}</title>`);
+        },
+      },
       VitePWA({
         // Prompt mode: a waiting worker never takes over without a user tap (no silent reload
         // mid-workout). The React hook in UpdatePrompt registers the worker (injectRegister off).
         registerType: 'prompt',
         injectRegister: false,
-        manifest: pwaManifest,
+        manifest: demo ? demoPwaManifest : pwaManifest,
         // The Android app serves bundled assets from its own origin; no service worker there.
         disable: mode === 'android',
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,webmanifest}'],
           navigateFallback: 'index.html',
+          // The live worker's scope covers the demo path. Without this it would answer demo
+          // navigations with the live index.html (T-mh4-02). The demo build has its own worker.
+          ...(demo ? {} : { navigateFallbackDenylist: [demoPathPattern] }),
           cleanupOutdatedCaches: true,
         },
       }),

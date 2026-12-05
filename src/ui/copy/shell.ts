@@ -16,6 +16,9 @@ export const shellCopy = {
     title: 'Stats',
     empty: 'No stats yet.',
   },
+  demo: {
+    label: 'Demo',
+  },
   blocked: 'Another tab is open. Close it to continue.',
   storageError: 'Storage could not be opened. Your data was not changed.',
   retry: 'Retry',
