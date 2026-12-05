@@ -40,6 +40,7 @@ function exercise(id: string, name: string): Exercise {
 const BENCH = exercise('test:bench', 'Test Bench');
 const SQUAT = exercise('test:squat', 'Test Squat');
 const INCLINE = exercise('test:incline', 'Incline bench');
+const ROW = exercise('test:row', 'Test Row');
 
 const MINUTE = 60_000;
 const START = Date.UTC(2026, 11, 1, 18, 5);
@@ -113,7 +114,7 @@ function liveRegion(): string {
   return document.querySelector('[aria-live="polite"]')?.textContent ?? '';
 }
 
-/** An older 'Push' session and the target 'pull day': Bench with 2 sets, Squat with 1. */
+/** An older 'Push' session and the target 'pull day': Bench with 2 sets, Squat with 1, Row with none. */
 async function seedPull() {
   await db.sessions.bulkPut([
     session('older', 'Push', 'push', START - 24 * 60 * MINUTE),
@@ -123,6 +124,7 @@ async function seedPull() {
     card('older', BENCH.id, 'bench', 0),
     card('pull-1', BENCH.id, 'bench', 0),
     card('pull-1', SQUAT.id, 'squat', 1),
+    card('pull-1', ROW.id, 'row', 2),
   ]);
   await db.sets.bulkPut([
     entry('older', 'bench', BENCH.id, 'o0', 0, START - 24 * 60 * MINUTE),
@@ -141,7 +143,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     requestBackup.mockReset();
     requestBackup.mockResolvedValue(undefined);
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
-    await db.exercises.bulkPut([BENCH, SQUAT, INCLINE]);
+    await db.exercises.bulkPut([BENCH, SQUAT, INCLINE, ROW]);
   });
 
   afterEach(async () => {
@@ -241,6 +243,86 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await db.sessions.get('pull-1')).toMatchObject({ label: 'pull day' });
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  async function openSaveAs() {
+    await openSessionMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: historyCopy.menu.saveAsWorkout }));
+    return screen.findByRole('dialog');
+  }
+
+  it('opens the save-as-workout sheet with the label as the name and the exercise count', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openSaveAs();
+
+    expect(within(sheet).getByRole('heading', { name: 'Save as workout' })).toBeTruthy();
+    expect((within(sheet).getByLabelText('Name') as HTMLInputElement).value).toBe('pull day');
+    expect(
+      within(sheet).getByText("3 exercises in this session's order, label pull day."),
+    ).toBeTruthy();
+  });
+
+  it('creates a workout from every exercise in order and opens it, Back returns to the detail', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openSaveAs();
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: ' Pull A ' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save workout' }));
+
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/workouts\/.+/));
+    expect(await screen.findByRole('heading', { name: 'Edit workout' })).toBeTruthy();
+    const templates = await db.templates.toArray();
+    expect(templates).toHaveLength(1);
+    expect(templates[0]).toMatchObject({ name: 'Pull A', label: 'pull day', labelKey: 'pull day' });
+    expect(templates[0]?.slots.map((slot) => slot.exerciseId)).toEqual([
+      BENCH.id,
+      SQUAT.id,
+      ROW.id,
+    ]);
+    expect(window.location.hash).toBe(`#/workouts/${templates[0]?.id}`);
+    expect(requestBackup).toHaveBeenCalledTimes(1);
+    expect(requestBackup).toHaveBeenCalledWith('workout-change');
+
+    window.history.back();
+
+    await waitFor(() => expect(window.location.hash).toBe('#/history/pull-1'));
+    expect(await screen.findByRole('heading', { name: 'pull day', level: 1 })).toBeTruthy();
+  });
+
+  it('asks for a name when it is emptied and writes nothing', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openSaveAs();
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: '   ' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save workout' }));
+
+    expect(await within(sheet).findByText('Enter a name.')).toBeTruthy();
+    expect(await db.templates.count()).toBe(0);
+    expect(window.location.hash).toBe('#/history/pull-1');
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sheet open and says so when the workout write is rejected', async () => {
+    await seedPull();
+    window.location.hash = '#/history/pull-1';
+    render(<App />);
+
+    const sheet = await openSaveAs();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(db.templates, 'add').mockRejectedValue(new Error('disk full'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save workout' }));
+
+    expect(await within(sheet).findByText('Workout not saved. Try again.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(window.location.hash).toBe('#/history/pull-1');
     expect(requestBackup).not.toHaveBeenCalled();
   });
 });
