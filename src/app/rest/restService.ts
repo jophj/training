@@ -1,10 +1,8 @@
 import { db, type SetEntry, type TrainingDb } from '../../db/schema';
 import { parseRestTimerRow, type RestTimerRow } from '../../domain/session/restTimer';
-import { type RestAlertStatus, type RestAlertsPort, restAlerts } from '../../platform/restAlerts';
 
 export interface RestServiceDeps {
   database: TrainingDb;
-  alerts: RestAlertsPort;
 }
 
 export interface RestService {
@@ -17,12 +15,6 @@ export interface RestService {
    * `null` means no session is active. Never rejects.
    */
   reconcile(activeSessionId: string | null): Promise<void>;
-  /** Re-reads notification permission and exact-alarm state from the port. Never rejects. */
-  refreshAlertStatus(): Promise<void>;
-  /** The last status read, or null before the first read finished. */
-  getAlertStatus(): RestAlertStatus | null;
-  /** Calls `listener` whenever the status read changes. Returns the unsubscribe function. */
-  subscribeAlertStatus(listener: () => void): () => void;
 }
 
 function reportFailure(error: unknown) {
@@ -37,10 +29,7 @@ function reportFailure(error: unknown) {
  * Start, clear and reconcile over the device-local `restTimer` meta row. Every method resolves: a
  * failing database must never get in the way of logging.
  */
-export function createRestService({ database, alerts }: RestServiceDeps): RestService {
-  let status: RestAlertStatus | null = null;
-  const listeners = new Set<() => void>();
-
+export function createRestService({ database }: RestServiceDeps): RestService {
   async function start(set: SetEntry): Promise<void> {
     try {
       const row: RestTimerRow = {
@@ -76,30 +65,7 @@ export function createRestService({ database, alerts }: RestServiceDeps): RestSe
     }
   }
 
-  async function refreshAlertStatus(): Promise<void> {
-    try {
-      const next = await alerts.status();
-      if (status?.display === next.display && status.exact === next.exact) return;
-      status = next;
-      for (const listener of [...listeners]) listener();
-    } catch (error) {
-      reportFailure(error);
-    }
-  }
-
-  return {
-    start,
-    clear,
-    reconcile,
-    refreshAlertStatus,
-    getAlertStatus: () => status,
-    subscribeAlertStatus(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
+  return { start, clear, reconcile };
 }
 
-export const appRestService: RestService = createRestService({ database: db, alerts: restAlerts });
+export const appRestService: RestService = createRestService({ database: db });

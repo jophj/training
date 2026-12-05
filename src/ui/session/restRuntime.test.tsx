@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
@@ -8,18 +8,11 @@ import { App } from '../App';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
-const alerts = vi.hoisted(() => ({
-  status: vi.fn(),
-  requestPermission: vi.fn(),
-  openExactAlarmSettings: vi.fn(),
-  schedule: vi.fn(),
-  cancel: vi.fn(),
-  onTap: vi.fn(),
-}));
+const clearLegacyRestAlert = vi.hoisted(() => vi.fn());
 
 vi.mock('../../platform/restAlerts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/restAlerts')>()),
-  restAlerts: alerts,
+  clearLegacyRestAlert,
 }));
 
 vi.mock('../../app/backup/scheduler', () => ({
@@ -40,9 +33,6 @@ const PRESS: Exercise = {
   datasetVersion: null,
   archivedAt: null,
 };
-
-let tapHandler: (() => void) | null = null;
-const removeTap = vi.fn();
 
 async function clearTables() {
   await db.transaction(
@@ -109,23 +99,13 @@ async function restRow() {
 }
 
 async function settled() {
-  // The runtime's first status read has run, so its effects have been mounted.
-  await waitFor(() => expect(alerts.status).toHaveBeenCalled());
+  // The runtime's mount effects have run.
+  await waitFor(() => expect(clearLegacyRestAlert).toHaveBeenCalled());
 }
 
 beforeEach(async () => {
-  tapHandler = null;
-  removeTap.mockClear();
-  for (const fake of Object.values(alerts)) fake.mockReset();
-  alerts.status.mockResolvedValue({ display: 'granted', exact: 'granted' });
-  alerts.requestPermission.mockResolvedValue('granted');
-  alerts.openExactAlarmSettings.mockResolvedValue(undefined);
-  alerts.schedule.mockResolvedValue('native');
-  alerts.cancel.mockResolvedValue(undefined);
-  alerts.onTap.mockImplementation(async (handler: () => void) => {
-    tapHandler = handler;
-    return removeTap;
-  });
+  clearLegacyRestAlert.mockReset();
+  clearLegacyRestAlert.mockResolvedValue(undefined);
   window.location.hash = '#/session';
   await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
   await db.exercises.put(PRESS);
@@ -166,7 +146,21 @@ describe('rest runtime: reconcile (LOG-05)', () => {
   });
 });
 
-describe('rest runtime: Finish, Discard and the tap', () => {
+describe('rest runtime: legacy alert cleanup', () => {
+  it('clears the 0.3.0 rest alert once at start and not again when the session changes', async () => {
+    await seedRunningRest();
+    render(<App />);
+    await settled();
+    expect(clearLegacyRestAlert).toHaveBeenCalledTimes(1);
+
+    await db.sessions.update('live', { status: 'finished', endedAt: Date.now() });
+    await waitFor(async () => expect(await restRow()).toBeUndefined());
+
+    expect(clearLegacyRestAlert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('rest runtime: Finish and Discard', () => {
   it('Finish session deletes the timer row', async () => {
     await seedRunningRest();
     render(<App />);
@@ -213,27 +207,5 @@ describe('rest runtime: Finish, Discard and the tap', () => {
 
     expect(await within(dialog).findByText(sessionCopy.dialogs.failed)).toBeTruthy();
     expect(await restRow()).toEqual(row);
-  });
-
-  it('a tap on the notification opens the live session', async () => {
-    window.location.hash = '#/';
-    render(<App />);
-    await waitFor(() => expect(tapHandler).not.toBeNull());
-
-    act(() => {
-      tapHandler?.();
-    });
-
-    await waitFor(() => expect(window.location.hash).toBe('#/session'));
-  });
-
-  it('stops listening for taps when the app unmounts', async () => {
-    window.location.hash = '#/';
-    const view = render(<App />);
-    await waitFor(() => expect(tapHandler).not.toBeNull());
-
-    view.unmount();
-
-    await waitFor(() => expect(removeTap).toHaveBeenCalledTimes(1));
   });
 });
