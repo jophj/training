@@ -22,6 +22,28 @@ async function stored(database: TrainingDb, key: string): Promise<unknown> {
   return (await database.settings.get(key))?.value;
 }
 
+describe('NaN requests', () => {
+  it('refuses NaN for the weekly target without writing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const database = await freshDb();
+    const put = vi.spyOn(database.settings, 'put');
+
+    expect(await setWeeklySessionTarget(database, Number.NaN)).toBe('failed');
+    expect(put).not.toHaveBeenCalled();
+    expect(await stored(database, 'weeklySessionTarget')).toBeUndefined();
+  });
+
+  it('refuses NaN for the hard-set threshold without writing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const database = await freshDb();
+    const put = vi.spyOn(database.settings, 'put');
+
+    expect(await setHardSetThreshold(database, Number.NaN)).toBe('failed');
+    expect(put).not.toHaveBeenCalled();
+    expect(await stored(database, 'hardSetMaxRirHalves')).toBeUndefined();
+  });
+});
+
 describe('setWeeklySessionTarget', () => {
   it('stores a value inside the range', async () => {
     const database = await freshDb();

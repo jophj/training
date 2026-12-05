@@ -13,7 +13,9 @@ export type StatsSettingOutcome = 'saved' | 'unchanged' | 'failed';
 
 type StatsSettingKey = 'weeklySessionTarget' | 'hardSetMaxRirHalves';
 
-function clampWhole(request: number, min: number, max: number): number {
+/** Null for NaN: `Math.min`/`Math.max` pass it through, and it must never reach a stored row. */
+function clampWhole(request: number, min: number, max: number): number | null {
+  if (Number.isNaN(request)) return null;
   return Math.min(max, Math.max(min, Math.round(request)));
 }
 
@@ -42,13 +44,15 @@ function failed(error: unknown): 'failed' {
 
 /**
  * Whole sessions per week: rounded, clamped to 1..14, then written in one read-write transaction.
- * The caller requests the backup on 'saved', as for every other setting.
+ * NaN is refused ('failed') and nothing is written. The caller requests the backup on 'saved', as
+ * for every other setting.
  */
 export async function setWeeklySessionTarget(
   database: TrainingDb,
   target: number,
 ): Promise<StatsSettingOutcome> {
   const value = clampWhole(target, WEEKLY_SESSION_TARGET_MIN, WEEKLY_SESSION_TARGET_MAX);
+  if (value === null) return failed(new TypeError('not a number'));
   try {
     return await database.transaction('rw', database.settings, () =>
       putIfChanged(database, 'weeklySessionTarget', value, readWeeklySessionTarget),
@@ -60,13 +64,15 @@ export async function setWeeklySessionTarget(
 
 /**
  * Half-RIR (RIR 0 to 5 in halves): rounded, clamped to 0..10, then written in one read-write
- * transaction. The caller requests the backup on 'saved'.
+ * transaction. NaN is refused ('failed') and nothing is written. The caller requests the backup on
+ * 'saved'.
  */
 export async function setHardSetThreshold(
   database: TrainingDb,
   rirHalves: number,
 ): Promise<StatsSettingOutcome> {
   const value = clampWhole(rirHalves, HARD_SET_MAX_RIR_HALVES_MIN, HARD_SET_MAX_RIR_HALVES_MAX);
+  if (value === null) return failed(new TypeError('not a number'));
   try {
     return await database.transaction('rw', database.settings, () =>
       putIfChanged(database, 'hardSetMaxRirHalves', value, readHardSetMaxRirHalves),
