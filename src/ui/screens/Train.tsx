@@ -1,24 +1,44 @@
 import { Box, Button, Link, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation } from 'wouter';
+import { startSession } from '../../app/commands/startSession';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionView } from '../../db/sessionRepo';
 import { elapsedMinutes } from '../../domain/session/lifecycle';
-import { SearchIcon } from '../components/icons';
+import { PlusIcon } from '../components/icons';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
 import { LastSessionCard } from '../history/LastSessionCard';
 import { useNow } from '../hooks/useNow';
-import { StartSheet } from '../session/StartSheet';
 import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
 
 const LOADING = 'loading' as const;
 
 function ImproviseBlock() {
-  const [open, setOpen] = useState(false);
+  const [, navigate] = useLocation();
+  const [failed, setFailed] = useState(false);
+  // A second tap before the first start resolves must not start anything.
+  const starting = useRef(false);
+
+  async function start() {
+    if (starting.current) return;
+    starting.current = true;
+    setFailed(false);
+    try {
+      const outcome = await startSession(db);
+      if (outcome.kind === 'started' || outcome.kind === 'already_active') {
+        navigate('/session');
+      } else {
+        setFailed(true);
+      }
+    } finally {
+      starting.current = false;
+    }
+  }
+
   return (
     <Box>
       <Text fontSize="13px" color="fg.muted" mb="2">
@@ -26,25 +46,20 @@ function ImproviseBlock() {
       </Text>
       <Button
         type="button"
-        aria-label={sessionCopy.train.improviseName}
-        onClick={() => setOpen(true)}
-        size="2xl"
+        colorPalette="accent"
+        h="14"
         w="full"
-        justifyContent="flex-start"
-        gap="3"
-        px="4"
-        bg="bg.panel"
-        color="fg.muted"
-        borderWidth="1px"
-        borderColor="border"
-        borderRadius="2xl"
-        fontWeight="normal"
-        _hover={{ bg: 'bg.muted' }}
+        gap="2"
+        onClick={() => void start()}
       >
-        <SearchIcon />
-        {sessionCopy.train.improviseField}
+        <PlusIcon />
+        {sessionCopy.train.improviseName}
       </Button>
-      <StartSheet open={open} onClose={() => setOpen(false)} />
+      {failed ? (
+        <Text role="alert" fontSize="13px" color="danger.fg" mt="2">
+          {sessionCopy.start.failed}
+        </Text>
+      ) : null}
     </Box>
   );
 }
@@ -59,7 +74,11 @@ function ActiveSessionCard({ view }: { view: SessionView }) {
   return (
     <SectionCard heading={sessionCopy.train.activeHeading}>
       <Text fontSize="16px" overflowWrap="anywhere">
-        {sessionCopy.train.activeMeta(view.session.label, setCount, minutes)}
+        {sessionCopy.train.activeMeta(
+          sessionCopy.displayLabel(view.session.label),
+          setCount,
+          minutes,
+        )}
       </Text>
       <Button
         type="button"

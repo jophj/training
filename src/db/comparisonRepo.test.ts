@@ -117,6 +117,24 @@ describe('findBaseline', () => {
     expect((await findBaseline(database, 'push', 'b'))?.session.id).toBe('a');
   });
 
+  it('has no baseline for an unlabeled session: unlabeled sessions are never compared', async () => {
+    const database = freshDb();
+    await database.sessions.bulkPut([
+      session('a', { startedAt: 3_000, label: '', labelKey: '' }),
+      session('b', { startedAt: 4_000, label: '', labelKey: '' }),
+      session('live', {
+        startedAt: 5_000,
+        label: '',
+        labelKey: '',
+        status: 'active',
+        endedAt: null,
+      }),
+    ]);
+    await database.sets.bulkPut([set('a'), set('b'), set('live')]);
+
+    expect(await findBaseline(database, '', 'live')).toBeNull();
+  });
+
   it('is null when nothing qualifies', async () => {
     const database = freshDb();
     await database.sessions.bulkPut([

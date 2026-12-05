@@ -59,7 +59,9 @@ export function SessionVolumeCard({ view }: { view: SessionView }) {
           {copy.currentKg(current)}
         </Text>
         <Text fontSize="13px" color="fg.muted">
-          {copy.noBaseline(view.session.label)}
+          {view.session.labelKey === ''
+            ? copy.noBaselineUnlabeled
+            : copy.noBaseline(view.session.label)}
         </Text>
         {bodyweightLine}
       </Stack>

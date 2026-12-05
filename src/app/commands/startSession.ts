@@ -7,30 +7,29 @@ import { localDay } from '../../domain/time';
 export type StartOutcome =
   | { kind: 'started'; sessionId: string }
   | { kind: 'already_active'; sessionId: string }
-  | { kind: 'invalid_label' }
   | { kind: 'exercise_not_found' }
   | { kind: 'failed' };
 
 export interface StartInput {
-  label: string;
-  exerciseId: string;
+  label?: string;
+  exerciseId?: string;
 }
 
 /**
- * Starts an improvised session whose first card is `exerciseId`. One read-write transaction
- * refuses a second active session (it returns the existing id so the UI resumes it) and writes
- * the session and its first exercise together, so a double tap or a second tab cannot leave two
- * active sessions. An empty label is refused before anything is written.
+ * Starts an improvised session. An empty or missing label starts an unlabeled session (label ''
+ * and labelKey ''), and no `exerciseId` starts an empty session that exercises are added to from
+ * the live screen; with an `exerciseId` that exercise is the first card. One read-write
+ * transaction refuses a second active session (it returns the existing id so the UI resumes it)
+ * and writes the session and its first exercise together, so a double tap or a second tab cannot
+ * leave two active sessions.
  */
 export async function startSession(
   database: TrainingDb,
-  input: StartInput,
+  input: StartInput = {},
   now: () => number = Date.now,
 ): Promise<StartOutcome> {
-  const label = cleanLabel(input.label);
-  if (label === '') {
-    return { kind: 'invalid_label' };
-  }
+  const label = cleanLabel(input.label ?? '');
+  const { exerciseId } = input;
 
   const tables = [database.sessions, database.sessionExercises, database.exercises];
   try {
@@ -39,13 +38,14 @@ export async function startSession(
       if (active) {
         return { kind: 'already_active', sessionId: active.id };
       }
-      if (!(await database.exercises.get(input.exerciseId))) {
+      if (exerciseId !== undefined && !(await database.exercises.get(exerciseId))) {
         return { kind: 'exercise_not_found' };
       }
 
-      // A label that matches an earlier session by key shows that session's casing.
+      // A label that matches an earlier session by key shows that session's casing. An
+      // unlabeled session ('') adopts nothing.
       const labelKey = normalizeKey(label);
-      const earlier = await newestWithKey(database, labelKey);
+      const earlier = label === '' ? undefined : await newestWithKey(database, labelKey);
       const startedAt = now();
       const sessionId = newId();
       await database.sessions.add({
@@ -61,14 +61,16 @@ export async function startSession(
         baseSlots: null,
         baseTemplateUpdatedAt: null,
       });
-      await database.sessionExercises.add({
-        id: newId(),
-        sessionId,
-        exerciseId: input.exerciseId,
-        order: 0,
-        slotId: null,
-        swappedFromExerciseId: null,
-      });
+      if (exerciseId !== undefined) {
+        await database.sessionExercises.add({
+          id: newId(),
+          sessionId,
+          exerciseId,
+          order: 0,
+          slotId: null,
+          swappedFromExerciseId: null,
+        });
+      }
       return { kind: 'started', sessionId };
     });
   } catch (error) {

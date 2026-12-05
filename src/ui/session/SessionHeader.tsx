@@ -115,7 +115,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
             lineHeight="1.2"
             lineClamp="1"
           >
-            {view.session.label}
+            {sessionCopy.displayLabel(view.session.label)}
           </Heading>
           <Text fontSize="13px" color="fg.muted">
             {sessionCopy.header.meta(elapsedMinutes(startedAt, now), sets.length)}

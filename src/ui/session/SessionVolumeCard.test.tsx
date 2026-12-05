@@ -186,6 +186,22 @@ describe('Session volume card (SESS-05)', () => {
     expect(within(card).queryByText(/to go/)).toBeNull();
   });
 
+  it('says to add a label for an unlabeled session and never compares it', async () => {
+    await db.sessions.put(session('last-unlabeled', { label: '', labelKey: '' }));
+    await seedSessionExercise('last-unlabeled');
+    await db.sets.bulkPut([set('last-unlabeled', 100, 10)]);
+    await seedActivePush('', '');
+    render(<App />);
+
+    const card = await screen.findByRole('region', { name: 'Session volume' });
+    expect(
+      within(card).getByText(
+        'Add a label from the session menu to compare with an earlier session.',
+      ),
+    ).toBeTruthy();
+    expect(within(card).queryByText(/Volume vs last/)).toBeNull();
+  });
+
   it('draws the bar with the marker at 87.5% and the fill at 71.56% for 6,420 of 7,850 kg', async () => {
     await seedFinishedPush();
     await seedActivePush();
