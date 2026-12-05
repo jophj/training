@@ -146,6 +146,21 @@ describe('History detail (HIST-02)', () => {
     expect(screen.getByRole('button', { name: 'Edit set 2: 80 kg × 8, RIR 1' })).toBeTruthy();
   });
 
+  it('replaces a deep-linked detail with the history list although the tab history is long (WR-04)', async () => {
+    await seedPush();
+    window.history.pushState(null, '', '#/earlier-one');
+    window.history.pushState(null, '', '#/earlier-two');
+    expect(window.history.length).toBeGreaterThan(1);
+    const back = vi.spyOn(window.history, 'back');
+    window.location.hash = '#/history/push-1';
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.back }));
+
+    await waitFor(() => expect(window.location.hash).toBe('#/history'));
+    expect(back).not.toHaveBeenCalled();
+  });
+
   it('changes only the reps of a set, keeps its timestamp and shows it at once', async () => {
     await seedPush();
     window.location.hash = '#/history/push-1';

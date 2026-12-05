@@ -28,6 +28,7 @@ import { RenameLabelSheet } from '../history/RenameLabelSheet';
 import { SaveAsWorkoutSheet } from '../history/SaveAsWorkoutSheet';
 import { SessionStats } from '../history/SessionStats';
 import { useBackClose } from '../hooks/useBackClose';
+import { useLeave } from '../hooks/useTrackedHashLocation';
 import { exerciseHistoryPath } from '../stats/routes';
 import { insetBottom, insetTop } from '../theme/insets';
 
@@ -59,6 +60,7 @@ type EditTarget =
 
 function DetailBody({ detail }: { detail: SessionDetailData }) {
   const [, navigate] = useLocation();
+  const leave = useLeave();
   const { view, figures, cardFigures, workoutName } = detail;
   const { session } = view;
   const [announcement, setAnnouncement] = useState('');
@@ -73,11 +75,6 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
   const deleting = useRef(false);
 
   useBackClose(menuOpen, () => setMenuOpen(false));
-
-  function leave() {
-    if (window.history.length > 1) window.history.back();
-    else navigate('/history', { replace: true });
-  }
 
   function onEditSet(card: SessionCard, set: SetEntry) {
     setTarget({ mode: 'edit', card, set });

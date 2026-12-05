@@ -199,7 +199,8 @@ function nameField(): HTMLInputElement {
   return screen.getByLabelText(workoutsCopy.editor.nameLabel) as HTMLInputElement;
 }
 
-const HASH_AFTER_LEAVING = ['#/', ''];
+/** The editor was opened as a deep link, so leaving replaces it with its parent list. */
+const HASH_AFTER_LEAVING = ['#/workouts'];
 
 describe('Unsaved-changes guard (TMPL-02)', () => {
   beforeEach(async () => {
@@ -489,5 +490,48 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
     // The next edit clears the line.
     press(sessionCopy.reorder.moveDown(A.name));
     expect(screen.queryByText(workoutsCopy.editor.pickFailed)).toBeNull();
+  });
+});
+
+describe('Leaving the editor never steps out of the app (WR-04)', () => {
+  beforeEach(async () => {
+    window.location.hash = '#/';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([A, B, C, D]);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('replaces a deep-linked editor with the Saved list although the tab history is long', async () => {
+    // Pages before the app: a long window.history.length says nothing about in-app entries.
+    window.history.pushState(null, '', '#/earlier-one');
+    window.history.pushState(null, '', '#/earlier-two');
+    expect(window.history.length).toBeGreaterThan(1);
+    const back = vi.spyOn(window.history, 'back');
+    await openEditor();
+
+    press(workoutsCopy.editor.back);
+
+    await waitFor(() => expect(window.location.hash).toBe('#/workouts'));
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('steps back in history when the editor was opened from the Saved list', async () => {
+    await db.templates.add(PUSH);
+    window.location.hash = '#/workouts';
+    render(<App />);
+    fireEvent.click(await screen.findByRole('link', { name: workoutsCopy.list.editLabel('Push') }));
+    await screen.findByRole('heading', { name: workoutsCopy.editor.titleEdit, level: 1 });
+    const back = vi.spyOn(window.history, 'back');
+
+    press(workoutsCopy.editor.back);
+
+    expect(back).toHaveBeenCalledOnce();
+    await waitFor(() => expect(window.location.hash).toBe('#/workouts'));
   });
 });

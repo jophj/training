@@ -35,6 +35,7 @@ import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
+import { useLeave } from '../hooks/useTrackedHashLocation';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { insetBottom, insetTop } from '../theme/insets';
 import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
@@ -76,15 +77,6 @@ let draftKeyCounter = 0;
 function nextDraftKey(): string {
   draftKeyCounter += 1;
   return `draft-${draftKeyCounter}`;
-}
-
-/** The way out of the editor: back to where it was opened from, else the Saved list. */
-function useLeave(): () => void {
-  const [, navigate] = useLocation();
-  return () => {
-    if (window.history.length > 1) window.history.back();
-    else navigate('/workouts', { replace: true });
-  };
 }
 
 interface EditorFormProps {

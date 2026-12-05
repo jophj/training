@@ -1,9 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Route, Router, Switch, useLocation } from 'wouter';
-import { useHashLocation } from 'wouter/use-hash-location';
 import { installBackButton } from '../platform/backButton';
 import { TabLayout } from './components/TabLayout';
+import { useTrackedHashLocation } from './hooks/useTrackedHashLocation';
 import { ExerciseHistory } from './screens/ExerciseHistory';
 import { Session } from './screens/Session';
 import { SessionDetail } from './screens/SessionDetail';
@@ -54,7 +54,7 @@ function BackButtonBridge() {
 
 export function App() {
   return (
-    <Router hook={useHashLocation}>
+    <Router hook={useTrackedHashLocation}>
       <BackButtonBridge />
       <ResumeGate />
       <SessionRuntime />
