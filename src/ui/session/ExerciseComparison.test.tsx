@@ -168,4 +168,76 @@ describe('Exercise card comparison (LOG-04)', () => {
     expect(card.getByTestId('volume-bar-marker').style.left).toBe('87.5%');
     expect(card.getByTestId('volume-bar-fill').style.width).toBe('49.35%');
   });
+
+  describe('top set e1RM', () => {
+    const DASH = '\u2014';
+
+    it('shows this session and last time with the signed difference', async () => {
+      await seedFinished(BENCH.id, LAST_BENCH());
+      await seedActive(BENCH.id, [set('live', 80, 8, 2), set('live', 82.5, 8, 1)]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov \u00b7 4 sets'));
+      expect(card.getByText('Top set e1RM')).toBeTruthy();
+      expect(card.getByText('107.3')).toBeTruthy();
+      expect(card.getByText('/ 106.7 kg')).toBeTruthy();
+      expect(card.getByText('+0.6')).toBeTruthy();
+    });
+
+    it('reads a dash and no difference when this session has no eligible set', async () => {
+      await seedFinished(BENCH.id, LAST_BENCH());
+      await seedActive(BENCH.id, [set('live', 60, 5, 4, 'warmup')]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov \u00b7 4 sets'));
+      expect(card.getByText('Top set e1RM')).toBeTruthy();
+      expect(card.getByText(DASH)).toBeTruthy();
+      expect(card.getByText('/ 106.7 kg')).toBeTruthy();
+      expect(card.queryByText(/^[+\u2212]?\d+\.\d$/)).toBeNull();
+    });
+
+    it('reads a dash for last time when last time has no eligible set', async () => {
+      await seedFinished(BENCH.id, [set('last', 60, 5, 4, 'warmup')]);
+      await seedActive(BENCH.id, [set('live', 82.5, 8, 1)]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov \u00b7 0 sets'));
+      expect(card.getByText('107.3')).toBeTruthy();
+      expect(card.getByText(`/ ${DASH} kg`)).toBeTruthy();
+      expect(card.queryByText(/^[+\u2212]\d/)).toBeNull();
+    });
+
+    it('is absent when neither side has an eligible set', async () => {
+      await seedFinished(BENCH.id, [set('last', 60, 5, 4, 'warmup')]);
+      await seedActive(BENCH.id, [set('live', 60, 5, 4, 'warmup')]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov \u00b7 0 sets'));
+      expect(card.queryByText('Top set e1RM')).toBeNull();
+    });
+
+    it('uses the bodyweight of each session own date for a bodyweight exercise', async () => {
+      const PULL: Exercise = {
+        ...BENCH,
+        id: 'test:pull',
+        name: 'Test Pull-up',
+        nameKey: 'test pull-up',
+        loadType: 'bodyweight',
+      };
+      await db.exercises.put(PULL);
+      await db.bodyweights.bulkPut([
+        { id: 'bw1', measuredAt: Date.parse('2026-11-20T08:00:00Z'), weightCentikg: 8_000 },
+        { id: 'bw2', measuredAt: Date.parse('2026-12-01T08:00:00Z'), weightCentikg: 8_200 },
+      ]);
+      // Last time (80 kg): (80 + 10) x (1 + 8/30) = 114.0. Now (82 kg): (82 + 10) x (1 + 8/30) = 116.5.
+      await seedFinished(PULL.id, [set('last', 10, 8, 0, 'normal', PULL.id)]);
+      await seedActive(PULL.id, [set('live', 10, 8, 0, 'normal', PULL.id)]);
+      render(<App />);
+
+      const card = within(await slot('Last: Mon 30 Nov \u00b7 1 set'));
+      expect(card.getByText('116.5')).toBeTruthy();
+      expect(card.getByText('/ 114.0 kg')).toBeTruthy();
+      expect(card.getByText('+2.5')).toBeTruthy();
+    });
+  });
 });
