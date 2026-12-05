@@ -238,6 +238,7 @@ describe('addSetToPastSession', () => {
     expect(row?.loggedAt).toBe(1000);
     expect(row?.exerciseId).toBe('F');
     expect((await database.sessions.get('P1'))?.endedAt).toBe(1100);
+    expect((await database.sessions.get('P1'))?.durationSeconds).toBe(0);
   });
 
   it('returns duplicate for an existing id and invalid for a bad value', async () => {
@@ -293,6 +294,42 @@ describe('deleteSet', () => {
     await deleteSet(database, 's2');
 
     expect((await database.sessions.get('P3'))?.endedAt).toBe(250);
+  });
+
+  it('moves durationSeconds with endedAt when the last set of a long session goes', async () => {
+    const database = await openDb();
+    await database.sessions.put(
+      session('L1', { startedAt: 0, endedAt: 3_600_000, durationSeconds: 3600 }),
+    );
+    await database.sessionExercises.put(card('lk', 'L1', 'E', 0));
+    await database.sets.bulkPut([
+      setRow('l0', { sessionId: 'L1', sessionExerciseId: 'lk', index: 0, loggedAt: 1_800_000 }),
+      setRow('l1', { sessionId: 'L1', sessionExerciseId: 'lk', index: 1, loggedAt: 3_600_000 }),
+    ]);
+
+    await deleteSet(database, 'l1');
+
+    expect(await database.sessions.get('L1')).toMatchObject({
+      endedAt: 1_800_000,
+      durationSeconds: 1800,
+    });
+  });
+
+  it('repairs a null or wrong durationSeconds while endedAt stays as it was', async () => {
+    const database = await threeSetCard();
+    await database.sessions.update('P3', { endedAt: 300, durationSeconds: null });
+
+    await deleteSet(database, 's0');
+
+    expect(await database.sessions.get('P3')).toMatchObject({
+      endedAt: 300,
+      durationSeconds: 0,
+    });
+    await database.sessions.update('P3', { durationSeconds: 9999 });
+
+    await deleteSet(database, 's1');
+
+    expect((await database.sessions.get('P3'))?.durationSeconds).toBe(0);
   });
 
   it('deletes the session, its cards and its sets when the only set goes', async () => {
@@ -391,6 +428,32 @@ describe('deleteSessionExercise', () => {
       ['k3', 1],
     ]);
     expect((await database.sessions.get('P3'))?.endedAt).toBe(250);
+    // startedAt 50, endedAt 250: 200 ms is 0 whole seconds.
+    expect((await database.sessions.get('P3'))?.durationSeconds).toBe(0);
+  });
+
+  it('moves durationSeconds with endedAt when the removed card held the last set', async () => {
+    const database = await openDb();
+    await database.sessions.put(
+      session('L2', { startedAt: 0, endedAt: 7_200_000, durationSeconds: 7200 }),
+    );
+    await database.sessionExercises.bulkPut([card('m1', 'L2', 'E', 0), card('m2', 'L2', 'F', 1)]);
+    await database.sets.bulkPut([
+      setRow('a0', { sessionId: 'L2', sessionExerciseId: 'm1', loggedAt: 600_000 }),
+      setRow('a1', {
+        sessionId: 'L2',
+        sessionExerciseId: 'm2',
+        exerciseId: 'F',
+        loggedAt: 7_200_000,
+      }),
+    ]);
+
+    expect(await deleteSessionExercise(database, 'm2')).toEqual({ kind: 'deleted' });
+
+    expect(await database.sessions.get('L2')).toMatchObject({
+      endedAt: 600_000,
+      durationSeconds: 600,
+    });
   });
 
   it('deletes the session when the card held every set', async () => {
