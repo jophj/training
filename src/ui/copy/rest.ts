@@ -15,4 +15,16 @@ export const restCopy = {
   skipLabel: 'Skip rest',
   hideLabel: 'Hide rest timer',
   ended: 'Rest over.',
+  // The native alert that fires when a rest ends (03-UI-SPEC). The fallback body is used when the
+  // set the rest belongs to is gone, so no exercise name can be resolved.
+  notification: {
+    title: 'Rest over',
+    body: (exercise: string, mmss: string) => `${exercise} · ${mmss} rest`,
+    fallbackBody: (mmss: string) => `${mmss} rest`,
+  },
+  // The Android notification channel shown in the system settings of the app.
+  channel: {
+    name: 'Rest timer',
+    description: 'Alert when a rest ends.',
+  },
 } as const;
