@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { App } from '../App';
+import { bodyweightCopy } from '../copy/bodyweight';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
@@ -467,4 +468,109 @@ describe('Collapsed exercise card and empty states (LOG-04)', () => {
       /bottom:\s*var\(--session-sticky-bottom,\s*calc\(env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*16px\)\)/,
     );
   });
+});
+
+describe('Bodyweight line on the exercise card (EXER-04)', () => {
+  const PULL: Exercise = {
+    ...BENCH,
+    id: 'test:pull',
+    name: 'Test Pull-up',
+    nameKey: 'test pull-up',
+    loadType: 'bodyweight',
+  };
+
+  beforeEach(async () => {
+    setCounter = 0;
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([BENCH, PULL]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00'));
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('shows the bodyweight in use with its date and an Update button', async () => {
+    await db.bodyweights.put({
+      id: 'bw1',
+      measuredAt: Date.parse('2026-12-03T08:00:00Z'),
+      weightCentikg: 8_240,
+    });
+    await seedActive(PULL.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Bodyweight 82.4 kg \u00b7 3 Dec')).toBeTruthy();
+    expect(screen.getByRole('button', { name: bodyweightCopy.updateLabel }).textContent).toBe(
+      bodyweightCopy.update,
+    );
+    expect(screen.queryByRole('button', { name: bodyweightCopy.enterLabel })).toBeNull();
+  });
+
+  it('uses the entry in force on the session date, not a later one', async () => {
+    await db.bodyweights.bulkPut([
+      { id: 'bw1', measuredAt: Date.parse('2026-12-03T08:00:00Z'), weightCentikg: 8_240 },
+      { id: 'bw2', measuredAt: Date.parse('2026-12-09T08:00:00Z'), weightCentikg: 9_000 },
+    ]);
+    await seedActive(PULL.id, []);
+    render(<App />);
+
+    expect(await screen.findByText('Bodyweight 82.4 kg \u00b7 3 Dec')).toBeTruthy();
+    expect(screen.queryByText(/90 kg/)).toBeNull();
+  });
+
+  it('says the bodyweight is not set and offers Enter when there is no entry', async () => {
+    await seedActive(PULL.id, []);
+    render(<App />);
+
+    expect(await screen.findByText(bodyweightCopy.card.notSet)).toBeTruthy();
+    expect(screen.getByRole('button', { name: bodyweightCopy.enterLabel }).textContent).toBe(
+      bodyweightCopy.enter,
+    );
+  });
+
+  it('shows no bodyweight line for an external exercise', async () => {
+    await seedActive(BENCH.id, []);
+    render(<App />);
+
+    await screen.findByText('No earlier sets for this exercise.');
+    expect(screen.queryByText(bodyweightCopy.card.notSet)).toBeNull();
+    expect(screen.queryByText(/^Bodyweight /)).toBeNull();
+    expect(screen.queryByRole('button', { name: bodyweightCopy.enterLabel })).toBeNull();
+    expect(screen.queryByRole('button', { name: bodyweightCopy.updateLabel })).toBeNull();
+  });
+
+  it('opens the Bodyweight sheet from Enter and updates the line and volume once saved', async () => {
+    await seedActive(PULL.id, [set('live', 10, 8, 0, 'normal', PULL.id)]);
+    render(<App />);
+
+    const empty = within(await slot('No earlier sets for this exercise.'));
+    expect(empty.getByText('80 kg')).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: bodyweightCopy.enterLabel }));
+    const input = (await screen.findByRole('textbox', {
+      name: bodyweightCopy.sheet.field,
+    })) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '80' } });
+    fireEvent.click(screen.getByRole('button', { name: bodyweightCopy.sheet.save }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('Bodyweight 80 kg \u00b7 5 Dec')).toBeTruthy();
+    expect(
+      within(await slot('No earlier sets for this exercise.')).getByText('720 kg'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: bodyweightCopy.updateLabel })).toBeTruthy();
+  });
+
+  /** The comparison slot of the expanded card. */
+  async function slot(lastLine: string): Promise<HTMLElement> {
+    const line = await screen.findByText(lastLine);
+    const element = line.parentElement;
+    if (element === null) throw new Error('comparison slot missing');
+    return element;
+  }
 });

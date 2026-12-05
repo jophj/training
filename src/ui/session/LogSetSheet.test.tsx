@@ -92,9 +92,16 @@ describe('Log-a-set sheet (LOG-01, SESS-10)', () => {
     const dialog = await openSheet(1);
 
     expect(within(dialog).getByRole('heading', { name: 'Test Press · Set 1' })).toBeTruthy();
-    for (const name of Object.values(loggingCopy.wheelNames)) {
+    for (const name of [
+      loggingCopy.wheelNames.kg,
+      loggingCopy.wheelNames.reps,
+      loggingCopy.wheelNames.rir,
+    ]) {
       expect(within(dialog).getByRole('spinbutton', { name })).toBeTruthy();
     }
+    expect(
+      within(dialog).queryByRole('spinbutton', { name: loggingCopy.wheelNames.addedKg }),
+    ).toBeNull();
     expect(within(dialog).getByText(loggingCopy.hintSwipe)).toBeTruthy();
     expect(within(dialog).getByText(loggingCopy.hintRir)).toBeTruthy();
     expect(within(dialog).getByRole('radio', { name: loggingCopy.kinds.normal })).toBeTruthy();
@@ -338,3 +345,162 @@ describe('Log-a-set sheet prefill (LOG-02, LOG-03)', () => {
     expect(await screen.findByText(sessionCopy.card.tags.drop)).toBeTruthy();
   });
 });
+
+describe('Log-a-set sheet for a bodyweight exercise (EXER-04)', () => {
+  const PULL: Exercise = {
+    ...PRESS,
+    id: 'test:pull',
+    name: 'Test Pull-up',
+    nameKey: 'test pull-up',
+    loadType: 'bodyweight',
+  };
+
+  beforeEach(async () => {
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([PRESS, PULL]);
+    await seedActiveSession();
+    await db.sessionExercises.put({
+      id: 'se0',
+      sessionId: 'live',
+      exerciseId: PULL.id,
+      order: 0,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+  });
+
+  afterEach(async () => {
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  async function seedPullHistory(addedCentikg: number) {
+    await db.sessions.put({
+      id: 'past',
+      label: 'Pull',
+      labelKey: 'pull',
+      status: 'finished',
+      startedAt: 1000,
+      endedAt: 9000,
+      localDate: '2026-11-30',
+      timezone: 'UTC',
+      sourceTemplateId: null,
+      baseSlots: null,
+      baseTemplateUpdatedAt: null,
+    });
+    await db.sessionExercises.put({
+      id: 'pse0',
+      sessionId: 'past',
+      exerciseId: PULL.id,
+      order: 0,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+    await db.sets.put({
+      ...setRow(
+        'p0',
+        'past',
+        'pse0',
+        0,
+        { weightCentikg: addedCentikg, reps: 8, rirHalves: 2 },
+        2000,
+      ),
+      exerciseId: PULL.id,
+    });
+  }
+
+  it('labels the weight wheel as added kg with its own name and value text', async () => {
+    await seedPullHistory(1000);
+    render(<App />);
+    const dialog = await openBodyweightSheet(1);
+
+    expect(within(dialog).getByText(loggingCopy.columns.addedKg)).toBeTruthy();
+    expect(
+      within(dialog).queryByRole('spinbutton', { name: loggingCopy.wheelNames.kg }),
+    ).toBeNull();
+    const wheel = within(dialog).getByRole('spinbutton', { name: 'Added weight, kg' });
+    expect(wheel.getAttribute('aria-valuetext')).toBe('10 kg added');
+  });
+
+  it('writes the Log button and the prefill line in added load', async () => {
+    await seedPullHistory(1000);
+    render(<App />);
+    const dialog = await openBodyweightSheet(1);
+
+    expect(
+      await within(dialog).findByText('Last time set 1: BW+10 \u00d7 8 \u00b7 RIR 1'),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByRole('button', { name: 'Log BW+10 \u00d7 8 \u00b7 RIR 1' }),
+    ).toBeTruthy();
+  });
+
+  it('writes BW alone at 0 added', async () => {
+    await seedPullHistory(0);
+    render(<App />);
+    const dialog = await openBodyweightSheet(1);
+
+    const log = within(dialog).getByRole('button', { name: /^Log / });
+    expect(log.textContent).toBe('Log BW \u00d7 8 \u00b7 RIR 1');
+    expect(
+      await within(dialog).findByText('Last time set 1: BW \u00d7 8 \u00b7 RIR 1'),
+    ).toBeTruthy();
+  });
+
+  it('names the previous set in added load', async () => {
+    await db.sets.put({
+      ...setRow('l0', 'live', 'se0', 0, { weightCentikg: 1250, reps: 6, rirHalves: 1 }, Date.now()),
+      exerciseId: PULL.id,
+    });
+    render(<App />);
+    const dialog = await openBodyweightSheet(2);
+
+    expect(
+      await within(dialog).findByText('Previous set: BW+12.5 \u00d7 6 \u00b7 RIR 0.5'),
+    ).toBeTruthy();
+  });
+
+  it('announces the logged set in added load', async () => {
+    await seedPullHistory(1000);
+    render(<App />);
+    const dialog = await openBodyweightSheet(1);
+    await within(dialog).findByText('Last time set 1: BW+10 \u00d7 8 \u00b7 RIR 1');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Log / }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const region = document.querySelector('[aria-live="polite"]');
+    expect(region?.textContent).toBe('Set 1 logged: BW+10 \u00d7 8, RIR 1.');
+    const [written] = await db.sets.where('sessionId').equals('live').toArray();
+    expect(written?.weightCentikg).toBe(1000);
+  });
+
+  it('keeps the external wording for an external exercise', async () => {
+    await db.sessionExercises.put({
+      id: 'se0',
+      sessionId: 'live',
+      exerciseId: PRESS.id,
+      order: 0,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+    await seedFinishedSession();
+    render(<App />);
+    const dialog = await openSheet(1);
+
+    expect(within(dialog).getByRole('spinbutton', { name: 'Weight, kg' })).toBeTruthy();
+    expect(
+      within(dialog).getByRole('button', { name: 'Log 62.5 \u00d7 6 \u00b7 RIR 1' }),
+    ).toBeTruthy();
+  });
+});
+
+/** Opens the Log sheet of a bodyweight card and waits for its three wheels. */
+async function openBodyweightSheet(n: number) {
+  fireEvent.click(await screen.findByRole('button', { name: sessionCopy.card.logSet(n) }));
+  const dialog = await screen.findByRole('dialog');
+  await within(dialog).findAllByRole('spinbutton');
+  return dialog;
+}
