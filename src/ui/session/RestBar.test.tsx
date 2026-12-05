@@ -7,7 +7,7 @@ import { db, type Exercise, type Session, type SetEntry } from '../../db/schema'
 import { type RestTimerRow, restPhase } from '../../domain/session/restTimer';
 import { App } from '../App';
 import { loggingCopy } from '../copy/logging';
-import { restCopy } from '../copy/rest';
+import { restCopy, sessionTimerCopy } from '../copy/rest';
 import { sessionCopy } from '../copy/session';
 import { type RestTimerState, useAlignedNow } from '../hooks/useRestTimer';
 import { render } from '../test/render';
@@ -96,9 +96,25 @@ function rowStartedAt(startedAt: number): RestTimerRow {
   return { sessionId: 'live', setId: 'set0', startedAt };
 }
 
-function Harness({ row }: { row: RestTimerRow }) {
-  const now = useAlignedNow(row);
-  return <RestBar state={stateFor(row, now)} />;
+function Harness({ row, sessionStartedAt }: { row: RestTimerRow; sessionStartedAt: number }) {
+  const now = useAlignedNow(row.startedAt);
+  return <RestBar state={stateFor(row, now)} sessionStartedAt={sessionStartedAt} />;
+}
+
+function restRegion() {
+  return screen.getByRole('region', { name: restCopy.region });
+}
+
+function sessionRegion() {
+  return screen.getByRole('region', { name: sessionTimerCopy.region });
+}
+
+function restTimer() {
+  return within(restRegion()).getByRole('timer');
+}
+
+function sessionTimer() {
+  return within(sessionRegion()).getByRole('timer');
 }
 
 describe('Rest bar stopwatch (LOG-05)', () => {
@@ -108,80 +124,136 @@ describe('Rest bar stopwatch (LOG-05)', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders nothing when hidden', () => {
-    const { container } = render(<RestBar state={stateFor(null, NOW)} />);
-    expect(container.querySelector('section')).toBeNull();
+  it('hidden state shows the session clock only, with no rest section and no controls', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    const { container } = render(
+      <RestBar state={stateFor(null, NOW)} sessionStartedAt={NOW - 600_000} />,
+    );
     expect(screen.queryByRole('region', { name: restCopy.region })).toBeNull();
+    expect(within(sessionRegion()).getByText(sessionTimerCopy.label)).toBeTruthy();
+    expect(sessionTimer().textContent).toBe('10:00');
+    expect(container.querySelectorAll('button')).toHaveLength(0);
   });
 
   it('shows Rest and 0:00 at the start and has no controls', () => {
-    render(<RestBar state={stateFor(rowStartedAt(NOW), NOW)} />);
-    const region = screen.getByRole('region', { name: restCopy.region });
+    render(<RestBar state={stateFor(rowStartedAt(NOW), NOW)} sessionStartedAt={NOW - 600_000} />);
+    const region = restRegion();
 
     expect(within(region).getByText(restCopy.label)).toBeTruthy();
     expect(within(region).getByRole('timer').textContent).toBe('0:00');
     expect(within(region).queryAllByRole('button')).toHaveLength(0);
   });
 
+  it('puts the rest section first and the session section last in the row', () => {
+    render(<RestBar state={stateFor(rowStartedAt(NOW), NOW)} sessionStartedAt={NOW - 600_000} />);
+    const rest = restRegion();
+    const session = sessionRegion();
+
+    expect(rest.compareDocumentPosition(session) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(session.parentElement?.lastElementChild).toBe(session);
+  });
+
   it('counts on second boundaries aligned to the start', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW + 250);
-    render(<Harness row={rowStartedAt(NOW)} />);
-    expect(screen.getByRole('timer').textContent).toBe('0:00');
+    render(<Harness row={rowStartedAt(NOW)} sessionStartedAt={NOW - 600_000} />);
+    expect(restTimer().textContent).toBe('0:00');
 
     act(() => {
       vi.advanceTimersByTime(749);
     });
-    expect(screen.getByRole('timer').textContent).toBe('0:00');
+    expect(restTimer().textContent).toBe('0:00');
     act(() => {
       vi.advanceTimersByTime(1);
     });
-    expect(screen.getByRole('timer').textContent).toBe('0:01');
+    expect(restTimer().textContent).toBe('0:01');
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    expect(screen.getByRole('timer').textContent).toBe('0:02');
+    expect(restTimer().textContent).toBe('0:02');
+  });
+
+  it('ticks the session clock on second boundaries aligned to the session start', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW + 250);
+    render(<RestBar state={stateFor(null, NOW)} sessionStartedAt={NOW} />);
+    expect(sessionTimer().textContent).toBe('0:00');
+
+    act(() => {
+      vi.advanceTimersByTime(749);
+    });
+    expect(sessionTimer().textContent).toBe('0:00');
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(sessionTimer().textContent).toBe('0:01');
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(sessionTimer().textContent).toBe('0:02');
+  });
+
+  it('shows h:mm:ss from one hour on', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    render(<RestBar state={stateFor(null, NOW)} sessionStartedAt={NOW - 3_723_000} />);
+    expect(sessionTimer().textContent).toBe('1:02:03');
   });
 
   it('is still shown and counting after 15 minutes', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW);
-    render(<Harness row={rowStartedAt(NOW)} />);
+    render(<Harness row={rowStartedAt(NOW)} sessionStartedAt={NOW} />);
 
     act(() => {
       vi.advanceTimersByTime(900_000);
     });
-    expect(screen.getByRole('timer').textContent).toBe('15:00');
+    expect(restTimer().textContent).toBe('15:00');
+    expect(sessionTimer().textContent).toBe('15:00');
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
-    expect(screen.getByRole('timer').textContent).toBe('15:01');
-    expect(screen.getByRole('region', { name: restCopy.region })).toBeTruthy();
+    expect(restTimer().textContent).toBe('15:01');
+    expect(restRegion()).toBeTruthy();
   });
 
   it('repaints at once on visibilitychange after the clock jumped without any tick', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW);
-    render(<Harness row={rowStartedAt(NOW)} />);
-    expect(screen.getByRole('timer').textContent).toBe('0:00');
+    render(<Harness row={rowStartedAt(NOW)} sessionStartedAt={NOW} />);
+    expect(restTimer().textContent).toBe('0:00');
 
     vi.setSystemTime(NOW + 90_000);
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(screen.getByRole('timer').textContent).toBe('1:30');
+    expect(restTimer().textContent).toBe('1:30');
+  });
+
+  it('repaints the session clock at once on visibilitychange after a clock jump', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(NOW);
+    render(<RestBar state={stateFor(null, NOW)} sessionStartedAt={NOW} />);
+    expect(sessionTimer().textContent).toBe('0:00');
+
+    vi.setSystemTime(NOW + 90_000);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(sessionTimer().textContent).toBe('1:30');
   });
 
   it('shows 1:30 on a remount after a 90 s jump with no ticks', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW);
-    const first = render(<Harness row={rowStartedAt(NOW)} />);
-    expect(screen.getByRole('timer').textContent).toBe('0:00');
+    const first = render(<Harness row={rowStartedAt(NOW)} sessionStartedAt={NOW} />);
+    expect(restTimer().textContent).toBe('0:00');
     first.unmount();
 
     vi.setSystemTime(NOW + 90_000);
-    render(<Harness row={rowStartedAt(NOW)} />);
-    expect(screen.getByRole('timer').textContent).toBe('1:30');
+    render(<Harness row={rowStartedAt(NOW)} sessionStartedAt={NOW} />);
+    expect(restTimer().textContent).toBe('1:30');
   });
 });
 
@@ -210,12 +282,27 @@ describe('Rest bar in the live session (LOG-05)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   }
 
-  it('renders no rest bar before a set is logged', async () => {
+  it('shows the session timer and no rest timer before a set is logged', async () => {
     await seedSession();
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: restCopy.region })).toBeNull();
+    expect(sessionTimer().textContent).toBe('10:00');
+  });
+
+  it('derives the session clock from startedAt across a remount', async () => {
+    await seedSession();
+    const first = render(<App />);
+    await screen.findByRole('heading', { name: 'Test Press' });
+    expect(sessionTimer().textContent).toBe('10:00');
+    first.unmount();
+    cleanup();
+
+    vi.setSystemTime(NOW + 3_000_000);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Test Press' });
+    expect(sessionTimer().textContent).toBe('1:00:00');
   });
 
   it('logging a set shows 0:00 and the next logged set restarts it at 0:00', async () => {
@@ -225,6 +312,7 @@ describe('Rest bar in the live session (LOG-05)', () => {
     await logSet(1);
     const region = await screen.findByRole('region', { name: restCopy.region });
     expect(within(region).getByRole('timer').textContent).toBe('0:00');
+    expect(sessionRegion()).toBeTruthy();
 
     vi.setSystemTime(NOW + 90_000);
     act(() => {
@@ -234,6 +322,7 @@ describe('Rest bar in the live session (LOG-05)', () => {
 
     await logSet(2);
     await waitFor(() => expect(within(region).getByRole('timer').textContent).toBe('0:00'));
+    expect(sessionRegion()).toBeTruthy();
     expect((await db.meta.get('restTimer'))?.value).toEqual({
       sessionId: 'live',
       setId: (await db.sets.toArray()).at(-1)?.id,
@@ -257,9 +346,10 @@ describe('Rest bar in the live session (LOG-05)', () => {
     const region = await screen.findByRole('region', { name: restCopy.region });
     expect(within(region).getByRole('timer').textContent).toBe('2:30');
     expect(within(region).queryAllByRole('button')).toHaveLength(0);
+    expect(sessionRegion()).toBeTruthy();
   });
 
-  it('renders no bar for a timer row that belongs to another session', async () => {
+  it('renders no rest timer for a timer row that belongs to another session', async () => {
     await seedSessionWithOneSet(NOW);
     await db.meta.put({
       key: 'restTimer',
@@ -269,18 +359,20 @@ describe('Rest bar in the live session (LOG-05)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: restCopy.region })).toBeNull();
+    expect(sessionRegion()).toBeTruthy();
   });
 
-  it('renders no bar for a junk timer row', async () => {
+  it('renders no rest timer for a junk timer row', async () => {
     await seedSessionWithOneSet(NOW);
     await db.meta.put({ key: 'restTimer', value: { sessionId: 'live', startedAt: 'soon' } });
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: restCopy.region })).toBeNull();
+    expect(sessionRegion()).toBeTruthy();
   });
 
-  it('reserves the bar: 16px under the scroller and --session-sticky-bottom while it shows', async () => {
+  it('reserves the bar: 16px under the scroller and --session-sticky-bottom, with or without a rest', async () => {
     const set = await seedSessionWithOneSet(NOW);
     await appRestService.start(set);
     render(<App />);
@@ -293,7 +385,8 @@ describe('Rest bar in the live session (LOG-05)', () => {
 
     await appRestService.clear();
     await waitFor(() => expect(screen.queryByRole('region', { name: restCopy.region })).toBeNull());
-    expect(root.style.getPropertyValue('--session-sticky-bottom')).toBe('');
-    expect(getComputedStyle(main).paddingBottom).toContain('safe-area-inset-bottom');
+    expect(root.style.getPropertyValue('--session-sticky-bottom')).toBe('16px');
+    expect(getComputedStyle(main).paddingBottom).not.toContain('safe-area-inset-bottom');
+    expect(sessionRegion()).toBeTruthy();
   });
 });

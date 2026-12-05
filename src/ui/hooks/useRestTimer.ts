@@ -17,12 +17,12 @@ export interface RestTimerState {
 
 /**
  * The current time, read from the clock on every render and repainted on second boundaries aligned
- * to `row.startedAt` and at once when the page becomes visible again. Nothing is counted, so a
- * frozen or throttled WebView shows the right value on its first paint after waking.
+ * to `startedAt` and at once when the page becomes visible again. Nothing is counted, so a frozen
+ * or throttled WebView shows the right value on its first paint after waking. The rest stopwatch
+ * and the session clock share it; null means no timer and no effect.
  */
-export function useAlignedNow(row: RestTimerRow | null): number {
+export function useAlignedNow(startedAt: number | null): number {
   const [, setPaint] = useState(0);
-  const startedAt = row?.startedAt ?? null;
 
   useEffect(() => {
     if (startedAt === null) return;
@@ -60,6 +60,6 @@ export function useRestTimer(sessionId: string): RestTimerState {
   const stored = useLiveQuery(() => db.meta.get('restTimer'), []);
   const parsed = useMemo(() => parseRestTimerRow(stored?.value), [stored]);
   const row = parsed !== null && parsed.sessionId === sessionId ? parsed : null;
-  const now = useAlignedNow(row);
+  const now = useAlignedNow(row?.startedAt ?? null);
   return { row, phase: restPhase(row, now), now };
 }
