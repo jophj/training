@@ -86,7 +86,7 @@ describe('Settings Bodyweight section', () => {
     it('shows No bodyweight entries. under Recent entries when there are none', async () => {
       render(<Settings />);
       expect(await screen.findByText(bodyweightCopy.recent)).toBeTruthy();
-      expect(screen.getByText(bodyweightCopy.empty)).toBeTruthy();
+      expect(await screen.findByText(bodyweightCopy.empty)).toBeTruthy();
     });
 
     it('lists at most the 5 newest entries with a delete button each', async () => {
