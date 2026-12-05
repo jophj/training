@@ -77,7 +77,7 @@ Plans:
   3. Mid-session, user adds an exercise, swaps one that has no logged sets (once sets exist, only adding a new exercise is offered), and removes one.
   4. Force-stopping the app or restarting the phone mid-session and reopening returns to the same session with every logged set present. After Finish, the session is closed, its duration ends at the last logged set, and the next session prefills from it.
   5. On Android, the back button closes an open sheet first and never silently leaves an active session, and the autocomplete, sheets and wheels stay clear of system bars, the notch and the on-screen keyboard.
-**Plans:** 11/12 plans executed
+**Plans:** 12/12 plans executed
 
 Plans:
 **Wave 1**
@@ -102,7 +102,7 @@ Plans:
 - [x] 02-11-PLAN.md — Offline session e2e on E2E_PORT=4174, phone checklist, full regression (W5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 02-12-PLAN.md — Native haptics plugin after a blocking legitimacy check (not autonomous) (W6)
+- [x] 02-12-PLAN.md — Native haptics plugin after a blocking legitimacy check (not autonomous) (W6)
 **UI hint**: yes
 **Spikes**: Wheel picker first, on a physical Android phone, before the live-workout screen is built: flick-then-tap, scroll-snap and scroll-end behaviour in the WebView, minimum WebView version. Verify the free-exercise-db licence at the pinned commit and add THIRD_PARTY_NOTICES before the dataset enters the repo.
 
@@ -227,7 +227,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
-| 2. Improvised Workout Logging | 11/12 | In Progress | - |
+| 2. Improvised Workout Logging | 12/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
