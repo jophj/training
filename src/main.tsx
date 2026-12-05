@@ -23,12 +23,28 @@ function onDatabaseReady() {
   });
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <AppProvider>
-      <BootGate onReady={onDatabaseReady}>
-        <App />
-      </BootGate>
-    </AppProvider>
-  </StrictMode>,
-);
+const root = createRoot(rootElement);
+
+// The wheel harness exists only in builds made with E2E_HARNESS=1 (the e2e web server). With the
+// flag false the define makes this branch dead code and the harness chunk is not built.
+if (__E2E_HARNESS__ && location.hash.startsWith('#/__harness/wheel')) {
+  void import('./ui/dev/WheelHarness').then(({ WheelHarness }) => {
+    root.render(
+      <StrictMode>
+        <AppProvider>
+          <WheelHarness />
+        </AppProvider>
+      </StrictMode>,
+    );
+  });
+} else {
+  root.render(
+    <StrictMode>
+      <AppProvider>
+        <BootGate onReady={onDatabaseReady}>
+          <App />
+        </BootGate>
+      </AppProvider>
+    </StrictMode>,
+  );
+}

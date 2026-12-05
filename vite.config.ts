@@ -36,6 +36,8 @@ export default defineConfig(({ mode }) => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_BUILD__: JSON.stringify(appBuild),
     __PWA_ENABLED__: JSON.stringify(mode !== 'android'),
+    // True only in the e2e web server's build (E2E_HARNESS=1): gates the wheel harness page.
+    __E2E_HARNESS__: JSON.stringify(process.env.E2E_HARNESS === '1'),
   },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'capacitor.config.test.ts'],
