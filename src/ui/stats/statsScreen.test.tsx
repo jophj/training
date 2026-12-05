@@ -395,7 +395,9 @@ describe('Stats screen', () => {
     render(<Stats />);
 
     expect(await screen.findByRole('heading', { name: statsCopy.weeklyVolume.title })).toBeTruthy();
-    expect(screen.getByText(statsCopy.noSessionsInRange)).toBeTruthy();
+    // Each card states its own empty range; the weekly volume card is the one asserted here.
+    const weekly = screen.getByRole('region', { name: statsCopy.weeklyVolume.title });
+    expect(within(weekly).getByText(statsCopy.noSessionsInRange)).toBeTruthy();
     expect(screen.queryByText(shellCopy.stats.empty)).toBeNull();
     expect(screen.queryByText(statsCopy.weeklyVolume.thisWeekSoFar)).toBeNull();
   });
@@ -408,7 +410,9 @@ describe('Stats screen', () => {
     render(<Stats />);
 
     await waitFor(() => expect(outsideTables(screen.queryAllByText('800'))).toHaveLength(1));
-    expect(screen.getByText('\u2014')).toBeTruthy();
+    // The e1RM row of the single session also reads a dash for its change.
+    const weekly = screen.getByRole('region', { name: statsCopy.weeklyVolume.title });
+    expect(within(weekly).getByText('\u2014')).toBeTruthy();
     expect(screen.getByText(statsCopy.noCompleteWeek)).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.changeNone)).toBeTruthy();
   });

@@ -52,3 +52,64 @@ export function trendLayout(
     .join(' ');
   return { path, dots };
 }
+
+export const SPARKLINE_WIDTH = 72;
+export const SPARKLINE_HEIGHT = 28;
+
+/**
+ * The path and dots of one lift's sparkline on a 72 x 28 viewBox (D-31). Points are spaced evenly by
+ * index across x 2..70 (a single point sits at 36); y runs from 26 (the lift's own minimum) to 2
+ * (its own maximum), so no axis is shared between lifts, and a flat series sits at 14. Only the last
+ * value gets a dot.
+ */
+export function sparklineLayout(values: readonly number[]): {
+  path: string;
+  dots: { cx: number; cy: number }[];
+} {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low;
+  const last = values.length - 1;
+  const points = values.map((value, index) => ({
+    cx: round2(last > 0 ? 2 + (index / last) * 68 : 36),
+    cy: round2(span > 0 ? 26 - ((value - low) / span) * 24 : 14),
+  }));
+  const path = points
+    .map((point, position) => `${position === 0 ? 'M' : 'L'} ${point.cx} ${point.cy}`)
+    .join(' ');
+  const lastPoint = points[last];
+  return { path, dots: lastPoint === undefined ? [] : [lastPoint] };
+}
+
+export const RIR_HEIGHT = 96;
+
+export type RirDot = { cx: number; cy: number; clipped: boolean; latest: boolean };
+
+/** The RIR axis tops out at 3 RIR; larger session means are drawn at the top edge, hollow. */
+const RIR_TOP_TENTHS = 30;
+
+/**
+ * The path and dots of the average RIR trend on a 300 x 96 viewBox (D-33). x runs from the first
+ * session day (0) to today (300) by date, so sessions on the same day share an x and the line joins
+ * them vertically. y is fixed 0..3 RIR: 95 at 0 and 1 at 3, a 1px margin for the stroke, and a
+ * value above 3 is flagged `clipped` and sits on the top edge. `latest` marks the last dot.
+ */
+export function rirLayout(
+  points: readonly { day: number; tenths: number }[],
+  firstDay: number,
+  todayDay: number,
+): { path: string; dots: RirDot[] } {
+  const span = Math.max(todayDay - firstDay, 1);
+  const dots = points.map(
+    (point, position): RirDot => ({
+      cx: round2(((point.day - firstDay) / span) * TREND_WIDTH),
+      cy: round2(95 - (Math.min(point.tenths, RIR_TOP_TENTHS) / RIR_TOP_TENTHS) * 94),
+      clipped: point.tenths > RIR_TOP_TENTHS,
+      latest: position === points.length - 1,
+    }),
+  );
+  const path = dots
+    .map((dot, position) => `${position === 0 ? 'M' : 'L'} ${dot.cx} ${dot.cy}`)
+    .join(' ');
+  return { path, dots };
+}
