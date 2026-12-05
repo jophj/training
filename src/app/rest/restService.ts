@@ -32,7 +32,10 @@ function reportFailure(error: unknown) {
  * Start, adjust, skip and hide over the device-local `restTimer` meta row. Every method resolves:
  * a failing database must never get in the way of logging.
  */
-export function createRestService({ database, now = Date.now }: RestServiceDeps): RestService {
+export function createRestService({
+  database,
+  now = () => Date.now(),
+}: RestServiceDeps): RestService {
   async function start(set: SetEntry): Promise<void> {
     try {
       const { restSeconds } = await loadSessionSettings(database);

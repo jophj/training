@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '../../db/schema';
 import {
+  HIDE_AFTER_MS,
   nextTickDelay,
   parseRestTimerRow,
   type RestPhase,
@@ -34,7 +35,8 @@ export function useAlignedNow(row: RestTimerRow | null): number {
     };
     const tick = () => {
       repaint();
-      arm();
+      // Past the hide time the bar is gone; nothing left to repaint until the row changes.
+      if (Date.now() - endsAt <= HIDE_AFTER_MS) arm();
     };
     arm();
     const onVisible = () => {

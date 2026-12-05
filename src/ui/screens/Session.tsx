@@ -1,6 +1,6 @@
 import { Box, chakra, Flex, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
 import {
   addSessionExercise,
@@ -188,8 +188,14 @@ function SessionBody({ view }: { view: SessionView }) {
     swapCardId === null
       ? undefined
       : view.cards.find((card) => card.sessionExercise.id === swapCardId);
+  // While the rest bar shows, the scroller ends 16px above it and the sticky Log button follows
+  // through --session-sticky-bottom (the card falls back to today's offset when it is unset).
+  const restVisible = rest.phase.kind !== 'hidden';
+  const rootStyle = restVisible
+    ? ({ '--session-sticky-bottom': '16px' } as CSSProperties)
+    : undefined;
   return (
-    <Flex direction="column" h="100dvh">
+    <Flex direction="column" h="100dvh" style={rootStyle}>
       <SessionHeader view={view} />
       <Box px="4" pt="4" pb="2" flexShrink="0">
         <SessionVolumeCard view={view} />
@@ -200,7 +206,7 @@ function SessionBody({ view }: { view: SessionView }) {
         minH="0"
         overflowY="auto"
         px="4"
-        pb={`calc(${insetBottom} + 16px)`}
+        pb={restVisible ? '4' : `calc(${insetBottom} + 16px)`}
         gap="2"
       >
         {view.cards.map((card) => {
