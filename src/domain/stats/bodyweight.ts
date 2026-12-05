@@ -1,0 +1,57 @@
+import type { Bodyweight } from '../../db/schema';
+
+// Time-zone-aware bodyweight resolution (EXER-04). A session uses the bodyweight entry in force on
+// its own date, read in the session's frozen zone, so editing today's bodyweight never changes
+// an old figure and a session near midnight picks the right entry.
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+const DATE_PARTS = { year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat('en-GB', { timeZone, ...DATE_PARTS });
+    } catch {
+      // An imported session can carry any string as its time zone; an invalid name throws a
+      // RangeError. The device zone keeps the figure computable instead of blanking /session.
+      formatter = new Intl.DateTimeFormat('en-GB', DATE_PARTS);
+    }
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/** The calendar date of `ms` in `timeZone` as YYYY-MM-DD, the shape of `sessions.localDate`. */
+export function localDateIn(ms: number, timeZone: string): string {
+  const parts: Record<string, string> = {};
+  for (const part of formatterFor(timeZone).formatToParts(ms)) {
+    parts[part.type] = part.value;
+  }
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+/**
+ * The bodyweight a session uses: the latest entry whose date in `timeZone` is on or before
+ * `sessionLocalDate` (an entry on the session's own day counts), else the earliest entry (a
+ * session older than every entry), else 0 with `known: false` so the UI says "not set" instead of
+ * showing a silent zero. YYYY-MM-DD strings compare chronologically.
+ */
+export function bodyweightOnOrBefore(
+  entries: readonly Pick<Bodyweight, 'measuredAt' | 'weightCentikg'>[],
+  sessionLocalDate: string,
+  timeZone: string,
+): { weightCentikg: number; known: boolean; measuredAt: number | null } {
+  const sorted = [...entries].sort((a, b) => a.measuredAt - b.measuredAt);
+  let chosen = sorted[0];
+  if (chosen === undefined) {
+    return { weightCentikg: 0, known: false, measuredAt: null };
+  }
+  for (const entry of sorted) {
+    if (localDateIn(entry.measuredAt, timeZone) <= sessionLocalDate) {
+      chosen = entry;
+    }
+  }
+  return { weightCentikg: chosen.weightCentikg, known: true, measuredAt: chosen.measuredAt };
+}

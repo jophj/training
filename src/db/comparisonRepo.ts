@@ -1,0 +1,54 @@
+import Dexie from 'dexie';
+import { isWorkingSet } from '../domain/stats/volume';
+import type { Bodyweight, Exercise, Session, SetEntry, TrainingDb } from './schema';
+
+/** The finished session a live session is compared with, its sets and its exercises' rows. */
+export type Baseline = {
+  session: Session;
+  sets: SetEntry[];
+  /** The current rows (so the current `loadType`) of the exercises the sets reference. */
+  exercises: Map<string, Exercise>;
+};
+
+function newerThan(a: Session, b: Session): boolean {
+  return a.startedAt > b.startedAt || (a.startedAt === b.startedAt && a.id > b.id);
+}
+
+/**
+ * The session volume baseline (SESS-05): the newest finished session with this labelKey that has
+ * at least one working set. The excluded (active) session and unfinished sessions never count, and
+ * a warm-up-only session is skipped so the baseline is never trivially zero. Newest is by
+ * `startedAt`, equal values by id, as `newerThan` in exerciseRepo does. Null when none qualifies.
+ * Throws on Dexie errors; callers catch.
+ */
+export async function findBaseline(
+  database: TrainingDb,
+  labelKey: string,
+  excludeSessionId: string,
+): Promise<Baseline | null> {
+  const candidates = await database.sessions
+    .where('[labelKey+startedAt]')
+    .between([labelKey, Dexie.minKey], [labelKey, Dexie.maxKey])
+    .toArray();
+  const newestFirst = candidates
+    .filter((entry) => entry.status === 'finished' && entry.id !== excludeSessionId)
+    .sort((a, b) => (newerThan(a, b) ? -1 : newerThan(b, a) ? 1 : 0));
+
+  for (const session of newestFirst) {
+    const sets = await database.sets.where('sessionId').equals(session.id).toArray();
+    if (!sets.some(isWorkingSet)) continue;
+    const exerciseIds = [...new Set(sets.map((entry) => entry.exerciseId))];
+    const rows = await database.exercises.bulkGet(exerciseIds);
+    const exercises = new Map<string, Exercise>();
+    for (const row of rows) {
+      if (row) exercises.set(row.id, row);
+    }
+    return { session, sets, exercises };
+  }
+  return null;
+}
+
+/** Every bodyweight entry, oldest first. */
+export function loadBodyweights(database: TrainingDb): Promise<Bodyweight[]> {
+  return database.bodyweights.orderBy('measuredAt').toArray();
+}
