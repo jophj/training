@@ -5,6 +5,7 @@ import { startSession } from '../app/commands/startSession';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
+import { historyCopy } from './copy/history';
 import { sessionCopy } from './copy/session';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
@@ -82,7 +83,7 @@ describe('bottom-nav shell', () => {
     expect(main.textContent).not.toContain('No sessions yet.');
   });
 
-  it('opens Workouts from the nav with its title and one empty line', async () => {
+  it('opens Workouts from the nav with its title and the empty saved list', async () => {
     render(<App />);
     fireEvent.click(navLink(shellCopy.nav.workouts));
 
@@ -93,6 +94,45 @@ describe('bottom-nav shell', () => {
     expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
     expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBe('page');
     expect(navLink(shellCopy.nav.train).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('opens Workouts on the Saved segment with the empty saved list and no Phase 1 line', async () => {
+    render(<App />);
+    fireEvent.click(navLink(shellCopy.nav.workouts));
+
+    expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.saved }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.history }).checked,
+    ).toBe(false);
+    expect(screen.getByRole('radiogroup', { name: workoutsCopy.segments.label })).toBeTruthy();
+    expect(screen.getByRole('main').textContent).not.toContain('No saved workouts yet.');
+    expect('empty' in shellCopy.workouts).toBe(false);
+  });
+
+  it('switches Workouts to History with replace, so the tab adds one history entry', async () => {
+    render(<App />);
+    fireEvent.click(navLink(shellCopy.nav.workouts));
+    await screen.findByText(workoutsCopy.list.emptyHeading);
+    const lengthOnSaved = window.history.length;
+
+    fireEvent.click(screen.getByRole('radio', { name: workoutsCopy.segments.history }));
+
+    expect(await screen.findByText(historyCopy.list.emptyHeading)).toBeTruthy();
+    expect(window.location.hash).toBe('#/history');
+    expect(window.history.length).toBe(lengthOnSaved);
+    expect(
+      screen.getByRole<HTMLInputElement>('radio', { name: workoutsCopy.segments.history }).checked,
+    ).toBe(true);
+    expect(navLink(shellCopy.nav.workouts).getAttribute('aria-current')).toBe('page');
+
+    fireEvent.click(screen.getByRole('radio', { name: workoutsCopy.segments.saved }));
+
+    expect(await screen.findByText(workoutsCopy.list.emptyHeading)).toBeTruthy();
+    expect(window.location.hash).toBe('#/workouts');
+    expect(window.history.length).toBe(lengthOnSaved);
   });
 
   it('opens Stats from the nav with its title and one empty line', async () => {
