@@ -25,6 +25,7 @@ import { formatSessionDate } from '../copy/volume';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
 import { RenameLabelSheet } from '../history/RenameLabelSheet';
+import { SaveAsWorkoutSheet } from '../history/SaveAsWorkoutSheet';
 import { SessionStats } from '../history/SessionStats';
 import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom, insetTop } from '../theme/insets';
@@ -64,6 +65,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
@@ -183,6 +185,20 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
                   >
                     {historyCopy.menu.renameLabel}
                   </Menu.Item>
+                  <Menu.Item
+                    value="save-as-workout"
+                    minH="12"
+                    px="4"
+                    fontSize="16px"
+                    fontWeight="semibold"
+                    cursor="pointer"
+                    onSelect={() => {
+                      setMenuOpen(false);
+                      setSaveAsOpen(true);
+                    }}
+                  >
+                    {historyCopy.menu.saveAsWorkout}
+                  </Menu.Item>
                   <Menu.Separator />
                   <Menu.Item
                     value="delete-session"
@@ -262,6 +278,12 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
         session={session}
         onClose={() => setRenameOpen(false)}
         onRenamed={(label) => setAnnouncement(historyCopy.rename.announced(label))}
+      />
+      <SaveAsWorkoutSheet
+        open={saveAsOpen}
+        session={session}
+        exerciseCount={view.cards.length}
+        onClose={() => setSaveAsOpen(false)}
       />
       <ConfirmDialog
         open={deleteOpen}
