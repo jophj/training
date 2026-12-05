@@ -23,6 +23,12 @@ vi.mock('../../db/statsRepo', async (importActual) => {
 
 const EXERCISE_ID = 'test:stats-bench';
 
+// The weekly bars' visually hidden table repeats every weekly figure, so a headline number is the
+// match outside any table.
+function outsideTables(elements: HTMLElement[]): HTMLElement[] {
+  return elements.filter((element) => element.closest('table') === null);
+}
+
 function finished(id: string, localDate: string): Session {
   const [year = 2026, month = 1, day = 1] = localDate.split('-').map(Number);
   const startedAt = new Date(year, month - 1, day, 18, 0).getTime();
@@ -127,14 +133,14 @@ describe('Stats screen', () => {
 
     render(<Stats />);
 
-    expect(await screen.findByText('1,600')).toBeTruthy();
+    await waitFor(() => expect(outsideTables(screen.queryAllByText('1,600'))).toHaveLength(1));
     expect(screen.getByText('+7%')).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('12w').trim())).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.readoutAvg(2, '1,500'))).toBeTruthy();
 
     await db.sets.delete('c2');
 
-    await waitFor(() => expect(screen.getByText('800')).toBeTruthy());
+    await waitFor(() => expect(outsideTables(screen.queryAllByText('800'))).toHaveLength(1));
     expect(screen.getByText('−47%')).toBeTruthy();
   });
   async function seedExercise() {
@@ -215,7 +221,7 @@ describe('Stats screen', () => {
 
     render(<Stats />);
 
-    expect(await screen.findByText('800')).toBeTruthy();
+    await waitFor(() => expect(outsideTables(screen.queryAllByText('800'))).toHaveLength(1));
     expect(screen.getByText('\u2014')).toBeTruthy();
     expect(screen.getByText(statsCopy.noCompleteWeek)).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.changeNone)).toBeTruthy();
