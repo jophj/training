@@ -38,11 +38,51 @@ export type LastTimeSummary =
   | { kind: 'mixed'; count: number; reps: number; weightCentikg: number; rirHalves: number }
   | { kind: 'warmup-only' };
 
-// Placeholder for the RED commit of 03-04 task 3: the tests compile and fail on their assertions.
+/**
+ * What last time's sets say in one line (collapsed card). The working sets decide: all alike gives
+ * the uniform form ("3 x 10 @ 30 kg"); otherwise the heaviest set by effective load, ties by more
+ * reps, then the earlier set. Warm-ups only gives the warm-up form, no sets gives null. The loads
+ * named are the logged ones (added load for a bodyweight exercise), ranked by effective load.
+ */
 export function lastTimeSummary(
-  _sets: readonly SetEntry[],
-  _loadType: LoadType,
-  _bodyweightCentikg: number,
+  sets: readonly SetEntry[],
+  loadType: LoadType,
+  bodyweightCentikg: number,
 ): LastTimeSummary | null {
-  return null;
+  if (sets.length === 0) return null;
+  const working = sets.filter(isWorkingSet);
+  const first = working[0];
+  if (first === undefined) return { kind: 'warmup-only' };
+
+  const uniform = working.every(
+    (entry) =>
+      entry.weightCentikg === first.weightCentikg &&
+      entry.reps === first.reps &&
+      entry.rirHalves === first.rirHalves,
+  );
+  if (uniform) {
+    return {
+      kind: 'uniform',
+      count: working.length,
+      reps: first.reps,
+      weightCentikg: first.weightCentikg,
+      rirHalves: first.rirHalves,
+    };
+  }
+
+  const loadOf = (entry: SetEntry) =>
+    effectiveLoadCentikg(loadType, entry.weightCentikg, bodyweightCentikg);
+  let top = first;
+  for (const entry of working) {
+    if (loadOf(entry) > loadOf(top) || (loadOf(entry) === loadOf(top) && entry.reps > top.reps)) {
+      top = entry;
+    }
+  }
+  return {
+    kind: 'mixed',
+    count: working.length,
+    reps: top.reps,
+    weightCentikg: top.weightCentikg,
+    rirHalves: top.rirHalves,
+  };
 }

@@ -70,5 +70,12 @@ export const volumeCopy = {
     e1rmLabel: 'Top set e1RM',
     e1rmLast: (value: string) => `/ ${value} kg`,
     missing: '\u2014',
+    summaryUniform: (n: number, reps: number, load: string, rir: string) =>
+      `Last: ${n} \u00d7 ${reps} @ ${load} \u00b7 RIR ${rir}`,
+    summaryMixed: (n: number, load: string, reps: number, rir: string) =>
+      `Last: ${sessionCopy.setCount(n)}, top ${load} \u00d7 ${reps} \u00b7 RIR ${rir}`,
+    summaryWarmupOnly: 'Last: warm-up sets only',
+    doneOfLast: (done: number, last: number) => `${done}/${last}`,
+    doneOfLastLabel: (done: number, last: number) => `${done} of ${last} working sets`,
   },
 } as const;

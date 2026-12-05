@@ -4,7 +4,12 @@ import { type LastTime, lastTimeFor, loadBodyweights } from '../../db/comparison
 import { type Bodyweight, db, type LoadType, type Session } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { bodyweightOnOrBefore } from '../../domain/stats/bodyweight';
-import { type ExerciseFigures, exerciseFigures } from '../../domain/stats/exerciseComparison';
+import {
+  type ExerciseFigures,
+  exerciseFigures,
+  type LastTimeSummary,
+  lastTimeSummary,
+} from '../../domain/stats/exerciseComparison';
 
 const LOADING = 'loading' as const;
 const QUERY_FAILED = 'error' as const;
@@ -15,7 +20,7 @@ export type ExerciseComparisonData = {
   /** This session's figures for the exercise, computed from the live card. */
   current: ExerciseFigures;
   /** The last finished session containing the exercise, valued with its own bodyweight. */
-  last: (LastTime & { figures: ExerciseFigures }) | null;
+  last: (LastTime & { figures: ExerciseFigures; summary: LastTimeSummary | null }) | null;
   /** The bodyweight in force on this session's date. */
   bodyweight: { weightCentikg: number; known: boolean; measuredAt: number | null };
 };
@@ -71,6 +76,7 @@ export function useExerciseComparison(
       lastData = {
         ...last,
         figures: exerciseFigures(last.sets, loadType, lastBodyweight.weightCentikg),
+        summary: lastTimeSummary(last.sets, loadType, lastBodyweight.weightCentikg),
       };
     }
     return {
