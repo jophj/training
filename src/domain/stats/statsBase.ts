@@ -70,12 +70,6 @@ function compareSessions(a: Session, b: Session): number {
  * exists.
  */
 export function prepareStats(input: StatsInput, deviceToday: YMD, rangeId: RangeId): StatsBase {
-  const today = statsToday(deviceToday, input.latestFinishedDate);
-  const currentWeek = weekStart(today);
-  const firstWeek =
-    input.firstFinishedDate === null ? null : weekStart(earlierOf(input.firstFinishedDate, today));
-  const range = resolveRange(rangeId, currentWeek, firstWeek);
-
   const kept = input.sessions
     .filter(
       (session) =>
@@ -84,6 +78,22 @@ export function prepareStats(input: StatsInput, deviceToday: YMD, rangeId: Range
         session.localDate >= input.from,
     )
     .sort(compareSessions);
+
+  // The loader already drops sessions without a real date; the edge dates are re-checked here so a
+  // hand-built or imported input can never reach the week math with text that is not a date.
+  const firstFinishedDate = isValidYmd(input.firstFinishedDate)
+    ? input.firstFinishedDate
+    : (kept[0]?.localDate ?? null);
+  const latestFinishedDate = isValidYmd(input.latestFinishedDate)
+    ? input.latestFinishedDate
+    : (kept[kept.length - 1]?.localDate ?? null);
+  const lastFinishedBefore = isValidYmd(input.lastFinishedBefore) ? input.lastFinishedBefore : null;
+
+  const today = statsToday(deviceToday, latestFinishedDate);
+  const currentWeek = weekStart(today);
+  const firstWeek =
+    firstFinishedDate === null ? null : weekStart(earlierOf(firstFinishedDate, today));
+  const range = resolveRange(rangeId, currentWeek, firstWeek);
 
   const setsBySession = new Map<string, SetEntry[]>();
   for (const entry of input.sets) {
@@ -119,7 +129,7 @@ export function prepareStats(input: StatsInput, deviceToday: YMD, rangeId: Range
     for (const facts of sessions) {
       if (facts.date < rangeStart) lastTrainingBeforeRange = facts.date;
     }
-    lastTrainingBeforeRange ??= input.lastFinishedBefore;
+    lastTrainingBeforeRange ??= lastFinishedBefore;
   }
 
   return {
@@ -128,7 +138,7 @@ export function prepareStats(input: StatsInput, deviceToday: YMD, rangeId: Range
     sessions,
     exerciseById,
     loadTypeOf: (exerciseId) => exerciseById.get(exerciseId)?.loadType ?? 'external',
-    firstFinishedDate: input.firstFinishedDate,
+    firstFinishedDate,
     lastTrainingBeforeRange,
   };
 }
