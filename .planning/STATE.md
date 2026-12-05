@@ -4,10 +4,10 @@ current_phase: 5
 current_phase_name: Stats & attendance
 status: awaiting_human_verification
 stopped_at: All phases executed; 02-12 and 03-11 await human package approval; phone UAT pending for 01-05
-last_updated: "2026-12-05T09:52:28.753Z"
+last_updated: "2026-12-05T10:12:13.519Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 05 verified (human_needed)
-state_head: c0526f4d36e60d40270199fdbf0c12e4f0482581
+state_head: 1d936b25baa17c9cce0b5f079dba30e0e28b20a3
 progress:
   total_phases: 5
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04)
 Phase: 5 (Stats & attendance) — EXECUTED, verification human_needed
 Plan: 57 of 59 executed (02-12 haptics install and 03-11 notifications/keep-awake install wait at a blocking-human package check)
 Status: Awaiting human verification (see Deferred Verification below)
-Last activity: 2026-12-05 — Phase 05 verified (human_needed)
+Last activity: 2026-12-05 - Completed quick task 261205-fb9: Log set wheels prefill from this session's previous set
 
 Progress: [█████████░] 97%
 
@@ -83,6 +83,7 @@ None yet.
 | 261205-d6m | Rest timer counts up from 0:00 with no configuration (no rest settings, no alert or notification) | 2026-12-05 | e0bd0a4 | .planning/quick/261205-d6m-rest-timer-counts-up-with-no-configuration-remove-the-rest-t |
 | 261205-d6n | One-tap improvised start: Start opens the live session with no label or exercise required; label optional, set later | 2026-12-05 | 0c2bf2d | .planning/quick/261205-d6n-one-tap-improvised-start-on-train-starting-a-new-workout-mus |
 | 4 | Fix session set-grid layout (REPS wrap, header spacing, column widths) and card menu alignment | 2026-12-05 | c0526f4 | — |
+| 261205-fb9 | Log set wheels prefill from this session's previous set; set 1 uses set 1 of the last session | 2026-12-05 | 1d936b2 | [261205-fb9-log-set-wheels-prefill-from-this-session](./quick/261205-fb9-log-set-wheels-prefill-from-this-session/) |
 
 ## Deferred Items
 
