@@ -3,8 +3,10 @@
  * - 'closed': an open sheet or dialog registered a close handler and it ran
  * - 'minimize': move the app to the background (never ends or discards a session)
  * - 'history-back': step back in the browser history
+ * - 'replace-fallback': a full-screen route opened with no history to go back to (a fresh launch
+ *   onto a deep link) goes to its list, replacing the route, instead of closing the app
  */
-export type BackAction = 'closed' | 'minimize' | 'history-back';
+export type BackAction = 'closed' | 'minimize' | 'history-back' | 'replace-fallback';
 
 interface Entry {
   close: () => void;
@@ -24,9 +26,20 @@ export function pushBackHandler(close: () => void): () => void {
 }
 
 /**
+ * Where Back lands from a full-screen route when history has nowhere to go (D-06): a fixed prefix
+ * table, never an arbitrary path. The history detail returns to the history list, the workout
+ * editor routes to the saved list. Every other path has no fallback.
+ */
+export function backFallback(path: string): string | null {
+  if (/^\/history\/[^/]+$/.test(path)) return '/history';
+  if (/^\/workouts\/[^/]+$/.test(path)) return '/workouts';
+  return null;
+}
+
+/**
  * The single decision for a Back press. A registered handler wins; /session is never left by Back
  * (it minimises instead, so the session stays active); every other route goes back in history, or
- * minimises when there is none.
+ * (with none) to its fallback list when it has one, else minimises.
  */
 export function dispatchBack(ctx: { path: string; canGoBack: boolean }): BackAction {
   const top = stack.pop();
@@ -35,25 +48,34 @@ export function dispatchBack(ctx: { path: string; canGoBack: boolean }): BackAct
     return 'closed';
   }
   if (ctx.path === '/session') return 'minimize';
-  return ctx.canGoBack ? 'history-back' : 'minimize';
+  if (ctx.canGoBack) return 'history-back';
+  return backFallback(ctx.path) === null ? 'minimize' : 'replace-fallback';
 }
 
 /**
  * Installs the one native backButton listener. Resolves to a remover; on the web there is no
- * hardware Back and nothing is installed.
+ * hardware Back and nothing is installed. `replaceTo` replaces the current route (no new history
+ * entry) for the 'replace-fallback' action.
  */
-export async function installBackButton(getPath: () => string): Promise<() => void> {
+export async function installBackButton(
+  getPath: () => string,
+  replaceTo: (path: string) => void,
+): Promise<() => void> {
   try {
     const { Capacitor } = await import('@capacitor/core');
     if (!Capacitor.isNativePlatform()) return () => {};
 
     const { App } = await import('@capacitor/app');
     const handle = await App.addListener('backButton', ({ canGoBack }) => {
-      const action = dispatchBack({ path: getPath(), canGoBack });
+      const path = getPath();
+      const action = dispatchBack({ path, canGoBack });
       if (action === 'minimize') {
         void App.minimizeApp().catch(logError);
       } else if (action === 'history-back') {
         window.history.back();
+      } else if (action === 'replace-fallback') {
+        const fallback = backFallback(path);
+        if (fallback !== null) replaceTo(fallback);
       }
     });
     return () => {
