@@ -1,13 +1,16 @@
 import { Box, Button, Link, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { useLocation } from 'wouter';
 import { db } from '../../db/schema';
-import { getActiveSession } from '../../db/sessionRepo';
+import { loadActiveSessionView, type SessionView } from '../../db/sessionRepo';
+import { elapsedMinutes } from '../../domain/session/lifecycle';
 import { SearchIcon } from '../components/icons';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { useNow } from '../hooks/useNow';
 import { StartSheet } from '../session/StartSheet';
 
 const LOADING = 'loading' as const;
@@ -45,8 +48,35 @@ function ImproviseBlock() {
   );
 }
 
+/** The way back into a live session: its label, set count and minutes, and Resume session. */
+function ActiveSessionCard({ view }: { view: SessionView }) {
+  const [, navigate] = useLocation();
+  const now = useNow();
+  const setCount = view.cards.reduce((total, card) => total + card.sets.length, 0);
+  const minutes = elapsedMinutes(view.session.startedAt, now);
+
+  return (
+    <SectionCard heading={sessionCopy.train.activeHeading}>
+      <Text fontSize="16px" overflowWrap="anywhere">
+        {sessionCopy.train.activeMeta(view.session.label, setCount, minutes)}
+      </Text>
+      <Button
+        type="button"
+        colorPalette="accent"
+        h="14"
+        w="full"
+        onClick={() => navigate('/session')}
+      >
+        {sessionCopy.train.resume}
+      </Button>
+    </SectionCard>
+  );
+}
+
 export function Train() {
-  const active = useLiveQuery(() => getActiveSession(db), [], LOADING);
+  // The whole view (not just the session row) so the card's set count follows each logged set.
+  // LOADING while the first read resolves: neither the Improvise block nor the card shows.
+  const active = useLiveQuery(() => loadActiveSessionView(db), [], LOADING);
   // Treated as empty while the first read resolves, so the Phase 1 empty line never waits.
   const sessionCount = useLiveQuery(() => db.sessions.count(), [], 0);
 
@@ -83,7 +113,8 @@ export function Train() {
           </Link>
         }
       />
-      {active === undefined ? <ImproviseBlock /> : null}
+      {active === null ? <ImproviseBlock /> : null}
+      {active !== null && active !== LOADING ? <ActiveSessionCard view={active} /> : null}
       {sessionCount === 0 ? (
         <SectionCard>
           <Text fontSize="14px" color="fg.muted">
