@@ -195,7 +195,7 @@ Plans:
   3. User sees hard sets per week per muscle group and average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts.
   4. User sees average sessions per week, weeks at target, longest gap (including the current open gap), a 12-week training-day calendar, and the current week against a weekly session target they can configure. Every finished session counts toward the target.
   5. Weeks follow the local date frozen at session start (correct across midnight, DST changes and ISO week 53), weeks without sessions show as zero, and editing or deleting a past session updates every stat.
-**Plans:** 7/10 plans executed
+**Plans:** 8/10 plans executed
 
 Plans:
 **Wave 1**
@@ -210,7 +210,7 @@ Plans:
 - [x] 05-07-PLAN.md — 'Exercise history' in the History detail exercise menu and the Back fallback for /exercises (W2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 05-08-PLAN.md — Estimated 1RM card (per-lift rows, sparklines, links) and Average RIR per session card (W3)
+- [x] 05-08-PLAN.md — Estimated 1RM card (per-lift rows, sparklines, links) and Average RIR per session card (W3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 05-09-PLAN.md — Per muscle group card (hard sets / volume, threshold button) and Attendance card (figures, 12-week calendar, target button) (W4)
@@ -230,4 +230,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 2. Improvised Workout Logging | 11/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 10/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
-| 5. Stats & Attendance | 7/10 | In Progress | - |
+| 5. Stats & Attendance | 8/10 | In Progress | - |
