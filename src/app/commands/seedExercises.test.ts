@@ -61,7 +61,7 @@ describe('seedBundledExercises', () => {
     expect(bench?.nameKey).toBe('barbell bench press');
     expect(bench?.sourceId).toBe('Barbell_Bench_Press_-_Medium_Grip');
     expect(bench?.source).toBe('bundled');
-    expect(bench?.datasetVersion).toBe(1);
+    expect(bench?.datasetVersion).toBe(BUNDLED_DATASET_VERSION);
     expect(bench?.archivedAt).toBeNull();
   });
 
@@ -147,10 +147,33 @@ describe('seedBundledExercises', () => {
     expect(row?.name).toBe('Barbell Bench Press');
     expect(row?.nameKey).toBe('barbell bench press');
     expect(row?.primaryMuscle).toBe('chest');
-    expect(row?.datasetVersion).toBe(1);
+    expect(row?.datasetVersion).toBe(BUNDLED_DATASET_VERSION);
     expect(row?.loadType).toBe('assisted');
     expect(row?.archivedAt).toBe(1234);
     expect((await database.meta.get('bundledDatasetVersion'))?.value).toBe(BUNDLED_DATASET_VERSION);
+  });
+
+  it('re-seeds once an install that holds the old hand-numbered marker, leaving custom rows alone', async () => {
+    const database = await freshDb();
+    await seedBundledExercises(database);
+    const stale = await database.exercises.get(BENCH);
+    if (!stale) throw new Error('bench missing');
+    await database.exercises.put({
+      ...stale,
+      name: 'Stale Bench Name',
+      nameKey: 'stale bench name',
+      datasetVersion: 1,
+    });
+    const mine = custom('custom:mine', 'My Own Move');
+    await database.exercises.put(mine);
+    await database.meta.put({ key: 'bundledDatasetVersion', value: 1 });
+
+    expect(await seedBundledExercises(database)).toEqual({ kind: 'seeded', added: 0, updated: 1 });
+    expect((await database.exercises.get(BENCH))?.name).toBe('Barbell Bench Press');
+    expect(await database.exercises.get('custom:mine')).toEqual(mine);
+    expect((await database.meta.get('bundledDatasetVersion'))?.value).toBe(BUNDLED_DATASET_VERSION);
+
+    expect(await seedBundledExercises(database)).toEqual({ kind: 'skipped' });
   });
 
   it('never deletes a bundled row that is no longer in the catalogue', async () => {

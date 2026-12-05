@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { BUNDLED_DATASET_VERSION, BUNDLED_EXERCISES, BUNDLED_SOURCE } from './bundled.generated';
 import { EQUIPMENT_VALUES, MUSCLE_VALUES } from './types';
@@ -32,7 +33,15 @@ describe('bundled exercise catalogue', () => {
     expect(BUNDLED_SOURCE.sha256).toBe(
       '5bb747e3fc658f095a60dcbf6d53c96627acdcc6ffb6fffde86f7e26995d40bf',
     );
-    expect(BUNDLED_DATASET_VERSION).toBe(1);
+  });
+
+  it('derives the dataset version from the rows, so a content change changes the version', () => {
+    const body = BUNDLED_EXERCISES.map((row) => `  ${JSON.stringify(row)},`).join('\n');
+    const expected =
+      2 + Number.parseInt(createHash('sha256').update(body).digest('hex').slice(0, 7), 16);
+    expect(BUNDLED_DATASET_VERSION).toBe(expected);
+    expect(Number.isInteger(BUNDLED_DATASET_VERSION)).toBe(true);
+    expect(BUNDLED_DATASET_VERSION).toBeGreaterThan(1);
   });
 
   it('carries no key outside the BundledExercise shape', () => {
