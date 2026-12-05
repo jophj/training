@@ -102,8 +102,10 @@ APKs cannot install over the app on the phone. The only path then is:
 
 Device checks use `fixtures/export-v1-sample.json`. After the checks, and before real use, import
 `fixtures/export-v1-empty.json` on the phone to clear the sample data. Settings then shows 0
-sessions, 0 sets and 0 exercises; the backup folder setting stays. No sample data is bundled in the
-app.
+sessions, 0 sets and 0 custom exercises; the backup folder setting stays. The bundled exercise
+catalogue is not counted there and is reseeded after an import. No sample data is bundled in the
+app. If the phone held real data before the checks, import the export you took first right after the
+empty fixture.
 
 ## Data silos
 
