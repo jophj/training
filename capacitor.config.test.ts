@@ -34,6 +34,10 @@ describe('capacitor identity', () => {
   it('does not enable WebView debugging', () => {
     expect(config.android?.webContentsDebuggingEnabled).not.toBe(true);
   });
+
+  it('points the rest-over notification at the white status-bar vector', () => {
+    expect(config.plugins?.LocalNotifications?.smallIcon).toBe('ic_stat_rest');
+  });
 });
 
 // The generated Android project carries the same identity. These checks run once android/ exists.
@@ -59,6 +63,28 @@ describe('android project identity', () => {
     // haptics port. A normal install-time permission, no package needed.
     const manifest = readFileSync(manifestPath, 'utf8');
     expect(manifest).toContain('android.permission.VIBRATE');
+  });
+
+  it.skipIf(!existsSync(manifestPath))(
+    'declares the exact-alarm permissions with SCHEDULE_EXACT_ALARM limited to Android 12',
+    () => {
+      // USE_EXACT_ALARM covers Android 13+. The local-notifications plugin manifest declares
+      // SCHEDULE_EXACT_ALARM without a limit, so the app line replaces it (tools:node="replace")
+      // and carries maxSdkVersion 32 (Pitfall 14).
+      const manifest = readFileSync(manifestPath, 'utf8');
+      expect(manifest).toContain('android.permission.USE_EXACT_ALARM');
+      const schedule = manifest.match(
+        /<uses-permission[^>]*android\.permission\.SCHEDULE_EXACT_ALARM[^>]*\/>/s,
+      );
+      expect(schedule).not.toBeNull();
+      expect(schedule?.[0]).toContain('android:maxSdkVersion="32"');
+      expect(schedule?.[0]).toContain('tools:node="replace"');
+    },
+  );
+
+  it.skipIf(!existsSync(manifestPath))('keeps the rest-over notification icon resources', () => {
+    expect(existsSync(resolve('android/app/src/main/res/drawable/ic_stat_rest.xml'))).toBe(true);
+    expect(existsSync(resolve('android/app/src/main/res/raw/rest_silent.wav'))).toBe(true);
   });
 
   it.skipIf(!existsSync(nativeConfigPath))('matches the synced native capacitor config', () => {

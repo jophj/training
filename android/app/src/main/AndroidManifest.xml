@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -41,4 +42,13 @@
     <!-- Normal install-time permission: lets the WebView honour navigator.vibrate, the fallback for
          the in-app rest-end vibration while the Haptics plugin is not installed. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Rest-end alert (LOG-06). USE_EXACT_ALARM is granted at install on Android 13+ for apps whose
+         core function is an alarm or timer. SCHEDULE_EXACT_ALARM is limited to Android 12 and 12L:
+         the local-notifications plugin manifest declares it without a limit, so tools:node="replace"
+         keeps this line (with maxSdkVersion) in the merged manifest. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32"
+        tools:node="replace" />
 </manifest>

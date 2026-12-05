@@ -11,6 +11,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: { androidScheme: 'https' },
   android: { backgroundColor: '#0E0F11' },
+  // Status-bar icon of the rest-over notification: a white vector in the Android drawable resources.
+  plugins: { LocalNotifications: { smallIcon: 'ic_stat_rest' } },
 };
 
 export default config;
