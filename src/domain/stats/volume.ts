@@ -42,6 +42,22 @@ export function wholeKg(centi: number): number {
 }
 
 /**
+ * Bar geometry as fractions of the track. The marker sits at 87.5% until the total passes 114% of
+ * last time; beyond that the fill is full and the marker moves left. With no last time there is
+ * nothing to draw (the card hides the bar).
+ */
+export function barFractions(
+  lastCenti: number,
+  currentCenti: number,
+): { fill: number; marker: number } {
+  if (lastCenti <= 0) {
+    return { fill: 0, marker: 0 };
+  }
+  const scale = Math.max(lastCenti / 0.875, currentCenti);
+  return { fill: currentCenti / scale, marker: lastCenti / scale };
+}
+
+/**
  * The difference to last time for display. Below it the remainder is rounded up, so something
  * left never reads "0 to go"; at or above it the surplus is rounded down, and equal reads +0.
  */
@@ -52,5 +68,6 @@ export function remainderDisplay(
   const diff = lastCenti - currentCenti;
   return diff > 0
     ? { kind: 'to-go', kg: Math.ceil(diff / 100) }
-    : { kind: 'over', kg: Math.floor(-diff / 100) };
+    : // `+ 0` turns the -0 of an exact match into 0, which would otherwise format as "-0".
+      { kind: 'over', kg: Math.floor(-diff / 100) + 0 };
 }
