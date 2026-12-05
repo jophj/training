@@ -264,7 +264,7 @@ describe('highlightRanges', () => {
 
   it('marks one range per typed word, in order, ignoring case and extra spaces', () => {
     expect(JSON.stringify(highlightRanges('Barbell Bench Press', '  PRE   bar '))).toBe(
-      '[[0,3],[15,18]]',
+      '[[0,3],[14,17]]',
     );
   });
 
