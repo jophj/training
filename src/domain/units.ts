@@ -1,11 +1,11 @@
 // Wheel grids for logging a set (LOG-01). The wheels are index based: a wheel position is an
 // index into one of these grids, and the stored value derives from the index.
-//   kg: 0 to 500 in 2.5 steps, stored as weightCentikg = index * KG_STEP_CENTI
+//   kg: 0 to 500 in 0.25 steps, stored as weightCentikg = index * KG_STEP_CENTI
 //   reps: 1 to 50, index 0 is 1 rep
 //   RIR: 0 to 5 in 0.5 steps, stored as rirHalves = index
 
-export const KG_STEP_CENTI = 250;
-export const KG_ITEMS = 201;
+export const KG_STEP_CENTI = 25;
+export const KG_ITEMS = 2001;
 export const REPS_ITEMS = 50;
 export const RIR_ITEMS = 11;
 
@@ -28,17 +28,17 @@ export function rirIndex(rirHalves: number): number {
   return clamp(Math.round(rirHalves), 0, RIR_ITEMS - 1);
 }
 
-/** At most one decimal, no trailing zero: 80, 82.5, 0.5. */
-function trimmed(value: number): string {
-  return String(Number(value.toFixed(1)));
+/** At most `decimals` decimals, no trailing zero: 80, 82.25, 0.5. */
+function trimmed(value: number, decimals: number): string {
+  return String(Number(value.toFixed(decimals)));
 }
 
-/** Display text of a stored weight, without the unit (kg only). */
+/** Display text of a stored weight, without the unit (kg only): at most two decimals. */
 export function formatKg(weightCentikg: number): string {
-  return trimmed(weightCentikg / 100);
+  return trimmed(weightCentikg / 100, 2);
 }
 
-/** Display text of a stored rirHalves value (reps in reserve). */
+/** Display text of a stored rirHalves value (reps in reserve): at most one decimal. */
 export function formatRir(rirHalves: number): string {
-  return trimmed(rirHalves / 2);
+  return trimmed(rirHalves / 2, 1);
 }

@@ -92,23 +92,18 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
     idle: () => {},
   });
 
+  // Plain elements, styled once by the scroller: the kg wheel has 2001 items.
   const items = useMemo(
     () =>
       Array.from({ length: count }, (_, index) => (
-        <Box
+        <div
           // biome-ignore lint/suspicious/noArrayIndexKey: the item list is fixed and never reordered
           key={index}
           data-item={index}
-          h={`${WHEEL_PITCH}px`}
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
-          scrollSnapAlign="center"
-          scrollSnapStop="always"
           aria-hidden="true"
         >
           {format(index)}
-        </Box>
+        </div>
       )),
     [count, format],
   );
@@ -375,6 +370,12 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
             boxShadow: 'inset 0 0 0 2px var(--chakra-colors-accent-focus-ring)',
           },
           '& > [data-item]': {
+            height: `${WHEEL_PITCH}px`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            scrollSnapAlign: 'center',
+            scrollSnapStop: 'always',
             fontSize: '16px',
             fontWeight: 400,
             color: 'var(--chakra-colors-fg-subtle)',

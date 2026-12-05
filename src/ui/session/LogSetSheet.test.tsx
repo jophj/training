@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { App } from '../App';
+import { WHEEL_PITCH } from '../components/Wheel';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
@@ -159,6 +160,23 @@ describe('Log-a-set sheet (LOG-01, SESS-10)', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await db.sets.count()).toBe(0);
+  });
+
+  it('one ArrowUp on the kg wheel logs 20.25 kg (LOG-01)', async () => {
+    render(<App />);
+    const dialog = await openSheet(1);
+    const kg = within(dialog).getByRole('spinbutton', { name: loggingCopy.wheelNames.kg });
+    expect(kg.getAttribute('aria-valuenow')).toBe('20');
+
+    fireEvent.keyDown(kg, { key: 'ArrowUp' });
+    await waitFor(() => expect(kg.scrollTop).toBe(81 * WHEEL_PITCH));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Log / }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const sets = await db.sets.toArray();
+    expect(sets).toHaveLength(1);
+    expect(sets[0]?.weightCentikg).toBe(2025);
+    expect((await screen.findAllByText('20.25')).length).toBeGreaterThanOrEqual(1);
   });
 
   it('leaves one row when Log is tapped twice at once', async () => {
