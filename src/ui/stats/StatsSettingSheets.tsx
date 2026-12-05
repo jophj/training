@@ -37,6 +37,8 @@ export interface StatsSettingSheetProps {
   onClose: () => void;
   /** Called after a write with the text for the polite save announcement. */
   onSaved: (announcement: string) => void;
+  /** Where focus goes when the sheet closes: the button that opened it. */
+  returnFocusTo?: () => HTMLElement | null;
 }
 
 interface StepperConfig {
@@ -91,9 +93,18 @@ function StepperSheet({
   value,
   onClose,
   onSaved,
+  returnFocusTo,
   config,
 }: StatsSettingSheetProps & { config: StepperConfig }) {
   useBackClose(open, onClose);
+  // Each open gets its own form and so its own draft: an open that lands during the previous exit
+  // animation would otherwise reuse the old body and its stale draft.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [openCount, setOpenCount] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpenCount((count) => count + 1);
+  }
 
   return (
     <Drawer.Root
@@ -103,6 +114,7 @@ function StepperSheet({
       }}
       placement="bottom"
       size="full"
+      finalFocusEl={returnFocusTo}
       lazyMount
       unmountOnExit
     >
@@ -110,7 +122,13 @@ function StepperSheet({
         <Drawer.Backdrop bg="blackAlpha.600" />
         <Drawer.Positioner>
           <Drawer.Content bg="bg.panel" h="auto" borderTopRadius="24px">
-            <StepperForm value={value} config={config} onClose={onClose} onSaved={onSaved} />
+            <StepperForm
+              key={openCount}
+              value={value}
+              config={config}
+              onClose={onClose}
+              onSaved={onSaved}
+            />
           </Drawer.Content>
         </Drawer.Positioner>
       </Portal>

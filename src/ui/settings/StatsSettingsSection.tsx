@@ -22,12 +22,7 @@ export function StatsSettingsSection() {
   const targetButton = useRef<HTMLButtonElement>(null);
   const thresholdButton = useRef<HTMLButtonElement>(null);
 
-  function close() {
-    const opener = openSheet === 'target' ? targetButton : thresholdButton;
-    setOpenSheet(null);
-    // The sheet unmounts as it closes; focus the opener once that has happened.
-    setTimeout(() => opener.current?.focus(), 0);
-  }
+  const close = () => setOpenSheet(null);
 
   const copy = settingsCopy.stats;
   const current = settings ?? DEFAULT_STATS_SETTINGS;
@@ -81,12 +76,14 @@ export function StatsSettingsSection() {
         value={current.weeklySessionTarget}
         onClose={close}
         onSaved={setAnnouncement}
+        returnFocusTo={() => targetButton.current}
       />
       <ThresholdSheet
         open={openSheet === 'threshold'}
         value={current.hardSetMaxRirHalves}
         onClose={close}
         onSaved={setAnnouncement}
+        returnFocusTo={() => thresholdButton.current}
       />
     </SectionCard>
   );
