@@ -52,3 +52,31 @@ export function trendLayout(
     .join(' ');
   return { path, dots };
 }
+
+export const SPARKLINE_WIDTH = 72;
+export const SPARKLINE_HEIGHT = 28;
+
+/**
+ * The path and dots of one lift's sparkline on a 72 x 28 viewBox (D-31). Points are spaced evenly by
+ * index across x 2..70 (a single point sits at 36); y runs from 26 (the lift's own minimum) to 2
+ * (its own maximum), so no axis is shared between lifts, and a flat series sits at 14. Only the last
+ * value gets a dot.
+ */
+export function sparklineLayout(values: readonly number[]): {
+  path: string;
+  dots: { cx: number; cy: number }[];
+} {
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low;
+  const last = values.length - 1;
+  const points = values.map((value, index) => ({
+    cx: round2(last > 0 ? 2 + (index / last) * 68 : 36),
+    cy: round2(span > 0 ? 26 - ((value - low) / span) * 24 : 14),
+  }));
+  const path = points
+    .map((point, position) => `${position === 0 ? 'M' : 'L'} ${point.cx} ${point.cy}`)
+    .join(' ');
+  const lastPoint = points[last];
+  return { path, dots: lastPoint === undefined ? [] : [lastPoint] };
+}

@@ -7,6 +7,7 @@ import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { useStats } from '../hooks/useStats';
 import { useToday } from '../hooks/useToday';
+import { E1rmCard } from '../stats/E1rmCard';
 import { RangeChips } from '../stats/RangeChips';
 import { readStatsScroll, saveStatsScroll, setStatsRange, useStatsView } from '../stats/viewState';
 import { WeeklyVolumeCard } from '../stats/WeeklyVolumeCard';
@@ -73,6 +74,7 @@ export function Stats() {
             range={state.base.range.id}
             today={state.base.today}
           />
+          <E1rmCard base={state.base} range={state.base.range.id} />
         </Stack>
       );
     }
