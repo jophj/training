@@ -159,7 +159,29 @@ Plans:
   2. The start screen lists saved workouts with exercise count, last date and last volume, plus a summary of the last session (volume, sets, duration). Starting from a saved workout loads its exercises in the saved order, and the user can reorder exercises during the session.
   3. When finishing a session started from a saved workout that was changed, user gets one toggle per change to update the saved workout. All toggles default to keeping the workout as it is, and only the toggled changes are applied.
   4. User browses past sessions (date, label, volume, sets, duration), opens one, and edits or deletes its sets and exercises or deletes the whole session. "Last time", prefill and the volume baseline reflect the change immediately.
-**Plans**: TBD
+**Plans:** 11 plans
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Saved workouts: create/update/delete/save-as commands, saved list on Train, full-screen editor for new and existing workouts, routes (W1)
+- [ ] 04-02-PLAN.md — Update at Finish: pure diff/apply by slotId, per-change switches all off, applied in the finish transaction (W1)
+- [ ] 04-03-PLAN.md — History data path: seven edit commands with loggedAt/endedAt/renumber/no-empty-session invariants, figures adapter over Phase 3 math (W1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-04-PLAN.md — Last-session card on Train with SessionStats; Phase 1 Train placeholder removed (W2)
+- [ ] 04-05-PLAN.md — One-tap Start from a saved workout, saved-row last date and volume, export/import round trip (W2)
+- [ ] 04-06-PLAN.md — In-session reorder: Reorder exercises sheet with Move up/down (W2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-07-PLAN.md — History detail: route, set rows, Edit-set sheet (edit, add, delete), Delete session, Back fallback (W3)
+- [ ] 04-08-PLAN.md — Editor completion: move/remove rows, In workout search mode, unsaved-changes guard, Delete workout (W3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-09-PLAN.md — History list: Workouts tab Saved/History segments, 30-row paging, nav highlight (W4)
+- [ ] 04-10-PLAN.md — Past-session structure: rename label, change/delete exercise, save session as workout (W4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-11-PLAN.md — Phase e2e (workouts and history specs on E2E_PORT, 360px backstops) and the 04-MANUAL-TESTS.md phone checklist (W5)
 **UI hint**: yes
 
 ### Phase 5: Stats & Attendance
