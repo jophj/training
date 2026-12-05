@@ -2,6 +2,14 @@ import { BUNDLED_EXERCISES } from '../domain/exercises/bundled.generated';
 import type { SearchDoc } from '../domain/exercises/search';
 import type { TrainingDb } from './schema';
 
+/** The newest finished session's top set for an exercise, and when it was done. */
+export type DoneBefore = { lastDoneAt: number; topSet: { weightCentikg: number; reps: number } };
+
+/** Stub: filled in by the GREEN step. */
+export async function loadDoneBefore(_database: TrainingDb): Promise<Map<string, DoneBefore>> {
+  return new Map();
+}
+
 const bundledBySourceId = new Map(BUNDLED_EXERCISES.map((entry) => [entry.id, entry]));
 
 /**

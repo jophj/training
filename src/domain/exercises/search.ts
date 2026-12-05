@@ -1,4 +1,5 @@
 import MiniSearch from 'minisearch';
+import type { DoneBefore } from '../../db/exerciseRepo';
 import { normalizeKey } from '../keys';
 
 /** One searchable exercise: its names, ranking boost and the facts a result row shows. */
@@ -63,4 +64,30 @@ export function searchExercises(index: ExerciseIndex, query: string): string[] {
     boostDocument: (id) => index.boosts.get(id) ?? 1,
   });
   return hits.map((hit) => String(hit.id));
+}
+
+export type ResultRow = {
+  doc: SearchDoc;
+  doneBefore: DoneBefore | null;
+  highlight: Array<[number, number]>;
+};
+
+/** Stub: filled in by the GREEN step. */
+export function highlightRanges(_name: string, _query: string): Array<[number, number]> {
+  return [];
+}
+
+/** Stub: filled in by the GREEN step. */
+export function shouldOfferCreate(_query: string, _rows: readonly { doc: SearchDoc }[]): boolean {
+  return false;
+}
+
+/** Stub: filled in by the GREEN step. */
+export function partitionResults(_input: {
+  query: string;
+  rankedIds: readonly string[];
+  docs: readonly SearchDoc[];
+  doneBefore: ReadonlyMap<string, DoneBefore>;
+}): { doneBefore: ResultRow[]; database: ResultRow[]; showCreate: boolean } {
+  return { doneBefore: [], database: [], showCreate: false };
 }
