@@ -5,6 +5,7 @@ import {
   formatRir,
   KG_ITEMS,
   KG_STEP_CENTI,
+  kgIndex,
   REPS_ITEMS,
   RIR_ITEMS,
 } from '../../domain/units';
@@ -14,7 +15,7 @@ import { loggingCopy } from '../copy/logging';
 // Test-only page (compiled in only when E2E_HARNESS=1): three wheels and a Log button that reads
 // them the way the Log sheet does. It writes nothing to the database.
 
-const INITIAL = { kg: 32, reps: 7, rir: 4 } as const; // 80 kg, 8 reps, RIR 2
+const INITIAL = { kg: kgIndex(8000), reps: 7, rir: 4 } as const; // 80 kg, 8 reps, RIR 2
 
 const kgFormat = (index: number) => formatKg(index * KG_STEP_CENTI);
 const repsFormat = (index: number) => String(index + 1);

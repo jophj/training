@@ -324,7 +324,7 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
   const fade = `linear-gradient(to bottom, transparent 0, #000 ${padding}px, #000 calc(100% - ${padding}px), transparent 100%)`;
 
   return (
-    <Box minW="0">
+    <Box minW="0" containerType="inline-size">
       <Box
         h="24px"
         display="flex"
@@ -385,7 +385,8 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
             color: 'var(--chakra-colors-fg-muted)',
           },
           '& > [data-item][data-active]': {
-            fontSize: '34px',
+            // min() keeps a six-character value such as 499.75 inside a 104 px column at 360 px.
+            fontSize: 'min(34px, 28cqi)',
             fontWeight: 600,
             color: 'var(--chakra-colors-fg)',
           },
