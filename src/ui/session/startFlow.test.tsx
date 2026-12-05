@@ -157,3 +157,91 @@ describe('Start sheet recent labels (SESS-02)', () => {
     expect(await db.sessions.count()).toBe(0);
   });
 });
+
+const ROW: Exercise = {
+  ...PRESS,
+  id: 'test:row',
+  name: 'Test Row',
+  nameKey: 'test row',
+  primaryMuscle: 'lats',
+};
+
+async function seedActiveSession(exerciseIds: readonly string[]) {
+  const session: Session = {
+    ...finishedSession('live', 'Pull', Date.now()),
+    status: 'active',
+    endedAt: null,
+  };
+  await db.sessions.put(session);
+  await db.sessionExercises.bulkPut(
+    exerciseIds.map((exerciseId, order) => ({
+      id: `se${order}`,
+      sessionId: 'live',
+      exerciseId,
+      order,
+      slotId: null,
+      swappedFromExerciseId: null,
+    })),
+  );
+}
+
+describe('Live screen layout (D-04, PLAT-03)', () => {
+  beforeEach(async () => {
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([PRESS, ROW]);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it('shows one expanded card and collapses it when another is tapped', async () => {
+    await seedActiveSession([PRESS.id, ROW.id]);
+    render(<App />);
+
+    // Neither card has a set yet, so the highest order opens.
+    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
+    const collapsed = screen.getAllByRole('button', { expanded: false });
+    expect(collapsed).toHaveLength(1);
+    expect(collapsed[0]?.textContent).toContain('Test Press');
+    expect(screen.queryByRole('heading', { name: 'Test Press' })).toBeNull();
+
+    fireEvent.click(collapsed[0] as HTMLElement);
+
+    expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Test Row' })).toBeNull();
+    const nowCollapsed = screen.getAllByRole('button', { expanded: false });
+    expect(nowCollapsed).toHaveLength(1);
+    expect(nowCollapsed[0]?.textContent).toContain('Test Row');
+  });
+
+  it('has no bottom navigation and no back control', async () => {
+    await seedActiveSession([PRESS.id]);
+    render(<App />);
+
+    await screen.findByRole('heading', { name: 'Test Press' });
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('returns to Train when there is no active session', async () => {
+    render(<App />);
+
+    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
+    expect(
+      await screen.findByRole('button', { name: sessionCopy.train.improviseName }),
+    ).toBeTruthy();
+  });
+
+  it('shows a neutral name for an exercise id without a row', async () => {
+    await seedActiveSession(['gone']);
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: sessionCopy.card.unknownExercise }),
+    ).toBeTruthy();
+  });
+});

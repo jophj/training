@@ -1,4 +1,4 @@
-import { Box, chakra, Heading, Stack, Text } from '@chakra-ui/react';
+import { Box, chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
 import type { SessionCard } from '../../db/sessionRepo';
 import { sessionCopy } from '../copy/session';
 
@@ -58,16 +58,22 @@ export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
       borderWidth="1px"
       borderColor="accent.border"
     >
-      <Heading
-        as="h2"
-        fontFamily="heading"
-        fontSize="20px"
-        fontWeight="semibold"
-        lineHeight="1.2"
-        lineClamp="2"
-      >
-        {name}
-      </Heading>
+      <Flex align="start" gap="2">
+        <Heading
+          as="h2"
+          fontFamily="heading"
+          fontSize="20px"
+          fontWeight="semibold"
+          lineHeight="1.2"
+          lineClamp="2"
+          flex="1"
+          minW="0"
+        >
+          {name}
+        </Heading>
+        {/* Right-side slot: 02-10 adds the Swap and Remove icon buttons. */}
+      </Flex>
+      {/* Reserved slot between the name row and the set grid for Phase 3 volume lines (LOG-04). */}
       {card.sets.length === 0 ? (
         <Box>
           <Text fontSize="13px" color="fg.muted">

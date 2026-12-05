@@ -1,11 +1,11 @@
 import { Box, Flex, Heading, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionCard, type SessionView } from '../../db/sessionRepo';
 import { ExerciseCard } from '../session/ExerciseCard';
-import { insetBottom } from '../theme/insets';
+import { insetBottom, insetTop } from '../theme/insets';
 
 const LOADING = 'loading' as const;
 
@@ -33,14 +33,21 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
 
 function SessionBody({ view }: { view: SessionView }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const cardElements = useRef(new Map<string, HTMLElement>());
   const expandedId =
     chosenId !== null && view.cards.some((card) => card.sessionExercise.id === chosenId)
       ? chosenId
       : defaultExpandedId(view.cards);
 
+  // Expanding a card brings it to the top of the scroller, instantly (never animated).
+  useEffect(() => {
+    if (chosenId === null) return;
+    cardElements.current.get(chosenId)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, [chosenId]);
+
   return (
     <Flex direction="column" h="100dvh">
-      <Box as="header" px="4" pt="4" pb="2">
+      <Flex as="header" align="center" gap="3" px="4" pt={insetTop} pb="2">
         <Heading
           as="h1"
           fontFamily="heading"
@@ -48,10 +55,15 @@ function SessionBody({ view }: { view: SessionView }) {
           fontWeight="semibold"
           lineHeight="1.2"
           lineClamp="1"
+          flex="1"
+          minW="0"
         >
           {view.session.label}
         </Heading>
-      </Box>
+        {/* Right-side slot: 02-07 adds Finish session and the session menu. */}
+      </Flex>
+      {/* Reserved 16px slot for the Phase 3 session volume bar (SESS-05). */}
+      <Box h="4" flexShrink="0" aria-hidden="true" />
       <Stack
         as="main"
         flex="1"
@@ -61,14 +73,24 @@ function SessionBody({ view }: { view: SessionView }) {
         pb={`calc(${insetBottom} + 16px)`}
         gap="2"
       >
-        {view.cards.map((card) => (
-          <ExerciseCard
-            key={card.sessionExercise.id}
-            card={card}
-            expanded={card.sessionExercise.id === expandedId}
-            onExpand={() => setChosenId(card.sessionExercise.id)}
-          />
-        ))}
+        {view.cards.map((card) => {
+          const id = card.sessionExercise.id;
+          return (
+            <Box
+              key={id}
+              ref={(element: HTMLDivElement | null) => {
+                if (element) cardElements.current.set(id, element);
+                else cardElements.current.delete(id);
+              }}
+            >
+              <ExerciseCard
+                card={card}
+                expanded={id === expandedId}
+                onExpand={() => setChosenId(id)}
+              />
+            </Box>
+          );
+        })}
       </Stack>
     </Flex>
   );
