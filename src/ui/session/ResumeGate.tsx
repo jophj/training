@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { db } from '../../db/schema';
-import { loadActiveSessionView } from '../../db/sessionRepo';
+import { loadActiveSessionView, type SessionView } from '../../db/sessionRepo';
 import { isStale } from '../../domain/session/lifecycle';
+import { StaleSessionDialog } from './StaleSessionDialog';
 
 // One check per page load. A module-level flag (not component state) so a remount, for example
 // StrictMode's double effect, cannot route the user to /session a second time after they went
@@ -15,13 +16,18 @@ export function resetResumeGateForTests(): void {
 }
 
 const SESSION_PATH = '/session';
+const HOME_PATH = '/';
+
+type Stale = { view: SessionView; now: number };
 
 /**
  * Opens the app on the live session. Once per page load it reads the active session: when its
  * last activity is recent it replaces the current route with /session, so a reopen after a kill
- * or a locked phone lands on every logged set. It never finishes or discards anything and never
- * reloads the page (a reload mid-workout is what the service-worker prompt exists to avoid).
- * Renders nothing.
+ * or a locked phone lands on every logged set. When the session has been idle for more than six
+ * hours it leaves the user on Train (moving off /session first) and shows the stale dialog, which
+ * asks what to do. It never finishes or discards anything itself and never reloads the page (a
+ * reload mid-workout is what the service-worker prompt exists to avoid). Renders nothing, or the
+ * stale dialog.
  */
 export function ResumeGate() {
   const [location, navigate] = useLocation();
@@ -31,6 +37,7 @@ export function ResumeGate() {
   locationRef.current = location;
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
+  const [stale, setStale] = useState<Stale | null>(null);
 
   useEffect(() => {
     if (resumeChecked) return;
@@ -39,7 +46,14 @@ export function ResumeGate() {
       .then((view) => {
         if (!view) return;
         const sets = view.cards.flatMap((card) => card.sets);
-        if (isStale(view.session, sets, Date.now())) return;
+        const now = Date.now();
+        if (isStale(view.session, sets, now)) {
+          if (locationRef.current === SESSION_PATH) {
+            navigateRef.current(HOME_PATH, { replace: true });
+          }
+          setStale({ view, now });
+          return;
+        }
         if (locationRef.current !== SESSION_PATH) {
           navigateRef.current(SESSION_PATH, { replace: true });
         }
@@ -50,5 +64,7 @@ export function ResumeGate() {
       });
   }, []);
 
-  return null;
+  return stale ? (
+    <StaleSessionDialog view={stale.view} now={stale.now} onClose={() => setStale(null)} />
+  ) : null;
 }

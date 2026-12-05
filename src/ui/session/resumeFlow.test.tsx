@@ -257,6 +257,8 @@ describe('Stale session guard (SESS-12)', () => {
 
   it('Back closes the dialog and the session stays active', async () => {
     await openStaleDialog();
+    // The dialog is in the DOM one commit before its Back handler is registered (passive effect).
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(dispatchBack({ path: '/', canGoBack: false })).toBe('closed');
 
     await waitFor(() =>
