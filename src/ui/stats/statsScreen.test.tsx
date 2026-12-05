@@ -256,7 +256,7 @@ describe('Stats screen', () => {
     );
     await waitFor(() => expect(requested).toBe(true));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByText('1,600')).toBeTruthy();
+    expect(outsideTables(screen.getAllByText('1,600'))).toHaveLength(1);
     expect(screen.getByText(statsCopy.weeklyVolume.readoutAvg(6, '583'))).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('12w').trim())).toBeTruthy();
     expect(screen.queryByText(statsCopy.noSessionsInRange)).toBeNull();
@@ -265,7 +265,7 @@ describe('Stats screen', () => {
 
     expect(await screen.findByText(statsCopy.weeklyVolume.readoutAvg(3, '1,000'))).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.vsAvg('4w').trim())).toBeTruthy();
-    expect(screen.getByText('1,600')).toBeTruthy();
+    expect(outsideTables(screen.getAllByText('1,600'))).toHaveLength(1);
   });
 
   it('restores the saved scroll position once the data has rendered', async () => {
