@@ -235,3 +235,89 @@ describe('Edit a logged set from the session screen', () => {
     expect(requestBackup).not.toHaveBeenCalled();
   });
 });
+
+describe('Delete a logged set from the session screen', () => {
+  beforeEach(async () => {
+    requestBackup.mockReset();
+    requestBackup.mockResolvedValue(undefined);
+    window.location.hash = '#/session';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.put(PRESS);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  /** Opens the sheet of the set named `edit`, then its delete dialog. */
+  async function openDeleteDialog(edit: string, deleteName: string) {
+    fireEvent.click(await screen.findByRole('button', { name: edit }));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: deleteName }));
+    return screen.findByRole('alertdialog');
+  }
+
+  it('deletes a middle set after asking, renumbers the card and keeps the session active', async () => {
+    const live = await seedLive([EIGHTY_EIGHT_TWO, EIGHTY_EIGHT_TWO, EIGHTY_EIGHT_TWO]);
+    render(<App />);
+
+    const dialog = await openDeleteDialog('Edit set 2: 80 kg × 8, RIR 2', 'Delete set 2');
+    expect(within(dialog).getByRole('heading', { name: 'Delete set 2?' })).toBeTruthy();
+    expect(
+      within(dialog).getByText(historyCopy.dialogs.deleteSet.body('Test Press', 2, '80', 8, '2')),
+    ).toBeTruthy();
+    expect(await db.sets.count()).toBe(3);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete set' }));
+
+    await waitFor(async () => expect(await db.sets.count()).toBe(2));
+    expect(await db.sets.get('live-2')).toMatchObject({ index: 1 });
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^Edit set/ })).toHaveLength(2),
+    );
+    expect(screen.getByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit set 2: 80 kg × 8, RIR 2' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: sessionCopy.card.logSet(3) })).toBeTruthy();
+    expect(await db.sessions.get(live)).toMatchObject({ status: 'active' });
+    await waitFor(() => expect(liveTexts()).toContain(historyCopy.detail.announce.deleted));
+    await waitFor(() => expect(volumeRegionText()).toContain(formatVolumeKg(1280)));
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session and the card when the only set is deleted', async () => {
+    const live = await seedLive([EIGHTY_EIGHT_TWO]);
+    render(<App />);
+
+    const dialog = await openDeleteDialog('Edit set 1: 80 kg × 8, RIR 2', 'Delete set 1');
+    expect(within(dialog).getByRole('heading', { name: 'Delete set 1?' })).toBeTruthy();
+    expect(
+      within(dialog).queryByRole('heading', { name: historyCopy.dialogs.deleteOnlySet.title }),
+    ).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete set' }));
+
+    await waitFor(async () => expect(await db.sets.count()).toBe(0));
+    expect(await screen.findByText(sessionCopy.card.empty)).toBeTruthy();
+    expect(window.location.hash).toBe('#/session');
+    expect(screen.getByRole('heading', { name: 'Test Press' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: sessionCopy.card.logSet(1) })).toBeTruthy();
+    expect(await db.sessions.get(live)).toMatchObject({ status: 'active' });
+    expect(await db.sessionExercises.where('sessionId').equals(live).count()).toBe(1);
+  });
+
+  it('keeps the dialog open and says so when the delete fails', async () => {
+    await seedLive([EIGHTY_EIGHT_TWO, EIGHTY_EIGHT_TWO]);
+    render(<App />);
+    const dialog = await openDeleteDialog('Edit set 1: 80 kg × 8, RIR 2', 'Delete set 1');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(db.sets, 'delete').mockRejectedValue(new Error('disk full'));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete set' }));
+
+    expect(await within(dialog).findByText(historyCopy.dialogs.deleteSet.failed)).toBeTruthy();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(await db.sets.count()).toBe(2);
+    expect(requestBackup).not.toHaveBeenCalled();
+  });
+});

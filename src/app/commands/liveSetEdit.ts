@@ -1,5 +1,5 @@
 import type { TrainingDb } from '../../db/schema';
-import { changedSetFields, type SetPatch } from '../../domain/history/invariants';
+import { changedSetFields, renumberedSets, type SetPatch } from '../../domain/history/invariants';
 import { isValidSetValues } from '../../domain/session/sets';
 
 // Live-session set edits: the counterpart of the history edits in historyEdit.ts. They accept only
@@ -12,6 +12,12 @@ export type UpdateLiveSetOutcome =
   | { kind: 'updated' }
   | { kind: 'unchanged' }
   | { kind: 'invalid' }
+  | { kind: 'not_found' }
+  | { kind: 'not_active' }
+  | { kind: 'failed' };
+
+export type DeleteLiveSetOutcome =
+  | { kind: 'deleted' }
   | { kind: 'not_found' }
   | { kind: 'not_active' }
   | { kind: 'failed' };
@@ -60,6 +66,45 @@ export async function updateLiveSet(
       }
       await database.sets.update(setId, changed);
       return { kind: 'updated' };
+    });
+  } catch (error) {
+    logFailure(error);
+    return { kind: 'failed' };
+  }
+}
+
+/**
+ * Deletes one set of the active session and renumbers the card's remaining sets 0..n-1, writing
+ * only the index of the rows that move. Unlike the history delete it never deletes the session or
+ * a card and never writes `endedAt`: an active session with no sets is normal (Finish discards it).
+ */
+export async function deleteLiveSet(
+  database: TrainingDb,
+  setId: string,
+): Promise<DeleteLiveSetOutcome> {
+  const tables = [database.sessions, database.sets];
+  try {
+    return await database.transaction('rw', tables, async (): Promise<DeleteLiveSetOutcome> => {
+      const set = await database.sets.get(setId);
+      if (!set) {
+        return { kind: 'not_found' };
+      }
+      const session = await database.sessions.get(set.sessionId);
+      if (!session) {
+        return { kind: 'not_found' };
+      }
+      if (session.status !== 'active') {
+        return { kind: 'not_active' };
+      }
+      await database.sets.delete(setId);
+      const cardSets = await database.sets
+        .where('sessionExerciseId')
+        .equals(set.sessionExerciseId)
+        .toArray();
+      for (const change of renumberedSets(cardSets)) {
+        await database.sets.update(change.id, { index: change.index });
+      }
+      return { kind: 'deleted' };
     });
   } catch (error) {
     logFailure(error);

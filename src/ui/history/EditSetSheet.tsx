@@ -20,7 +20,7 @@ import {
   type SetPatch,
   updateSet,
 } from '../../app/commands/historyEdit';
-import { updateLiveSet } from '../../app/commands/liveSetEdit';
+import { deleteLiveSet, updateLiveSet } from '../../app/commands/liveSetEdit';
 import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { newId } from '../../domain/ids';
@@ -75,7 +75,10 @@ export interface EditSetSheetProps {
    * scope is edit-only.
    */
   scope?: 'history' | 'live';
-  /** Every set of the session: one means deleting this set deletes the session. */
+  /**
+   * Every set of the session. In the history scope one set means deleting it deletes the session;
+   * the live scope never deletes the session.
+   */
   sessionSetCount: number;
   onClose: () => void;
   /** After a write, before the sheet closes. `sessionDeleted` is true when the session is gone. */
@@ -97,7 +100,8 @@ function setRow(id: string | null): HTMLElement | null {
  * whose wheel or type changed (an off-grid imported value is never rounded) and never a timestamp;
  * it also holds the delete button. No rest timer starts from here. In the live scope it edits a set
  * of the active session through the live-session commands and requests no backup (logging a set
- * requests none either).
+ * requests none either); deleting a set there renumbers the card's later sets and never deletes
+ * the session.
  */
 export function EditSetSheet({
   open,
@@ -331,14 +335,20 @@ function EditSetBody({
     }
   }
 
+  // In the live scope one set never means deleting the session, so the per-set dialog always shows.
+  const onlySet = scope === 'history' && sessionSetCount === 1;
+
   async function onConfirmDelete() {
     if (!editing || deleting.current) return;
     deleting.current = true;
     setDeleteError(null);
     try {
-      const outcome = await deleteSet(db, openedSet.id);
+      const outcome =
+        scope === 'live'
+          ? await deleteLiveSet(db, openedSet.id)
+          : await deleteSet(db, openedSet.id);
       if (outcome.kind === 'deleted') {
-        void requestBackup('history-edit');
+        if (scope === 'history') void requestBackup('history-edit');
         setConfirmOpen(false);
         onDone(historyCopy.detail.announce.deleted, false);
         onClose();
@@ -347,14 +357,16 @@ function EditSetBody({
         setConfirmOpen(false);
         onDone('', true);
         onClose();
-      } else if (outcome.kind === 'not_found' || outcome.kind === 'session_active') {
+      } else if (
+        outcome.kind === 'not_found' ||
+        outcome.kind === 'session_active' ||
+        outcome.kind === 'not_active'
+      ) {
         setConfirmOpen(false);
         onClose();
       } else {
         setDeleteError(
-          sessionSetCount === 1
-            ? historyCopy.dialogs.deleteSession.failed
-            : historyCopy.dialogs.deleteSet.failed,
+          onlySet ? historyCopy.dialogs.deleteSession.failed : historyCopy.dialogs.deleteSet.failed,
         );
       }
     } finally {
@@ -362,7 +374,6 @@ function EditSetBody({
     }
   }
 
-  const onlySet = sessionSetCount === 1;
   const dialogLabels = onlySet ? historyCopy.dialogs.deleteOnlySet : historyCopy.dialogs.deleteSet;
   const spokenLoad = editing ? formatLoad(loadType, openedSet.weightCentikg) : '';
 
