@@ -80,3 +80,16 @@ export function sparklineLayout(values: readonly number[]): {
   const lastPoint = points[last];
   return { path, dots: lastPoint === undefined ? [] : [lastPoint] };
 }
+
+export const RIR_HEIGHT = 96;
+
+export type RirDot = { cx: number; cy: number; clipped: boolean; latest: boolean };
+
+/** Placeholder until the RIR trend geometry is implemented (RED commit of 05-08 task 2). */
+export function rirLayout(
+  _points: readonly { day: number; tenths: number }[],
+  _firstDay: number,
+  _todayDay: number,
+): { path: string; dots: RirDot[] } {
+  return { path: '', dots: [] };
+}
