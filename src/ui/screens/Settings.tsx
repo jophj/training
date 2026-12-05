@@ -10,6 +10,7 @@ import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
 import { BackupSection } from '../settings/BackupSection';
 import { DataSection } from '../settings/DataSection';
+import { insetTop } from '../theme/insets';
 
 function persistedLabel(persisted: boolean | null): string {
   if (persisted === null) {
@@ -42,7 +43,7 @@ export function Settings() {
   const firstLaunchAt = typeof firstLaunch?.value === 'number' ? firstLaunch.value : null;
 
   return (
-    <Stack as="main" gap="6" px="5" pt="14" pb="5" minH="100dvh">
+    <Stack as="main" gap="6" px="5" pt={insetTop} pb="5" minH="100dvh">
       <Flex as="header" align="center" justify="space-between">
         <Link
           href="#/"

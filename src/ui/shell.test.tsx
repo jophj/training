@@ -1,12 +1,38 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../db/boot';
 import { db } from '../db/schema';
 import { App } from './App';
 import { settingsCopy } from './copy/settings';
 import { shellCopy } from './copy/shell';
 import { render } from './test/render';
+
+// The web is the default; the Back-button tests below flip this to run as the Android app.
+type BackListener = (event: { canGoBack: boolean }) => void;
+const mocks = vi.hoisted(() => ({
+  native: false,
+  listeners: [] as BackListener[],
+  minimizeApp: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@capacitor/core', async (importActual) => {
+  const actual = await importActual<typeof import('@capacitor/core')>();
+  return {
+    ...actual,
+    Capacitor: { ...actual.Capacitor, isNativePlatform: () => mocks.native },
+  };
+});
+vi.mock('@capacitor/app', () => ({
+  App: {
+    addListener: async (_event: string, listener: BackListener) => {
+      mocks.listeners.push(listener);
+      return { remove: async () => {} };
+    },
+    minimizeApp: () => mocks.minimizeApp(),
+    getInfo: async () => ({ version: '0.0.0', build: '0' }),
+  },
+}));
 
 function navLink(name: string): HTMLElement {
   const nav = screen.getByRole('navigation');
@@ -123,5 +149,76 @@ describe('bottom-nav shell', () => {
     expect(['#/', '']).toContain(window.location.hash);
     const links = within(screen.getByRole('navigation')).getAllByRole('link');
     expect(links).toHaveLength(3);
+  });
+});
+
+describe('Android hardware Back (PLAT-03)', () => {
+  beforeEach(async () => {
+    mocks.native = true;
+    mocks.listeners.length = 0;
+    mocks.minimizeApp.mockClear();
+    window.location.hash = '#/';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+  });
+
+  afterEach(() => {
+    cleanup();
+    mocks.native = false;
+    window.location.hash = '#/';
+    vi.restoreAllMocks();
+  });
+
+  async function installedListener(): Promise<BackListener> {
+    await waitFor(() => expect(mocks.listeners).toHaveLength(1));
+    const listener = mocks.listeners[0];
+    if (!listener) throw new Error('Back listener missing');
+    return listener;
+  }
+
+  it('returns from Settings to Train', async () => {
+    window.location.hash = '#/settings';
+    // happy-dom does not replay hash history on back(), so back() performs the hash step the
+    // browser would.
+    vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.location.hash = '#/';
+    });
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: settingsCopy.title })).toBeTruthy(),
+    );
+    const listener = await installedListener();
+
+    await act(async () => {
+      listener({ canGoBack: true });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: shellCopy.train.title })).toBeTruthy(),
+    );
+    expect(mocks.minimizeApp).not.toHaveBeenCalled();
+  });
+
+  it('minimises from Train when there is no history', async () => {
+    render(<App />);
+    const listener = await installedListener();
+
+    await act(async () => {
+      listener({ canGoBack: false });
+    });
+
+    expect(mocks.minimizeApp).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: shellCopy.train.title })).toBeTruthy();
+  });
+
+  it('installs the listener once across route changes', async () => {
+    render(<App />);
+    await installedListener();
+
+    fireEvent.click(navLink(shellCopy.nav.workouts));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: shellCopy.workouts.title })).toBeTruthy(),
+    );
+
+    expect(mocks.listeners).toHaveLength(1);
   });
 });
