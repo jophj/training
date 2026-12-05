@@ -1,14 +1,21 @@
 import { Box, chakra, Flex, IconButton, Input, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
-import { db, type Exercise } from '../../db/schema';
-import { normalizeKey } from '../../domain/keys';
+import { Fragment, useMemo, useState } from 'react';
+import { loadDoneBefore, loadSearchDocs } from '../../db/exerciseRepo';
+import { db } from '../../db/schema';
+import {
+  createExerciseIndex,
+  partitionResults,
+  type ResultRow,
+  searchExercises,
+} from '../../domain/exercises/search';
+import { localDaysBetween } from '../../domain/time';
+import { formatKg } from '../../domain/units';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
+import { relativeDay } from '../copy/relative';
 import { sessionCopy } from '../copy/session';
-import { CloseIcon, SearchIcon } from './icons';
-
-const MAX_ROWS = 30;
-const NO_ROWS: Exercise[] = [];
+import { CreateExerciseSheet } from './CreateExerciseSheet';
+import { CloseIcon, PlusIcon, SearchIcon } from './icons';
 
 export interface ExerciseSearchProps {
   onSelect: (exerciseId: string) => void;
@@ -18,30 +25,138 @@ export interface ExerciseSearchProps {
   error?: string | null;
 }
 
-async function findExercises(key: string): Promise<Exercise[]> {
-  if (key === '') return NO_ROWS;
-  const rows = await db.exercises
-    .filter((exercise) => exercise.archivedAt === null && exercise.nameKey.includes(key))
-    .toArray();
-  // Names that start with the query come first, then alphabetical.
-  rows.sort((a, b) => {
-    const aStarts = a.nameKey.startsWith(key) ? 0 : 1;
-    const bStarts = b.nameKey.startsWith(key) ? 0 : 1;
-    return aStarts - bStarts || a.nameKey.localeCompare(b.nameKey);
-  });
-  return rows.slice(0, MAX_ROWS);
+/** The exercise name with the matched ranges in the accent colour (text colour only). */
+function HighlightedName({
+  name,
+  ranges,
+}: {
+  name: string;
+  ranges: ReadonlyArray<readonly [number, number]>;
+}) {
+  const parts: Array<{ text: string; marked: boolean }> = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    if (start < cursor) continue;
+    if (start > cursor) parts.push({ text: name.slice(cursor, start), marked: false });
+    parts.push({ text: name.slice(start, end), marked: true });
+    cursor = end;
+  }
+  if (cursor < name.length) parts.push({ text: name.slice(cursor), marked: false });
+  return (
+    <>
+      {parts.map((part, position) => (
+        // The parts are positional slices of one string, so the index is a stable key.
+        // biome-ignore lint/suspicious/noArrayIndexKey: positional slices of a single string
+        <Fragment key={position}>
+          {part.marked ? (
+            <chakra.span display="inline" color="accent.fg">
+              {part.text}
+            </chakra.span>
+          ) : (
+            part.text
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+interface ResultButtonProps {
+  row: ResultRow;
+  /** 64 for Done before rows, 56 for Exercise database rows. */
+  minH: '16' | '14';
+  inSession: boolean;
+  onSelect: (exerciseId: string) => void;
+}
+
+function ResultButton({ row, minH, inSession, onSelect }: ResultButtonProps) {
+  const { doc, doneBefore, highlight } = row;
+  return (
+    <chakra.button
+      type="button"
+      onClick={() => onSelect(doc.id)}
+      display="flex"
+      alignItems="center"
+      justifyContent="space-between"
+      gap="3"
+      w="full"
+      minH={minH}
+      py="2"
+      textAlign="left"
+      borderBottomWidth="1px"
+      borderColor="border"
+      cursor="pointer"
+      touchAction="manipulation"
+    >
+      <Box minW="0">
+        <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
+          <HighlightedName name={doc.name} ranges={highlight} />
+        </Text>
+        <Text fontSize="13px" color="fg.muted">
+          {exercisesCopy.search.meta(equipmentLabel(doc.equipment), muscleLabel(doc.primaryMuscle))}
+        </Text>
+      </Box>
+      {doneBefore || inSession ? (
+        <Box flexShrink="0" textAlign="right">
+          {doneBefore ? (
+            <>
+              <Text fontFamily="heading" fontSize="16px" fontWeight="semibold">
+                {exercisesCopy.search.topSet(
+                  formatKg(doneBefore.topSet.weightCentikg),
+                  doneBefore.topSet.reps,
+                )}
+              </Text>
+              <Text fontSize="13px" color="fg.muted">
+                {relativeDay(localDaysBetween(doneBefore.lastDoneAt, Date.now()))}
+              </Text>
+            </>
+          ) : null}
+          {inSession ? (
+            <Text fontSize="13px" color="fg.muted">
+              {exercisesCopy.search.inSession}
+            </Text>
+          ) : null}
+        </Box>
+      ) : null}
+    </chakra.button>
+  );
+}
+
+function SectionHeading({ children }: { children: string }) {
+  return (
+    <Text as="h3" fontSize="13px" color="fg.muted" pt="3" pb="1">
+      {children}
+    </Text>
+  );
 }
 
 /**
- * The thin exercise search shared by the Start, Add and Swap sheets: a 56px input and the
- * non-archived exercises whose name contains the query. Ranked sections, done-before history and
- * Create arrive in 02-08; this component's props stay as they are.
+ * The exercise search shared by the Start, Add and Swap sheets: a pinned 56px input and, beneath
+ * it, ranked results in two sections (Done before with the last top set and when, then the
+ * Exercise database). Everything runs on the device; the query is never logged or sent anywhere.
  */
 export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: ExerciseSearchProps) {
   const [query, setQuery] = useState('');
-  const key = normalizeKey(query);
-  const rows = useLiveQuery(() => findExercises(key), [key], NO_ROWS);
-  const inSession = new Set(sessionExerciseIds);
+  const [creating, setCreating] = useState(false);
+  const docs = useLiveQuery(() => loadSearchDocs(db), [], undefined);
+  const doneBefore = useLiveQuery(() => loadDoneBefore(db), [], undefined);
+  const exerciseIndex = useMemo(() => (docs ? createExerciseIndex(docs) : undefined), [docs]);
+  const inSession = useMemo(() => new Set(sessionExerciseIds), [sessionExerciseIds]);
+
+  // Ranked per keystroke: the index is in memory, so there is no debounce.
+  const results = useMemo(() => {
+    if (!docs || !doneBefore || !exerciseIndex) return undefined;
+    return partitionResults({
+      query,
+      rankedIds: searchExercises(exerciseIndex, query),
+      docs,
+      doneBefore,
+    });
+  }, [docs, doneBefore, exerciseIndex, query]);
+
+  const hasQuery = query.trim() !== '';
+  const catalogMissing = docs !== undefined && !docs.some((doc) => doc.source === 'bundled');
+  const empty = results !== undefined && results.doneBefore.length + results.database.length === 0;
 
   return (
     <Stack gap="2" flex="1" minH="0">
@@ -54,6 +169,7 @@ export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: Exercise
         borderWidth="1px"
         borderColor="border"
         borderRadius="2xl"
+        flexShrink="0"
         _focusWithin={{ borderColor: 'accent.border' }}
       >
         <SearchIcon color="fg.muted" />
@@ -88,55 +204,98 @@ export function ExerciseSearch({ onSelect, sessionExerciseIds, error }: Exercise
       </Flex>
 
       {error ? (
-        <Text fontSize="13px" color="#FF7B7F" role="alert">
+        <Text fontSize="13px" color="danger.fg" role="alert">
           {error}
         </Text>
       ) : null}
 
       <Stack gap="0" flex="1" minH="0" overflowY="auto">
-        {key === '' ? (
-          <Text fontSize="14px" color="fg.muted" py="3">
-            {exercisesCopy.search.typeName}
-          </Text>
-        ) : (
-          rows.map((exercise) => (
-            <chakra.button
-              key={exercise.id}
-              type="button"
-              onClick={() => onSelect(exercise.id)}
-              display="flex"
-              alignItems="center"
-              justifyContent="space-between"
-              gap="3"
-              w="full"
-              minH="14"
-              py="2"
-              textAlign="left"
-              borderBottomWidth="1px"
-              borderColor="border"
-              cursor="pointer"
-              touchAction="manipulation"
-            >
-              <Box minW="0">
-                <Text fontSize="16px" fontWeight="semibold" lineClamp="2">
-                  {exercise.name}
+        {results === undefined ? null : (
+          <>
+            {catalogMissing ? (
+              <Text fontSize="14px" color="fg.muted" py="3">
+                {exercisesCopy.search.catalogMissing}
+              </Text>
+            ) : null}
+            {!hasQuery && empty ? (
+              <Text fontSize="14px" color="fg.muted" py="3">
+                {exercisesCopy.search.typeName}
+              </Text>
+            ) : null}
+            {hasQuery && empty ? (
+              <Text fontSize="14px" color="fg.muted" py="3">
+                {exercisesCopy.search.noMatch(query.trim())}
+              </Text>
+            ) : null}
+            {results.doneBefore.length > 0 ? (
+              <>
+                <SectionHeading>{exercisesCopy.search.doneBefore}</SectionHeading>
+                {results.doneBefore.map((row) => (
+                  <ResultButton
+                    key={row.doc.id}
+                    row={row}
+                    minH="16"
+                    inSession={inSession.has(row.doc.id)}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </>
+            ) : null}
+            {results.database.length > 0 ? (
+              <>
+                <SectionHeading>{exercisesCopy.search.database}</SectionHeading>
+                {results.database.map((row) => (
+                  <ResultButton
+                    key={row.doc.id}
+                    row={row}
+                    minH="14"
+                    inSession={inSession.has(row.doc.id)}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </>
+            ) : null}
+            {results.showCreate ? (
+              <chakra.button
+                type="button"
+                onClick={() => setCreating(true)}
+                display="flex"
+                alignItems="center"
+                gap="3"
+                w="full"
+                minH="14"
+                mt="3"
+                px="4"
+                py="2"
+                textAlign="left"
+                borderWidth="1px"
+                borderStyle="dashed"
+                borderColor="border.emphasized"
+                borderRadius="2xl"
+                fontSize="16px"
+                fontWeight="semibold"
+                cursor="pointer"
+                touchAction="manipulation"
+              >
+                <PlusIcon flexShrink="0" />
+                <Text as="span" overflowWrap="anywhere" lineClamp="2">
+                  {exercisesCopy.search.create(query.trim())}
                 </Text>
-                <Text fontSize="13px" color="fg.muted">
-                  {exercisesCopy.search.meta(
-                    equipmentLabel(exercise.equipment),
-                    muscleLabel(exercise.primaryMuscle),
-                  )}
-                </Text>
-              </Box>
-              {inSession.has(exercise.id) ? (
-                <Text fontSize="13px" color="fg.muted" flexShrink="0">
-                  {exercisesCopy.search.inSession}
-                </Text>
-              ) : null}
-            </chakra.button>
-          ))
+              </chakra.button>
+            ) : null}
+          </>
         )}
       </Stack>
+
+      <CreateExerciseSheet
+        open={creating}
+        initialName={query.trim()}
+        onClose={() => setCreating(false)}
+        onCreated={(exerciseId) => {
+          setCreating(false);
+          onSelect(exerciseId);
+        }}
+      />
     </Stack>
   );
 }
