@@ -4,10 +4,10 @@ current_phase: 5
 current_phase_name: Stats & attendance
 status: awaiting_human_verification
 stopped_at: All phases executed; 02-12 and 03-11 await human package approval; phone UAT pending for 01-05
-last_updated: "2026-12-05T05:00:00.000Z"
+last_updated: "2026-12-05T09:52:28.753Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 05 verified (human_needed)
-state_head: 4712b29907105940a0ef724955454ec08c5b78e1
+state_head: c0526f4d36e60d40270199fdbf0c12e4f0482581
 progress:
   total_phases: 5
   completed_phases: 0
@@ -32,7 +32,7 @@ Plan: 57 of 59 executed (02-12 haptics install and 03-11 notifications/keep-awak
 Status: Awaiting human verification (see Deferred Verification below)
 Last activity: 2026-12-05 — Phase 05 verified (human_needed)
 
-Progress: [██████████] 97%
+Progress: [█████████░] 97%
 
 ## Performance Metrics
 
@@ -82,6 +82,7 @@ None yet.
 | 261204-skj | Rewrite the UI layer with Chakra UI v3 (dark-only system from design tokens), same behaviour, copy, routing and tests | 2026-12-04 | a52fd40 | [261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d](./quick/261204-skj-rewrite-the-ui-layer-with-chakra-ui-v3-d/) |
 | 261205-d6m | Rest timer counts up from 0:00 with no configuration (no rest settings, no alert or notification) | 2026-12-05 | e0bd0a4 | .planning/quick/261205-d6m-rest-timer-counts-up-with-no-configuration-remove-the-rest-t |
 | 261205-d6n | One-tap improvised start: Start opens the live session with no label or exercise required; label optional, set later | 2026-12-05 | 0c2bf2d | .planning/quick/261205-d6n-one-tap-improvised-start-on-train-starting-a-new-workout-mus |
+| 4 | Fix session set-grid layout (REPS wrap, header spacing, column widths) and card menu alignment | 2026-12-05 | c0526f4 | — |
 
 ## Deferred Items
 
