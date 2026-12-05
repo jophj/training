@@ -143,13 +143,13 @@ describe('Add exercise mid-session (SESS-06)', () => {
     await seedActiveSession([PRESS.id, ROW.id]);
     render(<App />);
 
-    // The highest order (Test Row) opens first.
-    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: sessionCopy.card.add }));
-    await pickFromSearch('press', 'Test Press');
-
+    // The lowest order (Test Press) opens first.
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Test Row' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: sessionCopy.card.add }));
+    await pickFromSearch('row', 'Test Row');
+
+    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Test Press' })).toBeNull();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await db.sessionExercises.count()).toBe(2);
   });
@@ -248,14 +248,15 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
     await seedActiveSession([PRESS.id, ROW.id]);
     render(<App />);
 
-    // Test Row (highest order) is expanded.
-    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
+    // Test Press (lowest order) is expanded.
+    expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     await chooseRemove();
 
-    expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(await db.sessionExercises.get('se1')).toBeUndefined();
-    expect((await db.sessionExercises.get('se0'))?.order).toBe(0);
+    expect(await db.sessionExercises.get('se0')).toBeUndefined();
+    // The remaining card is renumbered to order 0.
+    expect((await db.sessionExercises.get('se1'))?.order).toBe(0);
   });
 
   it('asks before removing a card with sets, and Keep exercise changes nothing', async () => {

@@ -23,7 +23,8 @@ import { insetBottom } from '../theme/insets';
 const LOADING = 'loading' as const;
 
 /**
- * The card that opens expanded: the one with the most recently logged set, else the highest order.
+ * The card that opens expanded: the one with the most recently logged set, else the lowest order
+ * (the first exercise of a workout started from a saved one).
  */
 function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
   let latest: SessionCard | undefined;
@@ -38,7 +39,7 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
   }
   const fallback = cards.reduce<SessionCard | undefined>(
     (best, card) =>
-      best === undefined || card.sessionExercise.order > best.sessionExercise.order ? card : best,
+      best === undefined || card.sessionExercise.order < best.sessionExercise.order ? card : best,
     undefined,
   );
   return (latest ?? fallback)?.sessionExercise.id;
@@ -70,6 +71,12 @@ function SessionBody({ view }: { view: SessionView }) {
     chosenId !== null && view.cards.some((card) => card.sessionExercise.id === chosenId)
       ? chosenId
       : defaultExpandedId(view.cards);
+
+  // Once a card is open it stays open: pin the default as the choice, so a later change of card
+  // order (the reorder sheet) cannot move the expansion to another card.
+  useEffect(() => {
+    if (chosenId === null && expandedId !== undefined) setChosenId(expandedId);
+  }, [chosenId, expandedId]);
 
   // Expanding a card brings it to the top of the scroller, instantly (never animated).
   useEffect(() => {

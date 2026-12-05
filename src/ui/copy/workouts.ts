@@ -11,6 +11,8 @@ export const workoutsCopy = {
     heading: 'Saved workouts',
     newButton: 'New workout',
     editLabel: (name: string) => `Edit ${name}`,
+    start: 'Start',
+    startLabel: (name: string) => `Start ${name}`,
     emptyHeading: 'No saved workouts.',
     emptyBody:
       'Create one with New workout, or open a finished session in History and save it as a workout.',
