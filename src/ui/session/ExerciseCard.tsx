@@ -1,6 +1,13 @@
-import { Box, chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, chakra, Flex, Heading, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
+import { useRef, useState } from 'react';
 import type { SessionCard } from '../../db/sessionRepo';
+import { nextSetIndex } from '../../domain/session/sets';
+import { formatKg, formatRir } from '../../domain/units';
+import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
+import { insetBottom } from '../theme/insets';
+import { LogSetSheet } from './LogSetSheet';
+import { SetGridHeader, SetRow } from './SetRow';
 
 export interface ExerciseCardProps {
   card: SessionCard;
@@ -14,11 +21,14 @@ function cardName(card: SessionCard): string {
 }
 
 /**
- * One exercise in the live session. Expanded: the name over the card body (the set grid and Log
- * button arrive in 02-06). Collapsed: the whole card is one button showing the name and set count.
+ * One exercise in the live session. Expanded: the name, the set grid and the sticky Log set button
+ * that opens the Log sheet. Collapsed: the whole card is one button showing the name and set count.
  */
 export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
   const name = cardName(card);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const logButton = useRef<HTMLButtonElement>(null);
 
   if (!expanded) {
     return (
@@ -80,7 +90,44 @@ export function ExerciseCard({ card, expanded, onExpand }: ExerciseCardProps) {
             {sessionCopy.card.empty}
           </Text>
         </Box>
-      ) : null}
+      ) : (
+        <Stack gap="1">
+          <SetGridHeader />
+          <Stack as="ul" listStyleType="none" gap="0" p="0" m="0">
+            {card.sets.map((entry) => (
+              <SetRow key={entry.id} set={entry} />
+            ))}
+          </Stack>
+        </Stack>
+      )}
+      <Button
+        ref={logButton}
+        colorPalette="accent"
+        h="14"
+        w="full"
+        position="sticky"
+        bottom={`calc(${insetBottom} + 16px)`}
+        onClick={() => setSheetOpen(true)}
+      >
+        {sessionCopy.card.logSet(nextSetIndex(card.sets) + 1)}
+      </Button>
+      <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+      <LogSetSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        card={card}
+        onLogged={(entry) =>
+          setAnnouncement(
+            loggingCopy.logged(
+              entry.index + 1,
+              formatKg(entry.weightCentikg),
+              entry.reps,
+              formatRir(entry.rirHalves),
+            ),
+          )
+        }
+        returnFocusTo={() => logButton.current}
+      />
     </Stack>
   );
 }
