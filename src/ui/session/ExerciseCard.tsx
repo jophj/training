@@ -16,7 +16,9 @@ import { formatKg, formatRir } from '../../domain/units';
 import { SwapIcon, TrashIcon } from '../components/icons';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
+import { useExerciseComparison } from '../hooks/useExerciseComparison';
 import { insetBottom } from '../theme/insets';
+import { ExerciseComparison } from './ExerciseComparison';
 import { LogSetSheet } from './LogSetSheet';
 import { SetGridHeader, SetRow } from './SetRow';
 
@@ -43,6 +45,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
   const [sheetOpen, setSheetOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const logButton = useRef<HTMLButtonElement>(null);
+  const comparison = useExerciseComparison(card);
 
   if (!expanded) {
     return (
@@ -119,7 +122,9 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
           <TrashIcon />
         </IconButton>
       </Flex>
-      {/* Reserved slot between the name row and the set grid for Phase 3 volume lines (LOG-04). */}
+      {comparison !== 'loading' && comparison.kind === 'ready' ? (
+        <ExerciseComparison data={comparison} />
+      ) : null}
       {card.sets.length === 0 ? (
         <Box>
           <Text fontSize="13px" color="fg.muted">
