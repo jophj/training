@@ -155,14 +155,17 @@ export function createAndroidRestAlerts(
     },
 
     async schedule(endsAt, title, body) {
-      if (!available() || endsAt <= now() + MIN_LEAD_MS) return 'none';
+      if (!available()) return 'none';
+      // Replacing comes first, before every early return below: an older pending alert must never
+      // fire at its stale time because this call declined to schedule a new one (too close to now,
+      // permission not granted) or because a later step rejected.
+      await native.cancel({ notifications: [{ id: REST_ALERT_ID }] }).catch(reportOnce);
+      if (endsAt <= now() + MIN_LEAD_MS) return 'none';
       try {
         // The plugin would ask for permission or open a settings screen itself: read, never ask.
         if ((await native.checkPermissions()).display !== 'granted') return 'none';
         const exact = (await native.checkExactNotificationSetting()).exact_alarm === 'granted';
         await ensureChannel();
-        // If the schedule below were to reject, an older pending alert must not fire at its stale time.
-        await native.cancel({ notifications: [{ id: REST_ALERT_ID }] }).catch(reportOnce);
         await native.schedule({
           notifications: [
             {

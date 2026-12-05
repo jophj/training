@@ -169,6 +169,41 @@ describe('the Android rest alert adapter, guards (T-03-12, T-03-14)', () => {
     expect(await port.schedule(NOW + 1001, 'Rest over', 'body')).toBe('native');
   });
 
+  it('cancels the pending alert before an end within one second of now declines to schedule (WR-01)', async () => {
+    const fake = fakeNative();
+
+    expect(await adapter(fake).schedule(NOW + 500, 'Rest over', 'body')).toBe('none');
+    expect(fake.of('cancel')).toEqual([{ notifications: [{ id: 3201 }] }]);
+    expect(fake.of('schedule')).toHaveLength(0);
+  });
+
+  for (const display of ['prompt', 'prompt-with-rationale', 'denied'] as const) {
+    it(`cancels the pending alert before declining to schedule when notifications are '${display}' (WR-01)`, async () => {
+      const fake = fakeNative({ display });
+
+      expect(await adapter(fake).schedule(ENDS_AT, 'Rest over', 'body')).toBe('none');
+      expect(fake.of('cancel')).toEqual([{ notifications: [{ id: 3201 }] }]);
+      expect(fake.names().indexOf('cancel')).toBeLessThan(fake.names().indexOf('checkPermissions'));
+    });
+  }
+
+  it('cancels the pending alert when a permission check rejects before the schedule (WR-01)', async () => {
+    const fake = fakeNative({
+      overrides: { checkExactNotificationSetting: () => Promise.reject(new Error('x')) },
+    });
+
+    expect(await adapter(fake).schedule(ENDS_AT, 'Rest over', 'body')).toBe('none');
+    expect(fake.of('cancel')).toEqual([{ notifications: [{ id: 3201 }] }]);
+    expect(fake.of('schedule')).toHaveLength(0);
+  });
+
+  it('still schedules when the cancel itself rejects', async () => {
+    const fake = fakeNative({ overrides: { cancel: () => Promise.reject(new Error('x')) } });
+
+    expect(await adapter(fake).schedule(ENDS_AT, 'Rest over', 'body')).toBe('native');
+    expect(fake.of('schedule')).toHaveLength(1);
+  });
+
   it('returns none, without throwing, when schedule rejects (UNIMPLEMENTED before the install)', async () => {
     const fake = fakeNative({
       overrides: {
