@@ -1,9 +1,14 @@
-import { chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
+import { Button, chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Link as RouterLink } from 'wouter';
+import { useId, useRef, useState } from 'react';
+import { Link as RouterLink, useLocation } from 'wouter';
+import { startFromTemplate } from '../../app/commands/startFromTemplate';
 import { db } from '../../db/schema';
 import { listSavedWorkouts, type SavedWorkoutRow } from '../../db/templateRepo';
+import { wholeKg } from '../../domain/stats/volume';
 import { PlusIcon } from '../components/icons';
+import { sessionCopy } from '../copy/session';
+import { formatSessionDate, formatVolumeKg } from '../copy/volume';
 import { workoutsCopy } from '../copy/workouts';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
@@ -13,13 +18,30 @@ const NewLink = chakra(RouterLink);
 const LOADING = 'loading' as const;
 const FAILED = 'error' as const;
 
-function SavedWorkoutRowView({ row }: { row: SavedWorkoutRow }) {
-  const { template, exerciseCount } = row;
+type RowProps = {
+  row: SavedWorkoutRow;
+  /** Null while a session is active: the Start pill is not rendered then (D-30, D-31). */
+  onStart: ((templateId: string) => void) | null;
+  starting: boolean;
+};
+
+function SavedWorkoutRowView({ row, onStart, starting }: RowProps) {
+  const { template, exerciseCount, last } = row;
+  const metaId = useId();
+  const meta =
+    last === null
+      ? workoutsCopy.list.metaNever(exerciseCount)
+      : workoutsCopy.list.metaLast(
+          exerciseCount,
+          formatSessionDate(last.localDate),
+          formatVolumeKg(wholeKg(last.volumeCentikg)),
+        );
   return (
     <Flex bg="bg.panel" borderRadius="2xl" p="4" minH="20" gap="4" align="center">
       <RowLink
         href={`/workouts/${template.id}`}
         aria-label={workoutsCopy.list.editLabel(template.name)}
+        aria-describedby={metaId}
         flex="1"
         minW="0"
         textDecoration="none"
@@ -30,11 +52,29 @@ function SavedWorkoutRowView({ row }: { row: SavedWorkoutRow }) {
           <Heading as="h3" fontFamily="heading" fontSize="20px" fontWeight="semibold" truncate>
             {template.name}
           </Heading>
-          <Text fontSize="13px" color="fg.muted">
-            {workoutsCopy.exerciseCount(exerciseCount)}
+          {/* Wraps to two lines at 360px and the row grows; the name above stays on one line. */}
+          <Text id={metaId} fontSize="13px" color="fg.muted" lineClamp="2">
+            {meta}
           </Text>
         </Stack>
       </RowLink>
+      {onStart === null ? null : (
+        <Button
+          type="button"
+          colorPalette="gray"
+          variant="subtle"
+          size="xl"
+          flexShrink="0"
+          fontSize="16px"
+          fontWeight="semibold"
+          borderRadius="full"
+          aria-label={workoutsCopy.list.startLabel(template.name)}
+          disabled={starting}
+          onClick={() => onStart(template.id)}
+        >
+          {workoutsCopy.list.start}
+        </Button>
+      )}
     </Flex>
   );
 }
@@ -48,6 +88,44 @@ function SavedWorkoutRowView({ row }: { row: SavedWorkoutRow }) {
  * meta line only (D-23).
  */
 export function SavedWorkoutList() {
+  const [, navigate] = useLocation();
+  // The session row alone is enough here: the pill only needs to know whether one is active.
+  // 'loading' hides the pills until the first read answers, so a started session never gets a
+  // second Start offered.
+  const active = useLiveQuery(
+    async () => {
+      try {
+        return (await db.sessions.where('status').equals('active').first()) ?? null;
+      } catch {
+        return FAILED;
+      }
+    },
+    [],
+    LOADING,
+  );
+  const [starting, setStarting] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
+  // The ref closes the gap between a tap and the next render (single-flight).
+  const inFlight = useRef(false);
+
+  async function onStart(templateId: string) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setStarting(true);
+    setStartFailed(false);
+    try {
+      const outcome = await startFromTemplate(db, templateId);
+      if (outcome.kind === 'started') {
+        navigate('/session');
+      } else {
+        setStartFailed(true);
+      }
+    } finally {
+      inFlight.current = false;
+      setStarting(false);
+    }
+  }
+
   // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
   // error boundary. The sentinel keeps the failure local to this block.
   const rows = useLiveQuery(
@@ -102,10 +180,20 @@ export function SavedWorkoutList() {
       ) : (
         <Stack gap="2">
           {rows.map((row) => (
-            <SavedWorkoutRowView key={row.template.id} row={row} />
+            <SavedWorkoutRowView
+              key={row.template.id}
+              row={row}
+              onStart={active === null ? (id) => void onStart(id) : null}
+              starting={starting}
+            />
           ))}
         </Stack>
       )}
+      {startFailed ? (
+        <Text role="alert" fontSize="13px" color="danger.fg">
+          {sessionCopy.start.failed}
+        </Text>
+      ) : null}
     </Stack>
   );
 }
