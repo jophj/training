@@ -49,18 +49,18 @@ Requirements for initial release. Each maps to roadmap phases.
 
 - [x] **HIST-01**: User can browse past sessions (date, label, volume, sets, duration)
 - [x] **HIST-02**: User can open a past session and edit or delete its sets and exercises, or delete the whole session. Stats and "last time" reflect the edits.
-- [ ] **HIST-03**: User can open a per-exercise history: every past set, best sets and an e1RM trend
+- [x] **HIST-03**: User can open a per-exercise history: every past set, best sets and an e1RM trend
 
 ### Stats
 
-- [ ] **STAT-01**: User sees weekly volume over 4w / 12w / 6m / 1y ranges, with this week's change against the range average (the partial current week is excluded from the average)
-- [ ] **STAT-02**: User sees estimated 1RM per lift using Epley with effective reps = reps + RIR (reps + RIR = 1 gives the weight itself; sets with effective reps above 10 are excluded), with best set, change and trend
-- [ ] **STAT-03**: User sees hard sets per week per muscle group (non-warm-up sets with RIR at or below the threshold)
-- [ ] **STAT-04**: User can configure the hard-set RIR threshold (default 3)
-- [ ] **STAT-05**: User sees weekly volume per muscle group
-- [ ] **STAT-06**: User sees average RIR per session as a trend
-- [ ] **STAT-07**: User sees attendance: average sessions per week, weeks at target, longest gap (including the current open gap), a training-day calendar for the last 12 weeks, and the current week against the target
-- [ ] **STAT-08**: User can configure the weekly session target. Every finished session counts toward it.
+- [x] **STAT-01**: User sees weekly volume over 4w / 12w / 6m / 1y ranges, with this week's change against the range average (the partial current week is excluded from the average)
+- [x] **STAT-02**: User sees estimated 1RM per lift using Epley with effective reps = reps + RIR (reps + RIR = 1 gives the weight itself; sets with effective reps above 10 are excluded), with best set, change and trend
+- [x] **STAT-03**: User sees hard sets per week per muscle group (non-warm-up sets with RIR at or below the threshold)
+- [x] **STAT-04**: User can configure the hard-set RIR threshold (default 3)
+- [x] **STAT-05**: User sees weekly volume per muscle group
+- [x] **STAT-06**: User sees average RIR per session as a trend
+- [x] **STAT-07**: User sees attendance: average sessions per week, weeks at target, longest gap (including the current open gap), a training-day calendar for the last 12 weeks, and the current week against the target
+- [x] **STAT-08**: User can configure the weekly session target. Every finished session counts toward it.
 
 ### Data & Platform
 
@@ -153,15 +153,15 @@ Which phases cover which requirements. Updated during roadmap creation.
 | TMPL-03 | Phase 4 | Complete |
 | HIST-01 | Phase 4 | Complete |
 | HIST-02 | Phase 4 | Complete |
-| HIST-03 | Phase 5 | Pending |
-| STAT-01 | Phase 5 | Pending |
-| STAT-02 | Phase 5 | Pending |
-| STAT-03 | Phase 5 | Pending |
-| STAT-04 | Phase 5 | Pending |
-| STAT-05 | Phase 5 | Pending |
-| STAT-06 | Phase 5 | Pending |
-| STAT-07 | Phase 5 | Pending |
-| STAT-08 | Phase 5 | Pending |
+| HIST-03 | Phase 5 | Complete |
+| STAT-01 | Phase 5 | Complete |
+| STAT-02 | Phase 5 | Complete |
+| STAT-03 | Phase 5 | Complete |
+| STAT-04 | Phase 5 | Complete |
+| STAT-05 | Phase 5 | Complete |
+| STAT-06 | Phase 5 | Complete |
+| STAT-07 | Phase 5 | Complete |
+| STAT-08 | Phase 5 | Complete |
 | DATA-01 | Phase 1 | Pending |
 | DATA-02 | Phase 1 | Pending |
 | DATA-03 | Phase 1 | Pending |
