@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { hapticGestureEnd, hapticGestureStart, hapticTick } from '../../platform/haptics';
 
 /** Height of one wheel item in integer CSS pixels. Scroll positions are multiples of this. */
 export const WHEEL_PITCH = 56;
@@ -84,6 +85,7 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
     moving: false,
     finger: false,
     endedWhileDown: false,
+    gesture: false,
     waiters: [] as Array<() => void>,
     debounce: undefined as ReturnType<typeof setTimeout> | undefined,
     safety: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -173,9 +175,20 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
       }
     }
 
+    function startGesture() {
+      if (!s.gesture) {
+        s.gesture = true;
+        hapticGestureStart();
+      }
+    }
+
     function idle() {
       clearTimers();
       s.endedWhileDown = false;
+      if (s.gesture) {
+        s.gesture = false;
+        hapticGestureEnd();
+      }
       if (s.moving) {
         s.moving = false;
         latest.current.onMovingChange?.(false);
@@ -193,12 +206,14 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
       s.endedWhileDown = false;
       if (!s.moving) {
         s.moving = true;
+        startGesture();
         latest.current.onMovingChange?.(true);
       }
       const index = readIndex(el2, latest.current.count);
       if (index !== s.current) {
         s.current = index;
         paint(el2, index, latest.current);
+        hapticTick();
         latest.current.onIndexChange?.(index);
       }
       clearTimeout(s.safety);
@@ -226,13 +241,13 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
 
     function onTouchStart() {
       s.finger = true;
+      startGesture();
     }
 
     function onTouchEnd() {
       s.finger = false;
-      if (!s.moving) {
-        flush();
-      } else if (s.endedWhileDown) {
+      if (!s.moving || s.endedWhileDown) {
+        // A tap without scrolling, or the scroll had already ended while the finger was down.
         idle();
       } else if (!hasScrollEnd) {
         clearTimeout(s.debounce);

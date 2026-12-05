@@ -210,21 +210,62 @@ test('the harness wheels expose spinbutton values and a text per value (LOG-01)'
   await expect(rir).toHaveAttribute('aria-valuetext', 'RIR 2');
 });
 
-test('a flicked wheel followed at once by Log records the value it rests on (LOG-01)', async ({
+const DISTANCES = [150, 300, 450, 600] as const;
+const WHEEL_ORDER = ['kg', 'reps', 'rir'] as const;
+const TRIALS: Trial[] = Array.from({ length: 12 }, (_, i) => ({
+  key: WHEEL_ORDER[i % 3] ?? 'kg',
+  distance: DISTANCES[i % 4] ?? 300,
+  direction: i % 2 === 0 ? 1 : -1,
+}));
+
+test('twelve flick-then-Log trials across all wheels record the resting value every time (LOG-01)', async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await openHarness(page);
-  const result = await flickThenLog(page, { key: 'kg', distance: 450, direction: 1 });
-  test.info().annotations.push({ type: 'flick-method', description: result.method });
-  test
-    .info()
-    .annotations.push({ type: 'moving-at-tap', description: String(result.movedAfterTap) });
 
-  expect(result.rest.kg.snapped).toBe(true);
-  expect(result.rest.kg.index).not.toBe(32);
-  expect(result.logged).toEqual({
-    kg: result.rest.kg.index,
-    reps: result.rest.reps.index,
-    rir: result.rest.rir.index,
-  });
+  const mismatches: string[] = [];
+  let movingAtTap = 0;
+  const methods = new Set<string>();
+  for (const [n, trial] of TRIALS.entries()) {
+    const result = await flickThenLog(page, trial);
+    methods.add(result.method);
+    if (result.movedAfterTap) {
+      movingAtTap += 1;
+    }
+    for (const key of WHEEL_ORDER) {
+      if (!result.rest[key].snapped || result.logged[key] !== result.rest[key].index) {
+        mismatches.push(
+          `trial ${n} (${trial.key} ${trial.direction > 0 ? 'up' : 'down'} ${trial.distance}px): ${key} logged ${result.logged[key]}, rests on ${result.rest[key].index}`,
+        );
+      }
+    }
+  }
+  test.info().annotations.push({ type: 'flick-method', description: [...methods].join(', ') });
+  test.info().annotations.push({ type: 'trials', description: String(TRIALS.length) });
+  test.info().annotations.push({ type: 'trials-moving-at-tap', description: String(movingAtTap) });
+
+  expect(await rowsOf(page).count()).toBe(TRIALS.length);
+  expect(mismatches).toEqual([]);
+  // At least one trial had the wheel still scrolling after the tap, so the settle wait was used.
+  expect(movingAtTap).toBeGreaterThanOrEqual(1);
+});
+
+test('keys step the wheel and Log records the stepped value (LOG-01)', async ({ page }) => {
+  await openHarness(page);
+  const reps = wheel(page, 'reps');
+  await reps.focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(reps).toHaveAttribute('aria-valuenow', '10');
+  await page.keyboard.press('PageDown');
+
+  // Reps start at index 7 (8 reps): +2 -10 clamps at index 0 (1 rep).
+  await expect(reps).toHaveAttribute('aria-valuenow', '1');
+  await logButton(page).click();
+  await expect(rowsOf(page)).toHaveCount(1);
+  const row = rowsOf(page).first();
+  await expect(row).toHaveAttribute('data-reps-index', String(Math.max(0, 7 + 2 - 10)));
+  await expect(row).toHaveAttribute('data-kg-index', '32');
+  await expect(row).toHaveAttribute('data-rir-index', '4');
 });
