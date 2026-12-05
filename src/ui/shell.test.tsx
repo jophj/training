@@ -143,7 +143,7 @@ describe('bottom-nav shell', () => {
       expect(screen.getByRole('heading', { name: shellCopy.stats.title })).toBeTruthy(),
     );
     expect(window.location.hash).toBe('#/stats');
-    expect(screen.getByText(shellCopy.stats.empty)).toBeTruthy();
+    expect(await screen.findByText(shellCopy.stats.empty)).toBeTruthy();
     expect(navLink(shellCopy.nav.stats).getAttribute('aria-current')).toBe('page');
   });
 
@@ -155,6 +155,7 @@ describe('bottom-nav shell', () => {
       expect(screen.getByRole('heading', { name: shellCopy.nav.stats })).toBeTruthy(),
     );
 
+    await screen.findByText(shellCopy.stats.empty);
     const main = screen.getByRole('main');
     const eyebrow = within(main).getByRole('heading', { level: 1 }).previousElementSibling;
     expect(eyebrow?.textContent).toMatch(/^\w+ \d{1,2} \w{3}$/);
