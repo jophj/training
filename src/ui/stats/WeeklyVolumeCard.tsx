@@ -41,6 +41,9 @@ export function WeeklyVolumeCard({ figures, range, today }: WeeklyVolumeCardProp
   const currentIndex = count - 1;
   const selected =
     picked !== null && picked.range === range && picked.index < count ? picked.index : null;
+  // A selection left over from another range is dropped for good (adjusting state while rendering,
+  // so no frame draws it), so returning to that range later does not bring it back.
+  if (picked !== null && selected === null) setPicked(null);
   const year = Number(today.slice(0, 4));
   const first = weeks[0];
   const dayText = (index: number) => formatWeekDay(weeks[index]?.week ?? '', year);
