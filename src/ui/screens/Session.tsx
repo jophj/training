@@ -15,6 +15,7 @@ import { sessionCopy } from '../copy/session';
 import { ExerciseCard } from '../session/ExerciseCard';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { SessionHeader } from '../session/SessionHeader';
+import { SessionVolumeCard } from '../session/SessionVolumeCard';
 import { insetBottom } from '../theme/insets';
 
 const LOADING = 'loading' as const;
@@ -187,8 +188,9 @@ function SessionBody({ view }: { view: SessionView }) {
   return (
     <Flex direction="column" h="100dvh">
       <SessionHeader view={view} />
-      {/* Reserved 16px slot for the Phase 3 session volume bar (SESS-05). */}
-      <Box h="4" flexShrink="0" aria-hidden="true" />
+      <Box px="4" pt="4" pb="2" flexShrink="0">
+        <SessionVolumeCard view={view} />
+      </Box>
       <Stack
         as="main"
         flex="1"

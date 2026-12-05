@@ -1,0 +1,48 @@
+// Session volume card copy (03-UI-SPEC Copywriting Contract). Neutral and descriptive: no praise,
+// no exclamation marks, nothing that reads as a target. Passing last time changes only numbers.
+// kg only.
+
+const groupedKg = new Intl.NumberFormat('en-GB');
+
+const sessionDateFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+/** Whole kg with a fixed en-GB thousands separator on any device locale: "6,420". */
+export function formatVolumeKg(kg: number): string {
+  return groupedKg.format(kg);
+}
+
+/**
+ * A session's calendar date as "Mon 30 Nov", with the year appended when it is not the year of
+ * `now`: "Mon 30 Nov 2025". `localDate` is the stored YYYY-MM-DD; it is formatted as UTC parts so
+ * the device zone never shifts the day.
+ */
+export function formatSessionDate(localDate: string, now: number = Date.now()): string {
+  const [year, month, day] = localDate.split('-').map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    return localDate;
+  }
+  const text = sessionDateFormat.format(Date.UTC(year, month - 1, day));
+  return year === new Date(now).getFullYear() ? text : `${text} ${year}`;
+}
+
+export const volumeCopy = {
+  session: {
+    region: 'Session volume',
+    heading: (label: string) => `Volume vs last ${label}`,
+    noBaselineHeading: 'Session volume',
+    lastTotal: (kg: string) => `/ ${kg} kg`,
+    currentKg: (kg: string) => `${kg} kg`,
+    toGo: (kg: string) => `${kg} to go`,
+    over: (kg: string) => `+${kg}`,
+    toGoLabel: (kg: string) => `${kg} kg to go`,
+    overLabel: (kg: string, label: string) => `${kg} kg more than last ${label}`,
+    noBaseline: (label: string) => `No earlier ${label} session to compare.`,
+    bodyweightMissing: 'Bodyweight not set. Bodyweight sets count added load only.',
+    error: 'Volume could not be calculated. Reopen the session to retry.',
+  },
+} as const;
