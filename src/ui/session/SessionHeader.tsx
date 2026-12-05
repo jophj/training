@@ -18,8 +18,9 @@ import { useBackClose } from '../hooks/useBackClose';
 import { useNow } from '../hooks/useNow';
 import { insetTop } from '../theme/insets';
 import { FinishSheet, useOfferedChanges } from './FinishSheet';
+import { ReorderSheet } from './ReorderSheet';
 
-type Dialog = 'none' | 'finish' | 'sheet' | 'discard';
+type Dialog = 'none' | 'finish' | 'sheet' | 'discard' | 'reorder';
 
 /**
  * The live header: the session label, "{min} min · {n} sets", Finish session and the session
@@ -149,6 +150,22 @@ export function SessionHeader({ view }: { view: SessionView }) {
           <Portal>
             <Menu.Positioner>
               <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                {view.cards.length >= 2 ? (
+                  <Menu.Item
+                    value="reorder"
+                    minH="12"
+                    px="4"
+                    fontSize="16px"
+                    fontWeight="semibold"
+                    cursor="pointer"
+                    onSelect={() => {
+                      setMenuOpen(false);
+                      setDialog('reorder');
+                    }}
+                  >
+                    {sessionCopy.reorder.menuItem}
+                  </Menu.Item>
+                ) : null}
                 <Menu.CheckboxItem
                   value="keepAwake"
                   checked={keepAwake}
@@ -185,6 +202,7 @@ export function SessionHeader({ view }: { view: SessionView }) {
           </Portal>
         </Menu.Root>
       </Flex>
+      <ReorderSheet open={dialog === 'reorder'} view={view} onClose={closeDialog} />
       {offered === 'none' ? null : (
         <FinishSheet
           open={dialog === 'sheet'}
