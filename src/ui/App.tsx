@@ -5,6 +5,7 @@ import { useHashLocation } from 'wouter/use-hash-location';
 import { installBackButton } from '../platform/backButton';
 import { TabLayout } from './components/TabLayout';
 import { Session } from './screens/Session';
+import { SessionDetail } from './screens/SessionDetail';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Train } from './screens/Train';
@@ -22,16 +23,22 @@ const UpdatePrompt =
     : null;
 
 // Installs the one hardware-Back listener for the lifetime of the app (PLAT-03). The current route
-// is read through a ref, so route changes do not reinstall the native listener.
+// and the navigate function are read through refs, so route changes do not reinstall the native
+// listener. 'replace-fallback' replaces the route, so Back never stacks entries.
 function BackButtonBridge() {
-  const [path] = useLocation();
+  const [path, navigate] = useLocation();
   const pathRef = useRef(path);
   pathRef.current = path;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     let cancelled = false;
     let remove: (() => void) | undefined;
-    void installBackButton(() => pathRef.current).then((remover) => {
+    void installBackButton(
+      () => pathRef.current,
+      (to) => navigateRef.current(to, { replace: true }),
+    ).then((remover) => {
       if (cancelled) remover();
       else remove = remover;
     });
@@ -55,6 +62,7 @@ export function App() {
         <Route path="/session" component={Session} />
         <Route path="/workouts/new" component={WorkoutEditor} />
         <Route path="/workouts/:templateId" component={WorkoutEditor} />
+        <Route path="/history/:sessionId" component={SessionDetail} />
         <Route>
           <TabLayout>
             <Switch>

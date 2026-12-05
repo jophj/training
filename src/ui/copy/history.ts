@@ -20,6 +20,41 @@ export function formatStatDuration(minutes: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60}`;
 }
 
+const startTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * The 24-hour start time of a session ('18:05') in the zone it was trained in. A zone the device
+ * does not know falls back to the device zone rather than failing the screen.
+ */
+export function formatStartTime(ms: number, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    }).format(ms);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return startTimeFormat.format(ms);
+    }
+    throw error;
+  }
+}
+
+/** kg display for a set in a sentence: the plain kg, or 'BW' / 'BW+10' for bodyweight loads. */
+function loadSpoken(load: string): string {
+  return load.startsWith('BW') ? load : `${load} kg`;
+}
+
+function kindSuffix(kind: 'normal' | 'warmup' | 'drop'): string {
+  return kind === 'warmup' ? ', warm-up' : kind === 'drop' ? ', drop set' : '';
+}
+
 export const historyCopy = {
   stats: {
     volumeCaption: 'kg volume',
@@ -40,5 +75,64 @@ export const historyCopy = {
     emptyHeading: 'No finished sessions.',
     emptyBody: 'Sessions appear here after Finish session.',
     error: 'History could not be loaded. Restart the app to retry.',
+  },
+  detail: {
+    back: 'Back',
+    meta: (date: string, time: string) => `${date} · ${time}`,
+    menu: 'Session menu',
+    deleteSession: 'Delete session',
+    fromWorkout: (name: string) => `From ${name}`,
+    hint: 'Tap a set to edit it.',
+    cardMeta: (n: number, volumeKgText: string) =>
+      `${sessionCopy.setCount(n)} · ${volumeKgText} kg`,
+    cardMenu: 'Exercise menu',
+    addSet: 'Add set',
+    /** `load` is already formatted: '80', or 'BW' / 'BW+10' for a bodyweight exercise. */
+    setRowLabel: (
+      n: number,
+      load: string,
+      reps: number,
+      rir: string,
+      kind: 'normal' | 'warmup' | 'drop',
+    ) => `Edit set ${n}: ${loadSpoken(load)} × ${reps}, RIR ${rir}${kindSuffix(kind)}`,
+    missing: 'This session no longer exists.',
+    backToHistory: 'Back to history',
+    announce: {
+      updated: (n: number) => `Set ${n} updated.`,
+      added: (n: number) => `Set ${n} added.`,
+      deleted: 'Set deleted. Later sets renumbered.',
+    },
+  },
+  editSet: {
+    deleteLabel: (n: number) => `Delete set ${n}`,
+    close: 'Close without saving',
+    save: 'Save set',
+    add: (n: number) => `Add set ${n}`,
+    prefillPrevious: (n: number) => `Prefilled from set ${n}.`,
+    prefillDefault: 'No sets on this exercise. Default values.',
+  },
+  dialogs: {
+    deleteSet: {
+      title: (n: number) => `Delete set ${n}?`,
+      body: (name: string, n: number, load: string, reps: number, rir: string) =>
+        `${name}, set ${n}: ${loadSpoken(load)} × ${reps}, RIR ${rir}. Later sets are renumbered. This cannot be undone.`,
+      keep: 'Keep set',
+      confirm: 'Delete set',
+      failed: 'Set not deleted. Try again.',
+    },
+    deleteOnlySet: {
+      title: 'Delete session?',
+      body: 'This is the only set in this session, so the whole session will be deleted. This cannot be undone.',
+      keep: 'Keep session',
+      confirm: 'Delete session',
+    },
+    deleteSession: {
+      title: 'Delete session?',
+      body: (n: number) =>
+        `This session and its ${sessionCopy.setCount(n)} will be deleted. This cannot be undone.`,
+      keep: 'Keep session',
+      confirm: 'Delete session',
+      failed: 'Session not deleted. Try again.',
+    },
   },
 } as const;
