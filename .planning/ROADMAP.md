@@ -77,7 +77,7 @@ Plans:
   3. Mid-session, user adds an exercise, swaps one that has no logged sets (once sets exist, only adding a new exercise is offered), and removes one.
   4. Force-stopping the app or restarting the phone mid-session and reopening returns to the same session with every logged set present. After Finish, the session is closed, its duration ends at the last logged set, and the next session prefills from it.
   5. On Android, the back button closes an open sheet first and never silently leaves an active session, and the autocomplete, sheets and wheels stay clear of system bars, the notch and the on-screen keyboard.
-**Plans:** 7/12 plans executed
+**Plans:** 10/12 plans executed
 
 Plans:
 **Wave 1**
@@ -94,9 +94,9 @@ Plans:
 - [x] 02-07-PLAN.md — Finish and discard: session header, confirmations, zero-set finish, lifecycle rules, danger palette (W3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-08-PLAN.md — Search UI: Done before over Exercise database, Create row, New exercise sheet selected immediately (W4)
-- [ ] 02-09-PLAN.md — Boot resume, 6-hour stale guard, Train Active session card, strict durability (W4)
-- [ ] 02-10-PLAN.md — Add, swap (before sets only) and remove exercises mid-session (W4)
+- [x] 02-08-PLAN.md — Search UI: Done before over Exercise database, Create row, New exercise sheet selected immediately (W4)
+- [x] 02-09-PLAN.md — Boot resume, 6-hour stale guard, Train Active session card, strict durability (W4)
+- [x] 02-10-PLAN.md — Add, swap (before sets only) and remove exercises mid-session (W4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-11-PLAN.md — Offline session e2e on E2E_PORT=4174, phone checklist, full regression (W5)
@@ -156,7 +156,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
-| 2. Improvised Workout Logging | 7/12 | In Progress | - |
+| 2. Improvised Workout Logging | 10/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 0/TBD | Not started | - |
 | 4. Saved Workouts & History | 0/TBD | Not started | - |
 | 5. Stats & Attendance | 0/TBD | Not started | - |
