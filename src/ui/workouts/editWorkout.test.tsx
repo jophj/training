@@ -28,6 +28,7 @@ function exercise(id: string, name: string): Exercise {
 const A = exercise('test:a', 'Alpha Press');
 const B = exercise('test:b', 'Bravo Row');
 const C = exercise('test:c', 'Charlie Curl');
+const D = exercise('test:d', 'Delta Dip');
 
 const PUSH: Template = {
   id: 'tpl-push',
@@ -80,7 +81,7 @@ describe('Reorder and remove exercises in a saved workout (TMPL-02)', () => {
   beforeEach(async () => {
     window.location.hash = '#/';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
-    await db.exercises.bulkPut([A, B, C]);
+    await db.exercises.bulkPut([A, B, C, D]);
   });
 
   afterEach(async () => {
@@ -204,7 +205,7 @@ describe('Unsaved-changes guard (TMPL-02)', () => {
   beforeEach(async () => {
     window.location.hash = '#/';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
-    await db.exercises.bulkPut([A, B, C]);
+    await db.exercises.bulkPut([A, B, C, D]);
   });
 
   afterEach(async () => {
@@ -315,7 +316,7 @@ describe('Delete a saved workout (TMPL-02, D-04)', () => {
     vi.mocked(requestBackup).mockClear();
     window.location.hash = '#/';
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
-    await db.exercises.bulkPut([A, B, C]);
+    await db.exercises.bulkPut([A, B, C, D]);
   });
 
   afterEach(async () => {
@@ -386,5 +387,91 @@ describe('Delete a saved workout (TMPL-02, D-04)', () => {
     );
     expect(await db.templates.get(PUSH.id)).toBeTruthy();
     expect(window.location.hash).toBe(`#/workouts/${PUSH.id}`);
+  });
+});
+
+async function searchFor(query: string) {
+  fireEvent.click(await screen.findByRole('button', { name: workoutsCopy.editor.addExercise }));
+  const search = await screen.findByRole('textbox', { name: sessionCopy.start.exerciseField });
+  fireEvent.change(search, { target: { value: query } });
+}
+
+function rowOf(name: string): HTMLElement {
+  const row = screen
+    .getByRole('button', { name: sessionCopy.reorder.moveUp(name) })
+    .closest('[data-editor-row]');
+  if (!(row instanceof HTMLElement)) throw new Error(`No editor row for ${name}`);
+  return row;
+}
+
+describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-05)", () => {
+  const scrollIntoView = vi.fn();
+
+  beforeEach(async () => {
+    scrollIntoView.mockClear();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    vi.mocked(requestBackup).mockClear();
+    window.location.hash = '#/';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([A, B, C, D]);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it("titles the sheet 'Add exercise' and tags exercises already in the draft 'In workout'", async () => {
+    await openEditor();
+    await searchFor('alpha');
+
+    expect(screen.getByRole('heading', { name: 'Add exercise', level: 2 })).toBeTruthy();
+    const row = await screen.findByRole('button', { name: /Alpha Press/ });
+    expect(row.textContent).toContain(workoutsCopy.editor.inWorkout);
+    expect(row.textContent).not.toContain('In session');
+  });
+
+  it('appends a new pick and focuses its Move up button', async () => {
+    await openEditor();
+    await searchFor('delta');
+    fireEvent.click(await screen.findByRole('button', { name: /Delta Dip/ }));
+
+    const up = await screen.findByRole('button', { name: sessionCopy.reorder.moveUp(D.name) });
+    await waitFor(() => expect(document.activeElement).toBe(up));
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(4);
+    // Appended at the end: its Move down is the disabled one.
+    expect(
+      (
+        screen.getByRole('button', {
+          name: sessionCopy.reorder.moveDown(D.name),
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it('points at the existing row for a pick already listed, until the next edit', async () => {
+    await openEditor();
+    await searchFor('bravo');
+    fireEvent.click(await screen.findByRole('button', { name: /Bravo Row/ }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: sessionCopy.start.exerciseField })).toBeNull(),
+    );
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(3);
+    expect(screen.getByText(workoutsCopy.editor.duplicate(B.name))).toBeTruthy();
+    expect(rowOf(B.name).hasAttribute('data-highlighted')).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: sessionCopy.reorder.moveUp(B.name) }),
+      ),
+    );
+
+    // The next edit clears the outline and the note.
+    press(sessionCopy.reorder.moveDown(B.name));
+    expect(screen.queryByText(workoutsCopy.editor.duplicate(B.name))).toBeNull();
+    expect(rowOf(B.name).hasAttribute('data-highlighted')).toBe(false);
   });
 });
