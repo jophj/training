@@ -1,17 +1,19 @@
-import { Text } from '@chakra-ui/react';
+import { useLocation } from 'wouter';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { SectionCard } from '../components/SectionCard';
 import { shellCopy } from '../copy/shell';
+import { HistoryList } from '../history/HistoryList';
+import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
+import { WorkoutsSegments } from '../workouts/WorkoutsSegments';
 
 export function Workouts() {
+  const [location] = useLocation();
+  const view = location === '/history' ? 'history' : 'saved';
+
   return (
     <>
       <ScreenHeader title={shellCopy.workouts.title} />
-      <SectionCard>
-        <Text fontSize="14px" color="fg.muted">
-          {shellCopy.workouts.empty}
-        </Text>
-      </SectionCard>
+      <WorkoutsSegments value={view} />
+      {view === 'history' ? <HistoryList /> : <SavedWorkoutList />}
     </>
   );
 }
