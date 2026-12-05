@@ -54,6 +54,13 @@ describe('android project identity', () => {
     expect(manifest).toContain('android:allowBackup="true"');
   });
 
+  it.skipIf(!existsSync(manifestPath))('declares VIBRATE for the in-app rest-end vibration', () => {
+    // Without it the Android WebView ignores navigator.vibrate, the rest-end fallback of the
+    // haptics port. A normal install-time permission, no package needed.
+    const manifest = readFileSync(manifestPath, 'utf8');
+    expect(manifest).toContain('android.permission.VIBRATE');
+  });
+
   it.skipIf(!existsSync(nativeConfigPath))('matches the synced native capacitor config', () => {
     const native = JSON.parse(readFileSync(nativeConfigPath, 'utf8'));
     expect(native.appId).toBe(config.appId);

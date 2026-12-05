@@ -221,6 +221,30 @@ const unavailablePort: RestAlertsPort = {
   onTap: async () => () => {},
 };
 
+export interface WebRestAlertsDeps {
+  now?: () => number;
+  setTimer?: (callback: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+  getNotification: () =>
+    | {
+        readonly permission: NotificationPermission;
+        requestPermission(): Promise<NotificationPermission>;
+      }
+    | undefined;
+  getDocument: () => { readonly visibilityState: string } | undefined;
+  getServiceWorker: () =>
+    | {
+        readonly ready: Promise<{
+          showNotification(title: string, options?: { body?: string; tag?: string }): Promise<void>;
+        }>;
+      }
+    | undefined;
+}
+
+export function createWebRestAlerts(_deps: WebRestAlertsDeps): RestAlertsPort {
+  return unavailablePort;
+}
+
 export const restAlerts: RestAlertsPort = Capacitor.isNativePlatform()
   ? createAndroidRestAlerts(registerPlugin<LocalNotificationsNative>('LocalNotifications'), {
       available: androidAvailable,
