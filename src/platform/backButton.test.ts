@@ -13,7 +13,30 @@ vi.mock('@capacitor/app', () => ({
   },
 }));
 
-import { dispatchBack, installBackButton, pushBackHandler } from './backButton';
+import { backFallback, dispatchBack, installBackButton, pushBackHandler } from './backButton';
+
+describe('backFallback', () => {
+  it('maps a history detail to the history list', () => {
+    expect(backFallback('/history/abc')).toBe('/history');
+  });
+
+  it('maps the workout editor routes to the saved list', () => {
+    expect(backFallback('/workouts/new')).toBe('/workouts');
+    expect(backFallback('/workouts/abc')).toBe('/workouts');
+  });
+
+  it('has no fallback for the tab roots, the live session or settings', () => {
+    for (const path of ['/workouts', '/history', '/', '/session', '/settings']) {
+      expect(backFallback(path)).toBeNull();
+    }
+  });
+
+  it('never returns an arbitrary path: unknown or deeper paths have no fallback', () => {
+    for (const path of ['/history/', '/history/a/b', '/workouts/a/b', '/elsewhere/abc', '']) {
+      expect(backFallback(path)).toBeNull();
+    }
+  });
+});
 
 describe('dispatchBack', () => {
   const removers: Array<() => void> = [];
@@ -63,6 +86,32 @@ describe('dispatchBack', () => {
     expect(dispatchBack({ path: '/', canGoBack: false })).toBe('minimize');
   });
 
+  it('replaces the route with its fallback on a deep route when history cannot go back', () => {
+    expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('replace-fallback');
+    expect(dispatchBack({ path: '/workouts/new', canGoBack: false })).toBe('replace-fallback');
+    expect(dispatchBack({ path: '/workouts/abc', canGoBack: false })).toBe('replace-fallback');
+  });
+
+  it('goes back in history on a deep route when it can', () => {
+    expect(dispatchBack({ path: '/history/abc', canGoBack: true })).toBe('history-back');
+    expect(dispatchBack({ path: '/workouts/new', canGoBack: true })).toBe('history-back');
+  });
+
+  it('still minimises on a root route with no history, and on /session', () => {
+    expect(dispatchBack({ path: '/', canGoBack: false })).toBe('minimize');
+    expect(dispatchBack({ path: '/history', canGoBack: false })).toBe('minimize');
+    expect(dispatchBack({ path: '/session', canGoBack: false })).toBe('minimize');
+  });
+
+  it('closes an open sheet before it replaces the route', () => {
+    const close = vi.fn();
+    push(close);
+
+    expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('closed');
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(dispatchBack({ path: '/history/abc', canGoBack: false })).toBe('replace-fallback');
+  });
+
   it('removes only its own handler through the returned function, and twice is harmless', () => {
     const first = vi.fn();
     const second = vi.fn();
@@ -103,7 +152,10 @@ describe('installBackButton', () => {
   it('adds no listener on the web', async () => {
     isNativePlatform.mockReturnValue(false);
 
-    const remove = await installBackButton(() => '/');
+    const remove = await installBackButton(
+      () => '/',
+      () => {},
+    );
 
     expect(addListener).not.toHaveBeenCalled();
     expect(() => remove()).not.toThrow();
@@ -111,7 +163,10 @@ describe('installBackButton', () => {
 
   it('adds exactly one backButton listener on Android and minimises on /session', async () => {
     isNativePlatform.mockReturnValue(true);
-    await installBackButton(() => '/session');
+    await installBackButton(
+      () => '/session',
+      () => {},
+    );
 
     expect(addListener).toHaveBeenCalledTimes(1);
     expect(addListener.mock.calls[0]?.[0]).toBe('backButton');
@@ -128,7 +183,10 @@ describe('installBackButton', () => {
     isNativePlatform.mockReturnValue(true);
     const nativeRemove = vi.fn().mockResolvedValue(undefined);
     addListener.mockResolvedValue({ remove: nativeRemove });
-    const remove = await installBackButton(() => '/settings');
+    const remove = await installBackButton(
+      () => '/settings',
+      () => {},
+    );
 
     const listener = addListener.mock.calls[0]?.[1] as (event: { canGoBack: boolean }) => void;
     const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
@@ -138,5 +196,38 @@ describe('installBackButton', () => {
 
     remove();
     expect(nativeRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces the route with the fallback on a deep route with no history to go back to', async () => {
+    isNativePlatform.mockReturnValue(true);
+    const replaceTo = vi.fn();
+    await installBackButton(() => '/history/abc', replaceTo);
+    const listener = addListener.mock.calls[0]?.[1] as (event: { canGoBack: boolean }) => void;
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+    listener({ canGoBack: false });
+
+    expect(replaceTo).toHaveBeenCalledTimes(1);
+    expect(replaceTo).toHaveBeenCalledWith('/history');
+    expect(back).not.toHaveBeenCalled();
+    expect(minimizeApp).not.toHaveBeenCalled();
+  });
+
+  it('sends an editor route to the saved list, and does not replace when history can go back', async () => {
+    isNativePlatform.mockReturnValue(true);
+    const replaceTo = vi.fn();
+    let path = '/workouts/new';
+    await installBackButton(() => path, replaceTo);
+    const listener = addListener.mock.calls[0]?.[1] as (event: { canGoBack: boolean }) => void;
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+    listener({ canGoBack: false });
+    expect(replaceTo).toHaveBeenCalledWith('/workouts');
+
+    replaceTo.mockClear();
+    path = '/history/abc';
+    listener({ canGoBack: true });
+    expect(replaceTo).not.toHaveBeenCalled();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 });
