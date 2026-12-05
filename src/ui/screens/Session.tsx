@@ -1,10 +1,14 @@
-import { Box, Flex, Stack } from '@chakra-ui/react';
+import { Box, chakra, Flex, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect } from 'wouter';
+import { addSessionExercise } from '../../app/commands/sessionExercises';
 import { db } from '../../db/schema';
 import { loadActiveSessionView, type SessionCard, type SessionView } from '../../db/sessionRepo';
+import { PlusIcon } from '../components/icons';
+import { sessionCopy } from '../copy/session';
 import { ExerciseCard } from '../session/ExerciseCard';
+import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
 import { SessionHeader } from '../session/SessionHeader';
 import { insetBottom } from '../theme/insets';
 
@@ -35,6 +39,12 @@ function defaultExpandedId(cards: readonly SessionCard[]): string | undefined {
 function SessionBody({ view }: { view: SessionView }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const cardElements = useRef(new Map<string, HTMLElement>());
+  // The card to bring into view once its element exists (a just-added card renders a tick later).
+  const scrollTarget = useRef<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  // The ref closes the gap between a tap and the next render (single-flight).
+  const adding = useRef(false);
   const expandedId =
     chosenId !== null && view.cards.some((card) => card.sessionExercise.id === chosenId)
       ? chosenId
@@ -42,9 +52,40 @@ function SessionBody({ view }: { view: SessionView }) {
 
   // Expanding a card brings it to the top of the scroller, instantly (never animated).
   useEffect(() => {
-    if (chosenId === null) return;
-    cardElements.current.get(chosenId)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-  }, [chosenId]);
+    const id = scrollTarget.current;
+    if (id === null) return;
+    const element = cardElements.current.get(id);
+    if (!element) return;
+    scrollTarget.current = null;
+    element.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  });
+
+  function expand(id: string) {
+    scrollTarget.current = id;
+    setChosenId(id);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setSearchError(null);
+  }
+
+  async function onAdd(exerciseId: string) {
+    if (adding.current) return;
+    adding.current = true;
+    setSearchError(null);
+    try {
+      const outcome = await addSessionExercise(db, view.session.id, exerciseId);
+      if (outcome.kind === 'added' || outcome.kind === 'already_in_session') {
+        closeSearch();
+        expand(outcome.sessionExerciseId);
+      } else {
+        setSearchError(sessionCopy.card.addFailed);
+      }
+    } finally {
+      adding.current = false;
+    }
+  }
 
   return (
     <Flex direction="column" h="100dvh">
@@ -70,15 +111,44 @@ function SessionBody({ view }: { view: SessionView }) {
                 else cardElements.current.delete(id);
               }}
             >
-              <ExerciseCard
-                card={card}
-                expanded={id === expandedId}
-                onExpand={() => setChosenId(id)}
-              />
+              <ExerciseCard card={card} expanded={id === expandedId} onExpand={() => expand(id)} />
             </Box>
           );
         })}
+        <chakra.button
+          type="button"
+          onClick={() => {
+            setSearchError(null);
+            setSearchOpen(true);
+          }}
+          display="flex"
+          alignItems="center"
+          justifyContent="center"
+          gap="2"
+          flexShrink="0"
+          w="full"
+          h="14"
+          borderWidth="1px"
+          borderStyle="dashed"
+          borderColor="border.emphasized"
+          borderRadius="2xl"
+          fontSize="16px"
+          fontWeight="semibold"
+          cursor="pointer"
+          touchAction="manipulation"
+        >
+          <PlusIcon />
+          {sessionCopy.card.add}
+        </chakra.button>
       </Stack>
+      <ExerciseSearchSheet
+        open={searchOpen}
+        mode="add"
+        sessionExerciseIds={view.cards.map((card) => card.sessionExercise.exerciseId)}
+        error={searchError}
+        onSelect={(exerciseId) => void onAdd(exerciseId)}
+        onClose={closeSearch}
+      />
     </Flex>
   );
 }
