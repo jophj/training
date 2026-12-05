@@ -2,6 +2,7 @@ import { Box, Drawer, Flex, Heading, IconButton, Portal, Text } from '@chakra-ui
 import { ExerciseSearch } from '../components/ExerciseSearch';
 import { CloseIcon } from '../components/icons';
 import { exercisesCopy } from '../copy/exercises';
+import { historyCopy } from '../copy/history';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
@@ -9,10 +10,15 @@ import { insetBottom, insetTop } from '../theme/insets';
 
 export interface ExerciseSearchSheetProps {
   open: boolean;
-  /** 'workout' is the saved-workout editor: titled Add exercise, listed ones tagged In workout. */
-  mode: 'add' | 'swap' | 'workout';
-  /** The exercise being replaced; shown in the swap banner. */
+  /**
+   * 'workout' is the saved-workout editor: titled Add exercise, listed ones tagged In workout.
+   * 'change' is a past session's card: titled Change exercise, with its own banner.
+   */
+  mode: 'add' | 'swap' | 'workout' | 'change';
+  /** The exercise being replaced (swap banner) or changed (change banner). */
   replacingName?: string;
+  /** Sets on the card being changed; 'change' mode only. */
+  setCount?: number;
   /** Exercises already listed (in the session, or in the workout in 'workout' mode). */
   sessionExerciseIds: readonly string[];
   /** Failure text shown under the search field. */
@@ -29,6 +35,7 @@ export function ExerciseSearchSheet({
   open,
   mode,
   replacingName,
+  setCount = 0,
   sessionExerciseIds,
   error,
   onSelect,
@@ -36,7 +43,11 @@ export function ExerciseSearchSheet({
 }: ExerciseSearchSheetProps) {
   useBackClose(open, onClose);
   const title =
-    mode === 'swap' ? exercisesCopy.search.titles.swap : exercisesCopy.search.titles.add;
+    mode === 'change'
+      ? historyCopy.change.title
+      : mode === 'swap'
+        ? exercisesCopy.search.titles.swap
+        : exercisesCopy.search.titles.add;
   const tagLabel = mode === 'workout' ? workoutsCopy.editor.inWorkout : undefined;
 
   return (
@@ -87,6 +98,15 @@ export function ExerciseSearchSheet({
                     {replacingName}
                   </Box>{' '}
                   {exercisesCopy.search.swapScope}
+                </Text>
+              ) : null}
+              {mode === 'change' && replacingName !== undefined ? (
+                <Text fontSize="14px" color="fg.muted" overflowWrap="anywhere">
+                  {historyCopy.change.bannerLead}{' '}
+                  <Box as="b" fontWeight="semibold" color="fg">
+                    {replacingName}
+                  </Box>{' '}
+                  {historyCopy.change.bannerTail(setCount)}
                 </Text>
               ) : null}
               <Flex direction="column" flex="1" minH="0">

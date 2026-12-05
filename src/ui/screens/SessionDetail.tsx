@@ -253,6 +253,10 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
               }
               onEditSet={onEditSet}
               onAddSet={onAddSet}
+              sessionExerciseIds={view.cards.map((entry) => entry.sessionExercise.exerciseId)}
+              sessionSetCount={totalSets}
+              onAnnounce={setAnnouncement}
+              onSessionDeleted={() => navigate('/history', { replace: true })}
             />
           ))}
         </Stack>
