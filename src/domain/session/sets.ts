@@ -21,3 +21,27 @@ export function nextSetIndex(sets: readonly SetEntry[]): number {
 export function stickyKind(sets: readonly SetEntry[]): SetKind {
   return latest(sets)?.kind ?? 'normal';
 }
+
+const KINDS: readonly SetKind[] = ['normal', 'warmup', 'drop'];
+
+function inRange(value: number, min: number, max: number): boolean {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+/**
+ * The checks every stored set value passes, shared by logging a set and editing one in history:
+ * weight in centikg 0..50000, reps 1..50, rirHalves 0..10, an integer each, and a known kind.
+ */
+export function isValidSetValues(values: {
+  weightCentikg: number;
+  reps: number;
+  rirHalves: number;
+  kind: SetKind;
+}): boolean {
+  return (
+    inRange(values.weightCentikg, 0, 50000) &&
+    inRange(values.reps, 1, 50) &&
+    inRange(values.rirHalves, 0, 10) &&
+    KINDS.includes(values.kind)
+  );
+}

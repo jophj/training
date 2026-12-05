@@ -1,5 +1,5 @@
-import Dexie from 'dexie';
-import type { Session, TrainingDb } from '../../db/schema';
+import { newestWithKey } from '../../db/labelRepo';
+import type { TrainingDb } from '../../db/schema';
 import { newId } from '../../domain/ids';
 import { cleanLabel, normalizeKey } from '../../domain/keys';
 import { localDay } from '../../domain/time';
@@ -10,25 +10,6 @@ export type StartOutcome =
   | { kind: 'invalid_label' }
   | { kind: 'exercise_not_found' }
   | { kind: 'failed' };
-
-/** The newest earlier session (startedAt, then id) that has this labelKey. */
-async function newestWithKey(database: TrainingDb, labelKey: string): Promise<Session | undefined> {
-  const matches = await database.sessions
-    .where('[labelKey+startedAt]')
-    .between([labelKey, Dexie.minKey], [labelKey, Dexie.maxKey])
-    .toArray();
-  let newest: Session | undefined;
-  for (const candidate of matches) {
-    if (
-      newest === undefined ||
-      candidate.startedAt > newest.startedAt ||
-      (candidate.startedAt === newest.startedAt && candidate.id > newest.id)
-    ) {
-      newest = candidate;
-    }
-  }
-  return newest;
-}
 
 export interface StartInput {
   label: string;

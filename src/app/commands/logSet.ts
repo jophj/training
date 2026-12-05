@@ -1,4 +1,5 @@
 import type { SetEntry, SetKind, TrainingDb } from '../../db/schema';
+import { isValidSetValues } from '../../domain/session/sets';
 
 export type LogSetInput = {
   /** Minted when the Log sheet opens, so a double tap or a retry cannot write twice. */
@@ -18,21 +19,6 @@ export type LogSetOutcome =
   | { kind: 'not_found' }
   | { kind: 'invalid' }
   | { kind: 'failed' };
-
-const KINDS: readonly SetKind[] = ['normal', 'warmup', 'drop'];
-
-function inRange(value: number, min: number, max: number): boolean {
-  return Number.isInteger(value) && value >= min && value <= max;
-}
-
-function isValid(input: LogSetInput): boolean {
-  return (
-    inRange(input.weightCentikg, 0, 50000) &&
-    inRange(input.reps, 1, 50) &&
-    inRange(input.rirHalves, 0, 10) &&
-    KINDS.includes(input.kind)
-  );
-}
 
 /**
  * Writes one set for a card of the active session. One read-write transaction checks the id (a
@@ -59,7 +45,7 @@ export async function logSet(
       if (!card || card.sessionId !== input.sessionId) {
         return { kind: 'not_found' };
       }
-      if (!isValid(input)) {
+      if (!isValidSetValues(input)) {
         return { kind: 'invalid' };
       }
 
