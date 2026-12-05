@@ -413,7 +413,7 @@ describe('Stats screen', () => {
     // The e1RM row of the single session also reads a dash for its change.
     const weekly = screen.getByRole('region', { name: statsCopy.weeklyVolume.title });
     expect(within(weekly).getByText('\u2014')).toBeTruthy();
-    expect(screen.getByText(statsCopy.noCompleteWeek)).toBeTruthy();
+    expect(within(weekly).getByText(statsCopy.noCompleteWeek)).toBeTruthy();
     expect(screen.getByText(statsCopy.weeklyVolume.changeNone)).toBeTruthy();
   });
 });

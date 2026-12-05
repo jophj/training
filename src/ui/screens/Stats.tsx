@@ -7,9 +7,12 @@ import { shellCopy } from '../copy/shell';
 import { statsCopy } from '../copy/stats';
 import { useStats } from '../hooks/useStats';
 import { useToday } from '../hooks/useToday';
+import { AttendanceCard } from '../stats/AttendanceCard';
 import { AvgRirCard } from '../stats/AvgRirCard';
 import { E1rmCard } from '../stats/E1rmCard';
+import { MuscleGroupCard } from '../stats/MuscleGroupCard';
 import { RangeChips } from '../stats/RangeChips';
+import { useStatsSettings } from '../stats/useStatsSettings';
 import { readStatsScroll, saveStatsScroll, setStatsRange, useStatsView } from '../stats/viewState';
 import { WeeklyVolumeCard } from '../stats/WeeklyVolumeCard';
 
@@ -17,6 +20,8 @@ export function Stats() {
   const { range } = useStatsView();
   const today = useToday();
   const state = useStats(range, today);
+  // The two settings are a separate live query: saving one never re-runs the stats input query.
+  const settings = useStatsSettings();
   const figures = useMemo(
     () => (typeof state === 'object' && state.kind === 'ready' ? weeklyVolume(state.base) : null),
     [state],
@@ -66,7 +71,7 @@ export function Stats() {
           </Text>
         </SectionCard>
       );
-    } else if (figures !== null) {
+    } else if (figures !== null && settings !== undefined) {
       chips = true;
       body = (
         <Stack gap="4">
@@ -76,7 +81,9 @@ export function Stats() {
             today={state.base.today}
           />
           <E1rmCard base={state.base} range={state.base.range.id} />
+          <MuscleGroupCard base={state.base} range={state.base.range.id} settings={settings} />
           <AvgRirCard base={state.base} range={state.base.range.id} />
+          <AttendanceCard base={state.base} range={state.base.range.id} settings={settings} />
         </Stack>
       );
     }
