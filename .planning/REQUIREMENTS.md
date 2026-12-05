@@ -18,7 +18,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **SESS-07**: User can swap an exercise that has no logged sets yet for another one (this session only). Once sets exist, the user adds a new exercise instead.
 - [x] **SESS-08**: User can remove an exercise from the current session
 - [ ] **SESS-09**: User can reorder exercises in the current session
-- [ ] **SESS-10**: Every logged set is saved immediately. If the app is killed or the phone restarts, reopening the app returns to the active session with no sets lost.
+- [x] **SESS-10**: Every logged set is saved immediately. If the app is killed or the phone restarts, reopening the app returns to the active session with no sets lost.
 - [ ] **SESS-11**: The screen stays awake during an active session (setting to turn this off)
 - [x] **SESS-12**: User can finish a session. Its duration is measured to the last logged set.
 - [ ] **SESS-13**: When finishing a session started from a saved workout that was modified, user is offered per-change toggles to update the saved workout. The default is to keep the workout as it is.
@@ -70,7 +70,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **DATA-04**: On Android, the app automatically writes a rolling backup file to device storage
 - [ ] **PLAT-01**: The app ships as a signed Android APK (Capacitor) sideloaded from GitHub Releases. Updates install over the previous version without data loss.
 - [ ] **PLAT-02**: The same codebase is installable as a PWA from the browser
-- [ ] **PLAT-03**: On Android, the back button closes sheets first and never silently exits an active session, and the layout respects safe areas and the on-screen keyboard
+- [x] **PLAT-03**: On Android, the back button closes sheets first and never silently exits an active session, and the layout respects safe areas and the on-screen keyboard
 - [x] **PLAT-04**: UI copy contains no motivational content: no streaks, badges, praise, exclamation marks or emoji
 
 ## v2 Requirements
@@ -134,7 +134,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SESS-07 | Phase 2 | Complete |
 | SESS-08 | Phase 2 | Complete |
 | SESS-09 | Phase 4 | Pending |
-| SESS-10 | Phase 2 | Pending |
+| SESS-10 | Phase 2 | Complete |
 | SESS-11 | Phase 3 | Pending |
 | SESS-12 | Phase 2 | Complete |
 | SESS-13 | Phase 4 | Pending |
@@ -168,7 +168,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DATA-04 | Phase 1 | Pending |
 | PLAT-01 | Phase 1 | Pending |
 | PLAT-02 | Phase 1 | Pending |
-| PLAT-03 | Phase 2 | Pending |
+| PLAT-03 | Phase 2 | Complete |
 | PLAT-04 | Phase 1 | Complete |
 
 **Coverage:**
