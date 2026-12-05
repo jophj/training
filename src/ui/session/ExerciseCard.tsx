@@ -273,12 +273,19 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
         card={card}
         onLogged={(entry) =>
           setAnnouncement(
-            loggingCopy.logged(
-              entry.index + 1,
-              formatKg(entry.weightCentikg),
-              entry.reps,
-              formatRir(entry.rirHalves),
-            ),
+            loadType === 'bodyweight'
+              ? loggingCopy.loggedLoad(
+                  entry.index + 1,
+                  formatLoad(loadType, entry.weightCentikg),
+                  entry.reps,
+                  formatRir(entry.rirHalves),
+                )
+              : loggingCopy.logged(
+                  entry.index + 1,
+                  formatKg(entry.weightCentikg),
+                  entry.reps,
+                  formatRir(entry.rirHalves),
+                ),
           )
         }
         returnFocusTo={() => logButton.current}
