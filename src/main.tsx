@@ -20,7 +20,14 @@ if (!rootElement) {
  */
 function onDatabaseReady() {
   // The bundled catalogue is put into the exercises table on every boot (cheap skip when present).
-  void seedBundledExercises(db);
+  void seedBundledExercises(db).then(async () => {
+    // Dev server only: import.meta.env.DEV is false in production and Android builds, so the
+    // dynamic import and the sample data are tree-shaken out of them.
+    if (import.meta.env.DEV && !location.search.includes('noseed')) {
+      const { seedDevData } = await import('./db/devSeed');
+      await seedDevData(db);
+    }
+  });
   void reconcileBackup();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void flushBackupNow();
