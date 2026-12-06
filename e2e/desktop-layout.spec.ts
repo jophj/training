@@ -9,7 +9,7 @@ function viewportWidth(page: Page) {
   return page.evaluate(() => document.documentElement.clientWidth);
 }
 
-/** The element is a centered column of at most 480px with empty space on both sides. */
+/** The element is a centered column of at most 560px with empty space on both sides. */
 async function expectInColumn(page: Page, locator: Locator) {
   const vw = await viewportWidth(page);
   await expect
@@ -17,7 +17,7 @@ async function expectInColumn(page: Page, locator: Locator) {
       const box = await locator.boundingBox();
       if (!box) return 'no box';
       const problems: string[] = [];
-      if (box.width < 470 || box.width > 480) problems.push(`width ${box.width}`);
+      if (box.width < 550 || box.width > 560) problems.push(`width ${box.width}`);
       if (Math.abs(box.x + box.width / 2 - vw / 2) > 2) {
         problems.push(`center ${box.x + box.width / 2}`);
       }
