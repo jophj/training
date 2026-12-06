@@ -2,6 +2,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Button, Card, HStack, Text } from '@chakra-ui/react';
 import { useState } from 'react';
 import { shellCopy } from '../copy/shell';
+import { appColumnMaxW } from '../theme/layout';
 
 interface UpdatePromptViewProps {
   needRefresh: boolean;
@@ -23,6 +24,10 @@ export function UpdatePromptView({ needRefresh, onReload, onDismiss }: UpdatePro
       position="fixed"
       left="5"
       right="5"
+      // With an auto width the max width only binds above 480px viewports, and then the auto
+      // margins center the card on the column's 20px gutters, so phones are unchanged.
+      mx="auto"
+      maxW={`calc(${appColumnMaxW} - 40px)`}
       bottom="104px"
       zIndex="docked"
     >

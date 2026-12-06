@@ -7,6 +7,7 @@ import './ui/theme/global.css';
 import { App } from './ui/App';
 import { AppProvider } from './ui/AppProvider';
 import { BootGate } from './ui/BootGate';
+import { AppColumn } from './ui/components/AppColumn';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -54,9 +55,11 @@ if (__E2E_HARNESS__ && location.hash.startsWith('#/__harness/wheel')) {
   root.render(
     <StrictMode>
       <AppProvider>
-        <BootGate onReady={onDatabaseReady}>
-          <App />
-        </BootGate>
+        <AppColumn>
+          <BootGate onReady={onDatabaseReady}>
+            <App />
+          </BootGate>
+        </AppColumn>
       </AppProvider>
     </StrictMode>,
   );

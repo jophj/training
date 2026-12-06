@@ -1,4 +1,5 @@
 import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
+import { appColumnMaxW } from './layout';
 
 // The UI is dark only: no color-mode toggle. Every overridden semantic token carries the same
 // value for light and dark, so the UI stays dark even where the `dark` class is missing (tests).
@@ -77,6 +78,30 @@ const config = defineConfig({
         // 48px is the tap minimum, so xl is the default size.
         defaultVariants: {
           size: 'xl',
+        },
+      },
+    },
+    // Every sheet in the app is a Drawer with placement bottom, portalled to body, so one override
+    // limits all of them to the app column with no edit to any sheet file. Chakra's positioner is
+    // fixed with left 0 and width 100vw; adding right 0, the max width and auto margins centers
+    // it at the column width. At viewports up to 480px the max width does not bind and the
+    // margins resolve to 0, so phones are unchanged. The content keeps width 100% of the
+    // positioner. The backdrop is deliberately left full-window. Center-placement dialogs
+    // (maxW sm) need nothing.
+    slotRecipes: {
+      drawer: {
+        // Required by the type; Chakra's merge keeps the default drawer slots (see system.test.ts).
+        slots: [],
+        variants: {
+          placement: {
+            bottom: {
+              positioner: {
+                maxW: appColumnMaxW,
+                insetInlineEnd: '0',
+                mx: 'auto',
+              },
+            },
+          },
         },
       },
     },
