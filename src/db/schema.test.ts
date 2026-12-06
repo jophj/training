@@ -23,24 +23,23 @@ describe('database identity', () => {
   });
 });
 
-describe('schema v2', () => {
-  it('opens at version 2 with exactly the eight tables', async () => {
+describe('schema v3', () => {
+  it('opens at version 3 with exactly the seven tables', async () => {
     const database = freshDb();
     await database.open();
-    expect(database.verno).toBe(2);
+    expect(database.verno).toBe(3);
     expect(database.tables.map((table) => table.name).sort()).toEqual(
       [...DATA_TABLE_NAMES, 'meta'].sort(),
     );
   });
 
-  it('lists the seven data tables in export order', () => {
+  it('lists the six data tables in export order', () => {
     expect([...DATA_TABLE_NAMES]).toEqual([
       'exercises',
       'templates',
       'sessions',
       'sessionExercises',
       'sets',
-      'bodyweights',
       'settings',
     ]);
   });
@@ -61,8 +60,8 @@ describe('schema v2', () => {
   });
 });
 
-describe('schema v2 upgrade', () => {
-  it('backfills durationSeconds on sessions and leaves every other row and index alone', async () => {
+describe('schema v2 and v3 upgrade', () => {
+  it('backfills durationSeconds, moves the newest bodyweight into the setting and leaves every other row and index alone', async () => {
     const name = `t-${Math.random().toString(36).slice(2)}`;
     // A literal copy of the shipped version(1) stores: it mirrors the block in createDb.
     const legacy = new Dexie(name);
@@ -120,13 +119,34 @@ describe('schema v2 upgrade', () => {
     await legacy.table('sessionExercises').put(sessionExercise);
     await legacy.table('sets').put(set);
     await legacy.table('meta').put({ key: 'firstLaunchAt', value: 1 });
+    await legacy.table('bodyweights').bulkPut([
+      { id: 'bw-new', measuredAt: 200, weightCentikg: 8240 },
+      { id: 'bw-old', measuredAt: 100, weightCentikg: 8000 },
+    ]);
     legacy.close();
 
     const database = createDb(name);
     opened.push(database);
     await database.open();
 
-    expect(database.verno).toBe(2);
+    expect(database.verno).toBe(3);
+    expect(await database.settings.get('bodyweightCentikg')).toEqual({
+      key: 'bodyweightCentikg',
+      value: 8240,
+    });
+    expect(database.tables.map((table) => table.name)).not.toContain('bodyweights');
+    database.close();
+    const raw = await new Promise<string[]>((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const names = [...request.result.objectStoreNames];
+        request.result.close();
+        resolve(names);
+      };
+    });
+    expect(raw).not.toContain('bodyweights');
+    await database.open();
     expect(database.tables.map((table) => table.name).sort()).toEqual(
       [...DATA_TABLE_NAMES, 'meta'].sort(),
     );
@@ -160,10 +180,10 @@ describe('write durability', () => {
     expect(database._options.chromeTransactionDurability).toBe('strict');
   });
 
-  it('keeps schema version 2 (durability is not a schema change)', async () => {
+  it('keeps schema version 3 (durability is not a schema change)', async () => {
     const database = freshDb();
     await database.open();
-    expect(database.verno).toBe(2);
+    expect(database.verno).toBe(3);
   });
 });
 

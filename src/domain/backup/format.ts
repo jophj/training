@@ -1,17 +1,12 @@
 import { z } from 'zod';
-import type {
-  Bodyweight,
-  Exercise,
-  Session,
-  SessionExercise,
-  SetEntry,
-  Template,
-} from '../../db/schema';
+import type { Exercise, Session, SessionExercise, SetEntry, Template } from '../../db/schema';
 
 // D-07: ONE versioned format for manual export, the rolling backup and the pre-import snapshot.
 // formatVersion 2 added sessions[].durationSeconds, and MIGRATIONS[1] fills it for version 1 files.
+// formatVersion 3 dropped bodyweights[] (the bodyweight is settings.bodyweightCentikg), and
+// MIGRATIONS[2] moves the newest entry of a version 2 file there.
 // Any further field means the next version plus a migration step and a fixture test.
-export const CURRENT_FORMAT_VERSION = 2;
+export const CURRENT_FORMAT_VERSION = 3;
 
 const id = z.string().min(1);
 const epochMs = z.number().int().nonnegative();
@@ -88,12 +83,6 @@ const SessionRow = z.strictObject({
   sets: z.array(SetRow),
 });
 
-const BodyweightRow = z.strictObject({
-  id,
-  measuredAt: epochMs,
-  weightCentikg: centikg,
-});
-
 const BUNDLED_PREFIX = 'bundled:';
 
 const BackupObject = z.strictObject({
@@ -107,7 +96,6 @@ const BackupObject = z.strictObject({
   exercises: z.array(ExerciseRow),
   templates: z.array(TemplateRow),
   sessions: z.array(SessionRow),
-  bodyweights: z.array(BodyweightRow),
 });
 
 /** Reports every id that appears more than once, with the path of the repeat. */
@@ -135,7 +123,6 @@ export const BackupSchema = BackupObject.superRefine((backup, ctx) => {
   addDuplicateIdIssues(ctx, backup.exercises, new Set(), (i) => ['exercises', i], 'exercise');
   addDuplicateIdIssues(ctx, backup.templates, new Set(), (i) => ['templates', i], 'template');
   addDuplicateIdIssues(ctx, backup.sessions, new Set(), (i) => ['sessions', i], 'session');
-  addDuplicateIdIssues(ctx, backup.bodyweights, new Set(), (i) => ['bodyweights', i], 'bodyweight');
   const seenSessionExerciseIds = new Set<string>();
   const seenSetIds = new Set<string>();
   backup.sessions.forEach((session, s) => {
@@ -235,7 +222,6 @@ type TemplateRowType = z.infer<typeof TemplateRow>;
 type SessionExerciseRowType = z.infer<typeof SessionExerciseRow>;
 type SetRowType = z.infer<typeof SetRow>;
 type SessionRowType = Omit<z.infer<typeof SessionRow>, 'sessionExercises' | 'sets'>;
-type BodyweightRowType = z.infer<typeof BodyweightRow>;
 
 type Mutual<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type MustBeTrue<T extends true> = T;
@@ -250,7 +236,6 @@ export type RowTypeDriftChecks = [
   MustBeTrue<Mutual<SessionRowType, Session>>,
   MustBeTrue<Mutual<SessionExerciseRowType, SessionExercise>>,
   MustBeTrue<Mutual<SetRowType, SetEntry>>,
-  MustBeTrue<Mutual<BodyweightRowType, Bodyweight>>,
 ];
 
 export type BackupSessionRow = Backup['sessions'][number];

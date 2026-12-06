@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type {
-  Bodyweight,
   Exercise,
   LoadType,
   Session,
@@ -8,9 +7,11 @@ import type {
   SetEntry,
   SetKind,
 } from '../src/db/schema';
+import { BODYWEIGHT_SETTING_KEY, readBodyweightCentikg } from '../src/db/settingsRepo';
 import { type AllData, buildBackup, toBackupJson } from '../src/domain/backup/serialize';
 import { normalizeKey } from '../src/domain/keys';
 import { sessionDurationSeconds } from '../src/domain/session/sessionClock';
+import { bodyweightEntries } from '../src/domain/stats/bodyweight';
 import { prepareStats, type StatsBase, type StatsInput } from '../src/domain/stats/statsBase';
 import {
   isValidYmd,
@@ -329,21 +330,13 @@ export function statsFixture(): AllData {
   const built = FIXTURE_SEEDS.map((seed) =>
     buildSession({ ...seed, id: sessionIdOf(seed.date), startedAt: startOf(seed.date) }),
   );
-  const bodyweights: Bodyweight[] = [
-    {
-      id: 'e2e-bw-1',
-      measuredAt: new Date('2026-10-01T08:00:00+02:00').getTime(),
-      weightCentikg: 8000,
-    },
-  ];
   return {
     exercises: [BENCH, ROW, PULLUP, LEG_PRESS],
     templates: [],
     sessions: built.map((entry) => entry.session),
     sessionExercises: built.flatMap((entry) => entry.sessionExercises),
     sets: built.flatMap((entry) => entry.sets),
-    bodyweights,
-    settings: [],
+    settings: [{ key: BODYWEIGHT_SETTING_KEY, value: 8000 }],
   };
 }
 
@@ -426,7 +419,9 @@ export function statsInput(data: AllData, from: YMD): StatsInput {
     sessions: inWindow,
     sets: data.sets.filter((entry) => wanted.has(entry.sessionId)),
     exercises: data.exercises,
-    bodyweights: data.bodyweights,
+    bodyweights: bodyweightEntries(
+      readBodyweightCentikg(data.settings.find((row) => row.key === BODYWEIGHT_SETTING_KEY)?.value),
+    ),
     firstFinishedDate: dates[0] ?? null,
     latestFinishedDate: dates[dates.length - 1] ?? null,
     lastFinishedBefore: dates.filter((date) => date < from).pop() ?? null,

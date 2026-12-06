@@ -1,5 +1,4 @@
 import type {
-  Bodyweight,
   Exercise,
   Session,
   SessionExercise,
@@ -9,14 +8,13 @@ import type {
 } from '../../db/schema';
 import { type Backup, type BackupSessionRow, CURRENT_FORMAT_VERSION } from './format';
 
-/** Rows of the seven data tables (settings as key/value rows). The meta table is never included. */
+/** Rows of the six data tables (settings as key/value rows). The meta table is never included. */
 export interface AllData {
   exercises: Exercise[];
   templates: Template[];
   sessions: Session[];
   sessionExercises: SessionExercise[];
   sets: SetEntry[];
-  bodyweights: Bodyweight[];
   settings: SettingRow[];
 }
 
@@ -132,8 +130,8 @@ function groupBySession<T extends { sessionId: string }>(rows: T[]): Map<string,
 }
 
 /**
- * Builds the export document with a deterministic order: exercises, templates and bodyweights by
- * id; sessions by startedAt then id; nested session exercises by order then id; nested sets by
+ * Builds the export document with a deterministic order: exercises and templates by id;
+ * sessions by startedAt then id; nested session exercises by order then id; nested sets by
  * index then id; settings keys sorted. Rows that name a session missing from `data.sessions`
  * have nowhere to nest in the format and are left out; the app never writes such rows.
  */
@@ -165,7 +163,6 @@ export function buildBackup(data: AllData, info: BackupInfo): Backup {
           setsBySession.get(session.id) ?? [],
         ),
       ),
-    bodyweights: [...data.bodyweights].sort(byId),
   };
 }
 
@@ -174,7 +171,7 @@ export function toBackupJson(backup: Backup): string {
   return `${JSON.stringify(backup, null, 2)}\n`;
 }
 
-/** The seven table row arrays of a validated backup, for the import replace. */
+/** The six table row arrays of a validated backup, for the import replace. */
 export function flattenBackup(backup: Backup): AllData {
   const sessionExercises: SessionExercise[] = [];
   const sets: SetEntry[] = [];
@@ -190,7 +187,6 @@ export function flattenBackup(backup: Backup): AllData {
     sessions,
     sessionExercises,
     sets,
-    bodyweights: backup.bodyweights,
     settings: Object.entries(backup.settings).map(([key, value]) => ({ key, value })),
   };
 }

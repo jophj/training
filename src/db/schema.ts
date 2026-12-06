@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { sessionDurationSeconds } from '../domain/session/sessionClock';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 // One-way: the database name is the on-device identity of the data. Changing it orphans every
 // stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
@@ -85,6 +86,10 @@ export interface SetEntry {
   loggedAt: number;
 }
 
+/**
+ * The in-memory bodyweight entry the stats read, built from the `bodyweightCentikg` setting by
+ * `bodyweightEntries`. Not stored: since schema v3 there is no bodyweights table.
+ */
 export interface Bodyweight {
   id: string;
   measuredAt: number;
@@ -122,19 +127,17 @@ export type TrainingDb = Dexie & {
   sessions: EntityTable<Session, 'id'>;
   sessionExercises: EntityTable<SessionExercise, 'id'>;
   sets: EntityTable<SetEntry, 'id'>;
-  bodyweights: EntityTable<Bodyweight, 'id'>;
   settings: EntityTable<SettingRow, 'key'>;
   meta: EntityTable<MetaRow, 'key'>;
 };
 
-/** The seven non-meta tables, in export order. */
+/** The six non-meta tables, in export order. */
 export const DATA_TABLE_NAMES = [
   'exercises',
   'templates',
   'sessions',
   'sessionExercises',
   'sets',
-  'bodyweights',
   'settings',
 ] as const;
 
@@ -144,7 +147,8 @@ export function createDb(name: string = DB_NAME): TrainingDb {
   // is negligible. It is a constructor option, not a schema change.
   const database = new Dexie(name, { chromeTransactionDurability: 'strict' }) as TrainingDb;
   // db.version(1) is the shipped block: never edit it. Version 2 adds Session.durationSeconds and
-  // backfills it; a later schema change adds db.version(3) with an upgrade.
+  // backfills it. Version 3 moves the newest bodyweight entry into the `bodyweightCentikg` setting
+  // and drops the bodyweights store; a later schema change adds db.version(4) with an upgrade.
   // archivedAt is deliberately unindexed: IndexedDB cannot index null, so the roughly one thousand
   // exercises are filtered in memory.
   database.version(1).stores({
@@ -172,6 +176,31 @@ export function createDb(name: string = DB_NAME): TrainingDb {
             : null;
       }),
   );
+  // The bodyweights store is dropped. Dexie runs this callback first and deletes the removed store
+  // afterwards, so the table is still readable here. The newest entry becomes the setting, unless a
+  // setting row already exists. Only Dexie promises are chained (see version 2).
+  database
+    .version(3)
+    .stores({ bodyweights: null })
+    .upgrade((tx) =>
+      tx
+        .table('bodyweights')
+        .orderBy('measuredAt')
+        .last()
+        .then((latest: { weightCentikg: number } | undefined) => {
+          if (latest === undefined) return undefined;
+          return tx
+            .table('settings')
+            .get(BODYWEIGHT_SETTING_KEY)
+            .then((existing: unknown) =>
+              existing === undefined
+                ? tx
+                    .table('settings')
+                    .put({ key: BODYWEIGHT_SETTING_KEY, value: latest.weightCentikg })
+                : undefined,
+            );
+        }),
+    );
   return database;
 }
 
