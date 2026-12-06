@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { appColumnMaxW } from './layout';
 import { system } from './system';
 
 describe('Chakra system', () => {
@@ -12,6 +13,24 @@ describe('Chakra system', () => {
     expect(button.variants?.size?.md).toBeTruthy();
     expect(button.variants?.variant?.subtle).toBeTruthy();
     expect(system.token('sizes.12')).toBe('3rem');
+  });
+
+  it('limits bottom sheets to the app column and keeps the Chakra drawer defaults', () => {
+    type Positioner = Record<string, string | undefined>;
+    const drawer = system.getSlotRecipe('drawer') as unknown as {
+      slots?: string[];
+      base?: { positioner?: Positioner };
+      variants?: { placement?: Record<string, { positioner?: Positioner }> };
+    };
+    const bottom = drawer.variants?.placement?.bottom?.positioner;
+    expect(bottom?.maxW).toBe(appColumnMaxW);
+    expect(bottom?.insetInlineEnd).toBe('0');
+    expect(bottom?.mx).toBe('auto');
+    expect(bottom?.justifyContent).toBe('stretch');
+    expect(bottom?.alignItems).toBe('flex-end');
+    expect(drawer.slots).toEqual(expect.arrayContaining(['backdrop', 'positioner', 'content']));
+    expect(drawer.base?.positioner?.width).toBe('100vw');
+    expect(drawer.variants?.placement?.end?.positioner?.maxW).toBeUndefined();
   });
 
   it('has a danger palette for destructive actions, the same in light and dark', () => {

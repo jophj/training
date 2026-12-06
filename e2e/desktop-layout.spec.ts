@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
 
 // The desktop column (quick 261206-ogc) is checked by geometry at desktop width, and the
@@ -59,9 +60,35 @@ test.describe('desktop', () => {
       expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(navBox.x + navBox.width + 1);
     }
   });
+
+  test('session sheets open inside the column', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: sessionCopy.train.improviseName }).click();
+    await expect(page).toHaveURL(/#\/session$/);
+    await expectInColumn(page, page.getByRole('main'));
+    await page.getByRole('button', { name: sessionCopy.header.menu }).click();
+    await page.getByRole('menuitem', { name: sessionCopy.header.addLabel }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expectInColumn(page, dialog);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: sessionCopy.card.add }).click();
+    await expect(dialog).toBeVisible();
+    await expectInColumn(page, dialog);
+  });
 });
 
 test.describe('mobile', () => {
+  test('sheets span the full viewport, unchanged', async ({ page }) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: sessionCopy.train.improviseName }).tap();
+    await page.getByRole('button', { name: sessionCopy.card.add }).tap();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expectFullWidth(page, dialog);
+  });
+
   test('tab bar spans the full viewport, unchanged', async ({ page }) => {
     await page.goto('./');
     const nav = page.getByRole('navigation', { name: shellCopy.nav.label });
