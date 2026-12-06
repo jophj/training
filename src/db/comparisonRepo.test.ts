@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { findBaseline, lastTimeFor, loadBodyweights } from './comparisonRepo';
 import { lastTimeSets } from './prefillRepo';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 const opened: TrainingDb[] = [];
 
@@ -150,15 +151,27 @@ describe('findBaseline', () => {
 });
 
 describe('loadBodyweights', () => {
-  it('returns every entry oldest first', async () => {
+  it('returns no entry when the setting is absent', async () => {
     const database = freshDb();
-    await database.bodyweights.bulkPut([
-      { id: 'b', measuredAt: 300, weightCentikg: 8_300 },
-      { id: 'a', measuredAt: 100, weightCentikg: 8_100 },
-      { id: 'c', measuredAt: 200, weightCentikg: 8_200 },
-    ]);
 
-    expect((await loadBodyweights(database)).map((entry) => entry.id)).toEqual(['a', 'c', 'b']);
+    expect(await loadBodyweights(database)).toEqual([]);
+  });
+
+  it('returns the setting as one entry on or before every date', async () => {
+    const database = freshDb();
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_300 });
+
+    const entries = await loadBodyweights(database);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ weightCentikg: 8_300, measuredAt: 0 });
+  });
+
+  it.each(['x', 100])('treats %j as not set', async (value) => {
+    const database = freshDb();
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value });
+
+    expect(await loadBodyweights(database)).toEqual([]);
   });
 });
 

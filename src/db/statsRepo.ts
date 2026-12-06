@@ -18,7 +18,7 @@ function isFinishedAndDated(session: Session): boolean {
  * again in `prepareStats`. Throws on Dexie errors; the hook's querier catches.
  */
 export async function loadStatsInput(database: TrainingDb, from: YMD): Promise<StatsInput> {
-  const tables = [database.sessions, database.sets, database.exercises, database.bodyweights];
+  const tables = [database.sessions, database.sets, database.exercises, database.settings];
   return database.transaction('r', tables, async (): Promise<StatsInput> => {
     const sessions = (await database.sessions.where('localDate').aboveOrEqual(from).toArray())
       .filter(isFinishedAndDated)

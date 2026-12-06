@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadExerciseHistory } from './exerciseHistoryRepo';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 const opened: TrainingDb[] = [];
 
@@ -135,7 +136,7 @@ describe('loadExerciseHistory', () => {
     await database.exercises.put(exercise('bench'));
     await database.sessions.bulkPut([session('s1'), session('s2', { startedAt: 5_000 })]);
     await database.sets.bulkPut([set('s1', 0, 10), set('s2', 0, 5_010), set('s2', 1, 5_020)]);
-    await database.bodyweights.put({ id: 'b1', measuredAt: 500, weightCentikg: 8100 });
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8100 });
 
     const history = await loadExerciseHistory(database, 'bench');
 

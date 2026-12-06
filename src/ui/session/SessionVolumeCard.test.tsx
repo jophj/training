@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
 import { loadSessionView } from '../../db/sessionRepo';
+import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import { App } from '../App';
 import { render } from '../test/render';
 import { SessionVolumeCard } from './SessionVolumeCard';
@@ -131,14 +132,14 @@ async function seedActiveWith(exerciseId: string, sets: readonly SetEntry[]) {
 async function clearTables() {
   await db.transaction(
     'rw',
-    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.bodyweights],
+    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.settings],
     async () => {
       await Promise.all([
         db.sessions.clear(),
         db.sessionExercises.clear(),
         db.sets.clear(),
         db.exercises.clear(),
-        db.bodyweights.clear(),
+        db.settings.clear(),
       ]);
     },
   );
@@ -259,12 +260,8 @@ describe('Session volume card (SESS-05)', () => {
       expect(within(card).getByText('/ 80 kg')).toBeTruthy();
     });
 
-    it('adds the bodyweight on or before each session date to its sets', async () => {
-      await db.bodyweights.put({
-        id: 'bw',
-        measuredAt: Date.parse('2026-11-20T08:00:00Z'),
-        weightCentikg: 8_200,
-      });
+    it('adds the bodyweight setting to the sets of every session', async () => {
+      await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_200 });
       // Last: (82 + 10) kg x 8 reps x 2 sets = 1,472 kg. Now: (82 + 0) kg x 10 reps = 820 kg.
       await seedFinishedWith(PULL.id, [
         set('last', 10, 8, 'normal', PULL.id),

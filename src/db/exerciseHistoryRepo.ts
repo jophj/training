@@ -23,7 +23,7 @@ export async function loadExerciseHistory(
 ): Promise<ExerciseHistoryInput> {
   return database.transaction(
     'r',
-    [database.sets, database.sessions, database.exercises, database.bodyweights],
+    [database.sets, database.sessions, database.exercises, database.settings],
     async () => {
       const sets = await database.sets
         .where('[exerciseId+loggedAt]')

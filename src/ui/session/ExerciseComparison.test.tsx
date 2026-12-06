@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
+import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import { App } from '../App';
 import { bodyweightCopy } from '../copy/bodyweight';
 import { sessionCopy } from '../copy/session';
@@ -111,14 +112,14 @@ const LAST_BENCH = () => [
 async function clearTables() {
   await db.transaction(
     'rw',
-    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.bodyweights],
+    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.settings],
     async () => {
       await Promise.all([
         db.sessions.clear(),
         db.sessionExercises.clear(),
         db.sets.clear(),
         db.exercises.clear(),
-        db.bodyweights.clear(),
+        db.settings.clear(),
       ]);
     },
   );
@@ -219,7 +220,7 @@ describe('Exercise card comparison (LOG-04)', () => {
       expect(card.queryByText('Top set e1RM')).toBeNull();
     });
 
-    it('uses the bodyweight of each session own date for a bodyweight exercise', async () => {
+    it('uses the one bodyweight setting for this session and for last time', async () => {
       const PULL: Exercise = {
         ...BENCH,
         id: 'test:pull',
@@ -228,23 +229,20 @@ describe('Exercise card comparison (LOG-04)', () => {
         loadType: 'bodyweight',
       };
       await db.exercises.put(PULL);
-      await db.bodyweights.bulkPut([
-        { id: 'bw1', measuredAt: Date.parse('2026-11-20T08:00:00Z'), weightCentikg: 8_000 },
-        { id: 'bw2', measuredAt: Date.parse('2026-12-01T08:00:00Z'), weightCentikg: 8_200 },
-      ]);
-      // Last time (80 kg): (80 + 10) x (1 + 8/30) = 114.0. Now (82 kg): (82 + 10) x (1 + 8/30) = 116.5.
+      await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
+      // Both sessions use 80 kg: (80 + 10) x (1 + 8/30) = 114.0.
       await seedFinished(PULL.id, [set('last', 10, 8, 0, 'normal', PULL.id)]);
       await seedActive(PULL.id, [set('live', 10, 8, 0, 'normal', PULL.id)]);
       render(<App />);
 
       const card = within(await slot('Last: Mon 30 Nov \u00b7 1 set'));
-      expect(card.getByText('116.5')).toBeTruthy();
+      expect(card.getByText('114.0')).toBeTruthy();
       expect(card.getByText('/ 114.0 kg')).toBeTruthy();
-      expect(card.getByText('+2.5')).toBeTruthy();
+      expect(card.getByText('0.0')).toBeTruthy();
     });
   });
 
-  describe('a bodyweight exercise with no bodyweight entry (IN-02)', () => {
+  describe('a bodyweight exercise with no bodyweight setting (IN-02)', () => {
     const DASH = '—';
     const PULL: Exercise = {
       ...BENCH,
@@ -286,13 +284,9 @@ describe('Exercise card comparison (LOG-04)', () => {
       expect(card.queryByText('0 kg')).toBeNull();
     });
 
-    it('keeps the numbers once a bodyweight entry exists', async () => {
+    it('keeps the numbers once the bodyweight setting exists', async () => {
       await db.exercises.put(PULL);
-      await db.bodyweights.put({
-        id: 'bw1',
-        measuredAt: Date.parse('2026-11-20T08:00:00Z'),
-        weightCentikg: 8_000,
-      });
+      await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
       await seedActive(PULL.id, [set('live', 0, 8, 0, 'normal', PULL.id)]);
       render(<App />);
 
@@ -554,42 +548,21 @@ describe('Bodyweight line on the exercise card (EXER-04)', () => {
     await clearTables();
   });
 
-  it('shows the bodyweight in use with its date and an Update button', async () => {
-    await db.bodyweights.put({
-      id: 'bw1',
-      measuredAt: Date.parse('2026-12-03T08:00:00Z'),
-      weightCentikg: 8_240,
-    });
+  it('shows the bodyweight setting as a read-only line with no button', async () => {
+    await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
     await seedActive(PULL.id, []);
     render(<App />);
 
-    expect(await screen.findByText('Bodyweight 82.4 kg \u00b7 3 Dec')).toBeTruthy();
-    expect(screen.getByRole('button', { name: bodyweightCopy.updateLabel }).textContent).toBe(
-      bodyweightCopy.update,
-    );
-    expect(screen.queryByRole('button', { name: bodyweightCopy.enterLabel })).toBeNull();
+    expect(await screen.findByText('Bodyweight 80 kg')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /bodyweight/i })).toBeNull();
   });
 
-  it('uses the entry in force on the session date, not a later one', async () => {
-    await db.bodyweights.bulkPut([
-      { id: 'bw1', measuredAt: Date.parse('2026-12-03T08:00:00Z'), weightCentikg: 8_240 },
-      { id: 'bw2', measuredAt: Date.parse('2026-12-09T08:00:00Z'), weightCentikg: 9_000 },
-    ]);
-    await seedActive(PULL.id, []);
-    render(<App />);
-
-    expect(await screen.findByText('Bodyweight 82.4 kg \u00b7 3 Dec')).toBeTruthy();
-    expect(screen.queryByText(/90 kg/)).toBeNull();
-  });
-
-  it('says the bodyweight is not set and offers Enter when there is no entry', async () => {
+  it('says the bodyweight is not set and points to Settings when there is no setting', async () => {
     await seedActive(PULL.id, []);
     render(<App />);
 
     expect(await screen.findByText(bodyweightCopy.card.notSet)).toBeTruthy();
-    expect(screen.getByRole('button', { name: bodyweightCopy.enterLabel }).textContent).toBe(
-      bodyweightCopy.enter,
-    );
+    expect(screen.queryByRole('button', { name: /bodyweight/i })).toBeNull();
   });
 
   it('shows no bodyweight line for an external exercise', async () => {
@@ -599,30 +572,16 @@ describe('Bodyweight line on the exercise card (EXER-04)', () => {
     await screen.findByText('No earlier sets for this exercise.');
     expect(screen.queryByText(bodyweightCopy.card.notSet)).toBeNull();
     expect(screen.queryByText(/^Bodyweight /)).toBeNull();
-    expect(screen.queryByRole('button', { name: bodyweightCopy.enterLabel })).toBeNull();
-    expect(screen.queryByRole('button', { name: bodyweightCopy.updateLabel })).toBeNull();
   });
 
-  it('opens the Bodyweight sheet from Enter and updates the line and volume once saved', async () => {
+  it('counts the bodyweight setting in the volume of the card', async () => {
+    await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
     await seedActive(PULL.id, [set('live', 10, 8, 0, 'normal', PULL.id)]);
     render(<App />);
 
-    const empty = within(await slot('No earlier sets for this exercise.'));
-    expect(empty.getByText('80 kg')).toBeTruthy();
-
-    fireEvent.click(await screen.findByRole('button', { name: bodyweightCopy.enterLabel }));
-    const input = (await screen.findByRole('textbox', {
-      name: bodyweightCopy.sheet.field,
-    })) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '80' } });
-    fireEvent.click(screen.getByRole('button', { name: bodyweightCopy.sheet.save }));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await screen.findByText('Bodyweight 80 kg \u00b7 5 Dec')).toBeTruthy();
     expect(
       within(await slot('No earlier sets for this exercise.')).getByText('720 kg'),
     ).toBeTruthy();
-    expect(screen.getByRole('button', { name: bodyweightCopy.updateLabel })).toBeTruthy();
   });
 
   /** The comparison slot of the expanded card. */

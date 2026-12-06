@@ -92,6 +92,32 @@ export function readHardSetMaxRirHalves(value: unknown): number {
   );
 }
 
+// The bodyweight (kg x 100) is one value in Settings and is the bodyweight of every session in the
+// bodyweight-load figures. A plain settings row, so it travels in every export and rolling backup.
+// An import can put any JSON under the key, so it is validated on read: only a safe integer inside
+// the accepted range counts, everything else means "not set".
+
+export const BODYWEIGHT_SETTING_KEY = 'bodyweightCentikg';
+
+/** The accepted bodyweight range in centikg: 30 to 300 kg. */
+export const BODYWEIGHT_MIN_CENTIKG = 3000;
+export const BODYWEIGHT_MAX_CENTIKG = 30000;
+
+/** A stored bodyweight in centikg from 3000 to 30000, else null. Nothing is rounded. */
+export function readBodyweightCentikg(value: unknown): number | null {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= BODYWEIGHT_MIN_CENTIKG &&
+    value <= BODYWEIGHT_MAX_CENTIKG
+    ? value
+    : null;
+}
+
+export async function loadBodyweightCentikg(database: TrainingDb): Promise<number | null> {
+  const row = await database.settings.get(BODYWEIGHT_SETTING_KEY);
+  return readBodyweightCentikg(row?.value);
+}
+
 export async function loadStatsSettings(database: TrainingDb): Promise<StatsSettings> {
   const [target, threshold] = await Promise.all([
     database.settings.get('weeklySessionTarget'),

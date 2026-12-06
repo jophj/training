@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDb, type TrainingDb } from '../../db/schema';
+import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import {
   BODYWEIGHT_MAX_CENTIKG,
   BODYWEIGHT_MIN_CENTIKG,
-  deleteBodyweight,
   parseBodyweightInput,
   saveBodyweight,
 } from './bodyweight';
@@ -23,10 +23,6 @@ async function freshDb(): Promise<TrainingDb> {
   await database.open();
   return database;
 }
-
-const NOON = new Date(2026, 11, 4, 12, 0).getTime();
-const TEN_MINUTES = 10 * 60_000;
-const TWENTY_SIX_HOURS = 26 * 60 * 60_000;
 
 describe('parseBodyweightInput (T-03-09)', () => {
   it('reads a dot decimal', () => {
@@ -64,77 +60,49 @@ describe('saveBodyweight (EXER-04)', () => {
     expect(BODYWEIGHT_MAX_CENTIKG).toBe(30000);
   });
 
-  it('adds one entry dated now', async () => {
+  it('writes one settings row', async () => {
     const database = await freshDb();
 
-    const outcome = await saveBodyweight(database, 8240, () => NOON);
+    const outcome = await saveBodyweight(database, 8240);
 
-    expect(outcome.kind).toBe('saved');
-    const rows = await database.bodyweights.toArray();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ measuredAt: NOON, weightCentikg: 8240 });
-    expect(outcome.kind === 'saved' && outcome.id).toBe(rows[0]?.id);
+    expect(outcome).toEqual({ kind: 'saved' });
+    expect(await database.settings.toArray()).toEqual([
+      { key: BODYWEIGHT_SETTING_KEY, value: 8240 },
+    ]);
   });
 
-  it('a second save on the same local day leaves one row with the second value', async () => {
+  it('a second save overwrites the value', async () => {
     const database = await freshDb();
 
-    await saveBodyweight(database, 8240, () => NOON);
-    await saveBodyweight(database, 8300, () => NOON + TEN_MINUTES);
+    await saveBodyweight(database, 8240);
+    await saveBodyweight(database, 8300);
 
-    const rows = await database.bodyweights.toArray();
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ measuredAt: NOON + TEN_MINUTES, weightCentikg: 8300 });
+    expect(await database.settings.toArray()).toEqual([
+      { key: BODYWEIGHT_SETTING_KEY, value: 8300 },
+    ]);
   });
 
-  it('a save on another day keeps the earlier entry', async () => {
-    const database = await freshDb();
-
-    await saveBodyweight(database, 8240, () => NOON);
-    await saveBodyweight(database, 8300, () => NOON + TWENTY_SIX_HOURS);
-
-    const rows = await database.bodyweights.orderBy('measuredAt').toArray();
-    expect(rows.map((row) => row.weightCentikg)).toEqual([8240, 8300]);
-  });
-
-  it.each([2990, 30010, 8240.5, Number.NaN])(
+  it.each([2999, 30001, 8240.5, Number.NaN])(
     'returns invalid and writes nothing for %j',
     async (value) => {
       const database = await freshDb();
 
-      const outcome = await saveBodyweight(database, value, () => NOON);
+      const outcome = await saveBodyweight(database, value);
 
       expect(outcome.kind).toBe('invalid');
-      expect(await database.bodyweights.count()).toBe(0);
+      expect(await database.settings.count()).toBe(0);
     },
   );
 
-  it('returns failed when the transaction rejects, logging only the error name', async () => {
+  it('returns failed when the write rejects, logging only the error name', async () => {
     const database = await freshDb();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(database.bodyweights, 'add').mockRejectedValue(new Error('disk full 82.4'));
+    vi.spyOn(database.settings, 'put').mockRejectedValue(new Error('disk full 82.4'));
 
-    const outcome = await saveBodyweight(database, 8240, () => NOON);
+    const outcome = await saveBodyweight(database, 8240);
 
     expect(outcome.kind).toBe('failed');
-    expect(await database.bodyweights.count()).toBe(0);
+    expect(await database.settings.count()).toBe(0);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('82.4');
-  });
-});
-
-describe('deleteBodyweight (EXER-04)', () => {
-  it('removes the row', async () => {
-    const database = await freshDb();
-    const saved = await saveBodyweight(database, 8240, () => NOON);
-    const id = saved.kind === 'saved' ? saved.id : '';
-
-    expect(await deleteBodyweight(database, id)).toBe('deleted');
-    expect(await database.bodyweights.count()).toBe(0);
-  });
-
-  it('still resolves for an unknown id', async () => {
-    const database = await freshDb();
-
-    expect(await deleteBodyweight(database, 'nope')).toBe('deleted');
   });
 });

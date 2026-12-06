@@ -1,6 +1,8 @@
 import Dexie from 'dexie';
+import { bodyweightEntries } from '../domain/stats/bodyweight';
 import { isWorkingSet } from '../domain/stats/volume';
 import type { Bodyweight, Exercise, Session, SetEntry, TrainingDb } from './schema';
+import { loadBodyweightCentikg } from './settingsRepo';
 
 /** The finished session a live session is compared with, its sets and its exercises' rows. */
 export type Baseline = {
@@ -50,9 +52,9 @@ export async function findBaseline(
   return null;
 }
 
-/** Every bodyweight entry, oldest first. */
-export function loadBodyweights(database: TrainingDb): Promise<Bodyweight[]> {
-  return database.bodyweights.orderBy('measuredAt').toArray();
+/** The bodyweight setting as zero or one entry. */
+export async function loadBodyweights(database: TrainingDb): Promise<Bodyweight[]> {
+  return bodyweightEntries(await loadBodyweightCentikg(database));
 }
 
 /** The newest finished session that contains an exercise, with that exercise's sets from it. */

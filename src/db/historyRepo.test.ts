@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatDuration, formatStatDuration, historyCopy } from '../ui/copy/history';
 import { lastFinishedSession, loadHistoryPage, summarizeSessions } from './historyRepo';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 const opened: TrainingDb[] = [];
 
@@ -175,7 +176,7 @@ describe('summarizeSessions', () => {
 
   it('counts a session whose exercise row is missing as an external load', async () => {
     const database = await openDb();
-    await database.bodyweights.put({ id: 'bw', measuredAt: 1, weightCentikg: 8_000 });
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
     const entry = session('orphan');
     await database.sessions.put(entry);
     // No exercise row exists for 'gone', so bodyweight must not be added to the 50 kg load.
@@ -188,20 +189,17 @@ describe('summarizeSessions', () => {
     expect(summary?.figures.volumeCentikg).toBe(50_000);
   });
 
-  it('adds the bodyweight in force on the session date to a bodyweight exercise', async () => {
+  it('adds the bodyweight setting to a bodyweight exercise', async () => {
     const database = await openDb();
     await database.exercises.put(exercise('pullup', 'bodyweight'));
-    await database.bodyweights.bulkPut([
-      { id: 'bw1', measuredAt: Date.UTC(2026, 10, 20, 8), weightCentikg: 8_000 },
-      { id: 'bw2', measuredAt: Date.UTC(2026, 11, 3, 8), weightCentikg: 9_000 },
-    ]);
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
     const entry = session('bw', { localDate: '2026-12-01' });
     await database.sessions.put(entry);
     await database.sets.put(setRow('bw', { exerciseId: 'pullup', weightCentikg: 1_000, reps: 10 }));
 
     const [summary] = await summarizeSessions(database, [entry]);
 
-    // (80 kg bodyweight on 1 Dec + 10 kg added) x 10 reps; the later 90 kg entry is not used.
+    // (80 kg bodyweight setting + 10 kg added) x 10 reps.
     expect(summary?.figures.volumeCentikg).toBe(90_000);
   });
 
