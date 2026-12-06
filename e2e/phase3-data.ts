@@ -1,6 +1,5 @@
 import { expect, type Page } from '@playwright/test';
 import type {
-  Bodyweight,
   Exercise,
   LoadType,
   Session,
@@ -123,7 +122,6 @@ function emptyData(): AllData {
     sessions: [],
     sessionExercises: [],
     sets: [],
-    bodyweights: [] as Bodyweight[],
     settings: [],
   };
 }
@@ -166,7 +164,7 @@ export function volumeBackup(): string {
 /**
  * An ACTIVE 'Pull' session and a finished 'Pull' baseline, built so the session card reads
  * '12,345', '/ 13,775 kg' and '1,430 to go'. 'E2E Weighted Dip' is a bodyweight exercise with no
- * bodyweight entry anywhere, so only added load counts: last time 12.5 kg x 10 (125 kg), now
+ * bodyweight setting anywhere, so only added load counts: last time 12.5 kg x 10 (125 kg), now
  * 112.5 kg x 10 (1,125 kg). 'E2E Leg Press' carries the rest: 11,220 now, 13,650 last time.
  * The dip block is logged last, so its card opens expanded.
  */

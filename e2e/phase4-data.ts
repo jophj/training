@@ -1,5 +1,4 @@
 import type {
-  Bodyweight,
   Exercise,
   LoadType,
   Session,
@@ -159,7 +158,6 @@ function dataOf(exercises: Exercise[], templates: Template[], built: Built[]): A
     sessions: built.map((entry) => entry.session),
     sessionExercises: built.flatMap((entry) => entry.sessionExercises),
     sets: built.flatMap((entry) => entry.sets),
-    bodyweights: [] as Bodyweight[],
     settings: [],
   };
 }

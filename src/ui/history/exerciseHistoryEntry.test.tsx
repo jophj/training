@@ -110,7 +110,7 @@ function entry(exercise: Exercise, index: number, reps: number, loggedAt: number
 async function clearTables() {
   await db.transaction(
     'rw',
-    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.templates, db.bodyweights],
+    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.templates, db.settings],
     async () => {
       await Promise.all([
         db.sessions.clear(),
@@ -118,7 +118,7 @@ async function clearTables() {
         db.sets.clear(),
         db.exercises.clear(),
         db.templates.clear(),
-        db.bodyweights.clear(),
+        db.settings.clear(),
       ]);
     },
   );

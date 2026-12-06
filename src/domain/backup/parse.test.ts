@@ -159,9 +159,9 @@ describe('formatVersion 1 files (durationSeconds migration)', () => {
     return withChange((raw) => change(raw.sessions as RawSession[]));
   }
 
-  it('parses the v1 sample as formatVersion 2 with durationSeconds 3600 on both sessions', () => {
+  it('parses the v1 sample as formatVersion 3 with durationSeconds 3600 on both sessions', () => {
     const backup = parsedOk(sampleText);
-    expect(backup.formatVersion).toBe(2);
+    expect(backup.formatVersion).toBe(3);
     expect(backup.sessions.map((s) => s.durationSeconds)).toEqual([3600, 3600]);
   });
 
@@ -213,16 +213,84 @@ describe('formatVersion 1 files (durationSeconds migration)', () => {
   });
 });
 
-describe('formatVersion 2 files', () => {
+describe('formatVersion 1 and 2 files (bodyweight migration)', () => {
+  type Raw = Record<string, unknown>;
+
+  it('moves the single bodyweight entry of the v1 sample into settings.bodyweightCentikg', () => {
+    const backup = parsedOk(sampleText);
+    expect(backup.formatVersion).toBe(3);
+    expect(backup.settings).toEqual({ restSeconds: 120, bodyweightCentikg: 8250 });
+    expect('bodyweights' in backup).toBe(false);
+  });
+
+  function v2With(bodyweights: unknown, settings: Raw = {}): Raw {
+    return {
+      ...(JSON.parse(emptyText) as Raw),
+      formatVersion: 2,
+      settings,
+      bodyweights,
+    };
+  }
+
+  it('takes the newest entry of a v2 file by measuredAt, the later one on a tie', () => {
+    const migrate = MIGRATIONS[2] as Migration;
+    const out = migrate(
+      v2With([
+        { id: 'a', measuredAt: 300, weightCentikg: 8300 },
+        { id: 'b', measuredAt: 500, weightCentikg: 8100 },
+        { id: 'c', measuredAt: 500, weightCentikg: 8200 },
+        { id: 'd', measuredAt: 100, weightCentikg: 8000 },
+      ]),
+    );
+    expect(out.settings).toEqual({ bodyweightCentikg: 8200 });
+    expect('bodyweights' in out).toBe(false);
+  });
+
+  it('skips malformed entries and keeps an existing setting', () => {
+    const migrate = MIGRATIONS[2] as Migration;
+    expect(
+      migrate(v2With([5, null, { measuredAt: 'x', weightCentikg: 8000 }, { measuredAt: 1 }]))
+        .settings,
+    ).toEqual({});
+    expect(
+      migrate(
+        v2With([{ id: 'a', measuredAt: 1, weightCentikg: 8000 }], { bodyweightCentikg: 9000 }),
+      ).settings,
+    ).toEqual({ bodyweightCentikg: 9000 });
+  });
+
+  it('MIGRATIONS[2] leaves its input unchanged and passes a non-array through for the schema to reject', () => {
+    const migrate = MIGRATIONS[2] as Migration;
+    const raw = v2With([{ id: 'a', measuredAt: 1, weightCentikg: 8000 }]);
+    const before = JSON.stringify(raw);
+    migrate(raw);
+    expect(JSON.stringify(raw)).toBe(before);
+    expect(migrate({ bodyweights: 'nope' })).toEqual({ bodyweights: 'nope' });
+    expect(reasonOf(JSON.stringify(v2With('nope')))).toBe('invalid');
+  });
+
+  it('imports a v2 file with entries as formatVersion 3 and rejects a leftover bodyweights key at v3', () => {
+    const backup = parsedOk(
+      JSON.stringify(v2With([{ id: 'a', measuredAt: 1, weightCentikg: 8123 }])),
+    );
+    expect(backup.formatVersion).toBe(3);
+    expect(backup.settings).toEqual({ bodyweightCentikg: 8123 });
+    expect(reasonOf(JSON.stringify({ ...v2With([]), formatVersion: 3 }))).toBe('invalid');
+  });
+});
+
+describe('formatVersion 3 files', () => {
   function v2Text(change: (session: Record<string, unknown>) => void): string {
     const raw = JSON.parse(toBackupJson(parsedOk(sampleText))) as Record<string, unknown>;
     change((raw.sessions as Record<string, unknown>[])[0] as Record<string, unknown>);
     return JSON.stringify(raw);
   }
 
-  it('round-trips through toBackupJson as formatVersion 2 with durationSeconds', () => {
+  it('round-trips through toBackupJson as formatVersion 3 with durationSeconds', () => {
     const raw = JSON.parse(toBackupJson(parsedOk(sampleText))) as Record<string, unknown>;
-    expect(raw.formatVersion).toBe(2);
+    expect(raw.formatVersion).toBe(3);
+    expect('bodyweights' in raw).toBe(false);
+    expect((raw.settings as Record<string, unknown>).bodyweightCentikg).toBe(8250);
     expect((raw.sessions as Record<string, unknown>[])[0]?.durationSeconds).toBe(3600);
   });
 

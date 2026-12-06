@@ -82,6 +82,7 @@ describe('export of a populated database', () => {
       loggedAt: FIXED_NOW - 1_800_000,
     });
     await database.settings.add({ key: 'restSeconds', value: 120 });
+    await database.settings.add({ key: 'bodyweightCentikg', value: 8240 });
 
     const { fileName, json } = await exportData(database, () => FIXED_NOW);
 
@@ -90,10 +91,10 @@ describe('export of a populated database', () => {
 
     const parsed = BackupSchema.parse(JSON.parse(json));
     expect(parsed.app).toBe('training');
-    expect(parsed.formatVersion).toBe(2);
+    expect(parsed.formatVersion).toBe(3);
     expect(parsed.sessions[0]?.durationSeconds).toBe(3000);
     expect(parsed.exportedAt).toBe(FIXED_NOW);
-    expect(parsed.settings).toEqual({ restSeconds: 120 });
+    expect(parsed.settings).toEqual({ restSeconds: 120, bodyweightCentikg: 8240 });
     expect(parsed.exercises.map((row) => row.id)).toEqual(['ex-custom-1']);
     expect(parsed.sessions).toHaveLength(1);
     expect(parsed.sessions[0]?.sessionExercises.map((row) => row.id)).toEqual(['sx-1']);
@@ -119,7 +120,6 @@ function emptyData(): AllData {
     sessions: [],
     sessionExercises: [],
     sets: [],
-    bodyweights: [],
     settings: [],
   };
 }
@@ -192,7 +192,6 @@ async function seed(database: TrainingDb, data: AllData): Promise<void> {
   await database.sessions.bulkAdd(data.sessions);
   await database.sessionExercises.bulkAdd(data.sessionExercises);
   await database.sets.bulkAdd(data.sets);
-  await database.bodyweights.bulkAdd(data.bodyweights);
   await database.settings.bulkAdd(data.settings);
 }
 
@@ -232,13 +231,10 @@ function orderedData(): AllData {
       setEntry('set-1', 's-a', 'sx-1', 'ex-a', 0),
       setEntry('set-4', 's-b', 'sx-3', 'ex-a', 0),
     ],
-    bodyweights: [
-      { id: 'bw-2', measuredAt: 20, weightCentikg: 8050 },
-      { id: 'bw-1', measuredAt: 30, weightCentikg: 8000 },
-    ],
     settings: [
       { key: 'zeta', value: 1 },
       { key: 'alpha', value: { nested: true } },
+      { key: 'bodyweightCentikg', value: 8050 },
     ],
   };
 }
@@ -250,7 +246,6 @@ function reversed(data: AllData): AllData {
     sessions: [...data.sessions].reverse(),
     sessionExercises: [...data.sessionExercises].reverse(),
     sets: [...data.sets].reverse(),
-    bodyweights: [...data.bodyweights].reverse(),
     settings: [...data.settings].reverse(),
   };
 }
@@ -265,19 +260,21 @@ describe('export of an empty database', () => {
     expect(parsed.exercises).toEqual([]);
     expect(parsed.templates).toEqual([]);
     expect(parsed.sessions).toEqual([]);
-    expect(parsed.bodyweights).toEqual([]);
     expect(parsed.settings).toEqual({});
 
     const fixtureText = readFileSync(
       new URL('../../../fixtures/export-v1-empty.json', import.meta.url),
       'utf8',
     );
-    // With no sessions, the only difference from the version 1 file is formatVersion 2.
+    // With no sessions or bodyweight entries, the differences from the version 1 file are
+    // formatVersion 3 and the dropped bodyweights array.
     const migrated = migrateToCurrent(JSON.parse(fixtureText));
     const normalised = { ...parsed, ...EMPTY_INFO };
     expect(normalised).toEqual(migrated);
     expect(toBackupJson(buildBackup(emptyData(), EMPTY_INFO))).toBe(
-      fixtureText.replace('"formatVersion": 1', '"formatVersion": 2'),
+      fixtureText
+        .replace('"formatVersion": 1', '"formatVersion": 3')
+        .replace(',\n  "bodyweights": []', ''),
     );
   });
 });
@@ -305,12 +302,11 @@ describe('export determinism and ordering', () => {
     const parsed = BackupSchema.parse(JSON.parse(a.json));
     expect(parsed.exercises.map((row) => row.id)).toEqual(['ex-a', 'ex-b', 'ex-c']);
     expect(parsed.templates.map((row) => row.id)).toEqual(['tpl-1', 'tpl-2']);
-    expect(parsed.bodyweights.map((row) => row.id)).toEqual(['bw-1', 'bw-2']);
     expect(parsed.sessions.map((row) => row.id)).toEqual(['s-0', 's-a', 's-b']);
     const sessionA = parsed.sessions.find((row) => row.id === 's-a');
     expect(sessionA?.sessionExercises.map((row) => row.id)).toEqual(['sx-0', 'sx-1', 'sx-2']);
     expect(sessionA?.sets.map((row) => row.id)).toEqual(['set-1', 'set-2', 'set-3']);
-    expect(Object.keys(parsed.settings)).toEqual(['alpha', 'zeta']);
+    expect(Object.keys(parsed.settings)).toEqual(['alpha', 'bodyweightCentikg', 'zeta']);
   });
 
   it('flattens a backup back to the rows it was built from', () => {
@@ -323,8 +319,11 @@ describe('export determinism and ordering', () => {
     expect(sortById(flat.sessionExercises)).toEqual(sortById(data.sessionExercises));
     expect(sortById(flat.sets)).toEqual(sortById(data.sets));
     expect(sortById(flat.templates)).toEqual(sortById(data.templates));
-    expect(sortById(flat.bodyweights)).toEqual(sortById(data.bodyweights));
-    expect(flat.settings.map((row) => row.key).sort()).toEqual(['alpha', 'zeta']);
+    expect(flat.settings.map((row) => row.key).sort()).toEqual([
+      'alpha',
+      'bodyweightCentikg',
+      'zeta',
+    ]);
   });
 });
 
@@ -378,7 +377,6 @@ function validBackup(): Json {
       setEntry('set-1', 's-1', 'sx-a', 'ex-a', 0),
       setEntry('set-2', 's-2', 'sx-c', 'ex-a', 0),
     ],
-    bodyweights: [],
     settings: [],
   };
   return JSON.parse(toBackupJson(buildBackup(data, EMPTY_INFO))) as Json;

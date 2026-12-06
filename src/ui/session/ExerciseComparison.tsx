@@ -1,12 +1,10 @@
-import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
-import { useState } from 'react';
+import { Box, HStack, Stack, Text } from '@chakra-ui/react';
 import { formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
 import { remainderDisplay, wholeKg } from '../../domain/stats/volume';
 import { formatKg } from '../../domain/units';
-import { bodyweightCopy, formatEntryDate } from '../copy/bodyweight';
+import { bodyweightCopy } from '../copy/bodyweight';
 import { formatSessionDate, formatVolumeKg, volumeCopy } from '../copy/volume';
 import type { ExerciseComparisonData } from '../hooks/useExerciseComparison';
-import { BodyweightSheet } from './BodyweightSheet';
 import { VolumeBar } from './VolumeBar';
 
 /**
@@ -15,12 +13,11 @@ import { VolumeBar } from './VolumeBar';
  * colour, animation or praise.
  */
 export function ExerciseComparison({ data }: { data: ExerciseComparisonData }) {
-  const [sheetOpen, setSheetOpen] = useState(false);
   const copy = volumeCopy.card;
   const { current, last } = data;
   const currentKg = formatVolumeKg(wholeKg(current.volumeCentikg));
   const lastVolume = last?.figures.volumeCentikg ?? 0;
-  // A bodyweight exercise with no bodyweight entry has an effective load of its added load only, so
+  // A bodyweight exercise with no bodyweight setting has an effective load of its added load only, so
   // a bare bodyweight set reads zero. That zero is "not known", never a figure to show (IN-02).
   const bodyweightUnknown = data.loadType === 'bodyweight' && !data.bodyweight.known;
 
@@ -101,39 +98,11 @@ export function ExerciseComparison({ data }: { data: ExerciseComparisonData }) {
           : copy.lastLine(formatSessionDate(last.session.localDate), last.figures.workingCount)}
       </Text>
       {data.loadType === 'bodyweight' ? (
-        <>
-          <HStack justify="space-between" gap="2">
-            <Text fontSize="13px" color="fg.muted" minW="0">
-              {data.bodyweight.known && data.bodyweight.measuredAt !== null
-                ? bodyweightCopy.card.line(
-                    formatKg(data.bodyweight.weightCentikg),
-                    formatEntryDate(data.bodyweight.measuredAt),
-                  )
-                : bodyweightCopy.card.notSet}
-            </Text>
-            <Button
-              type="button"
-              variant="ghost"
-              minH="12"
-              px="3"
-              flexShrink="0"
-              fontSize="16px"
-              fontWeight="semibold"
-              color="fg"
-              aria-label={
-                data.bodyweight.known ? bodyweightCopy.updateLabel : bodyweightCopy.enterLabel
-              }
-              onClick={() => setSheetOpen(true)}
-            >
-              {data.bodyweight.known ? bodyweightCopy.update : bodyweightCopy.enter}
-            </Button>
-          </HStack>
-          <BodyweightSheet
-            open={sheetOpen}
-            onClose={() => setSheetOpen(false)}
-            latestCentikg={data.bodyweight.known ? data.bodyweight.weightCentikg : null}
-          />
-        </>
+        <Text fontSize="13px" color="fg.muted">
+          {data.bodyweight.known
+            ? bodyweightCopy.card.line(formatKg(data.bodyweight.weightCentikg))
+            : bodyweightCopy.card.notSet}
+        </Text>
       ) : null}
     </Stack>
   );

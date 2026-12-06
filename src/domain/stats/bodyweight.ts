@@ -1,8 +1,8 @@
 import type { Bodyweight } from '../../db/schema';
 
-// Time-zone-aware bodyweight resolution (EXER-04). A session uses the bodyweight entry in force on
-// its own date, read in the session's frozen zone, so editing today's bodyweight never changes
-// an old figure and a session near midnight picks the right entry.
+// Bodyweight resolution (EXER-04). The bodyweight is one value in Settings, handed to the stats as
+// at most one entry (`bodyweightEntries`) that is on or before every session date, so every session
+// resolves to it. The date resolution below still reads dates in the session's frozen zone.
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -21,6 +21,15 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
     formatters.set(timeZone, formatter);
   }
   return formatter;
+}
+
+/**
+ * The bodyweight setting as zero or one entry. The bodyweight is one value in Settings;
+ * `measuredAt` 0 puts that entry on or before every session date, so `bodyweightOnOrBefore`
+ * resolves every session to it.
+ */
+export function bodyweightEntries(weightCentikg: number | null): Bodyweight[] {
+  return weightCentikg === null ? [] : [{ id: 'setting', measuredAt: 0, weightCentikg }];
 }
 
 /** The calendar date of `ms` in `timeZone` as YYYY-MM-DD, the shape of `sessions.localDate`. */

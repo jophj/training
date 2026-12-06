@@ -10,13 +10,14 @@ import type {
   TemplateSlot,
   TrainingDb,
 } from './schema';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 /**
  * Sample data for the dev server and for the demo build (__DEMO__, published at /training/demo/).
  * main.tsx imports this module only behind `import.meta.env.DEV || __DEMO__`, so the standard PWA
  * and Android builds do not contain it, and scripts/check-pages-build.mjs fails the Pages build if
  * they do. It writes nothing unless the database holds no session, no template and no bodyweight
- * yet, so real data is never mixed with sample data. Reset with
+ * setting yet, so real data is never mixed with sample data. Reset with
  * indexedDB.deleteDatabase('training') on the dev server, or 'training-demo' in the demo.
  *
  * The console.error literal near the end of this file is the bundle marker that
@@ -103,7 +104,7 @@ function lastWeekday(from: Date, weekday: number): Date {
 export type DevSeedOutcome = { kind: 'seeded'; sessions: number } | { kind: 'skipped' };
 
 /**
- * Seeds eight weeks of a push / pull / legs split, three saved workouts and a bodyweight series.
+ * Seeds eight weeks of a push / pull / legs split, three saved workouts and a bodyweight setting.
  * Needs the bundled exercise catalogue; a lift missing from it is left out. `now` is injectable
  * for tests. Never throws.
  */
@@ -112,12 +113,12 @@ export async function seedDevData(
   now: () => number = Date.now,
 ): Promise<DevSeedOutcome> {
   try {
-    const [sessionCount, templateCount, weightCount] = await Promise.all([
+    const [sessionCount, templateCount, weightSettingCount] = await Promise.all([
       database.sessions.count(),
       database.templates.count(),
-      database.bodyweights.count(),
+      database.settings.where('key').equals(BODYWEIGHT_SETTING_KEY).count(),
     ]);
-    if (sessionCount + templateCount + weightCount > 0) return { kind: 'skipped' };
+    if (sessionCount + templateCount + weightSettingCount > 0) return { kind: 'skipped' };
 
     const nowMs = now();
     const today = new Date(nowMs);
@@ -214,12 +215,6 @@ export async function seedDevData(
       }
     }
 
-    const bodyweights = Array.from({ length: WEEKS }, (_, i) => ({
-      id: newId(),
-      measuredAt: nowMs - (WEEKS - 1 - i) * 7 * DAY_MS,
-      weightCentikg: toCentikg(84.5 - i * 0.15 + (random() - 0.5) * 0.4),
-    }));
-
     await database.transaction(
       'rw',
       [
@@ -227,14 +222,14 @@ export async function seedDevData(
         database.sessions,
         database.sessionExercises,
         database.sets,
-        database.bodyweights,
+        database.settings,
       ],
       async () => {
         await database.templates.bulkAdd(templates);
         await database.sessions.bulkAdd(sessions);
         await database.sessionExercises.bulkAdd(sessionExercises);
         await database.sets.bulkAdd(sets);
-        await database.bodyweights.bulkAdd(bodyweights);
+        await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: toCentikg(83.4) });
       },
     );
     return { kind: 'seeded', sessions: sessions.length };

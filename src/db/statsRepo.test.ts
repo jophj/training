@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDb, type Exercise, type Session, type SetEntry, type TrainingDb } from './schema';
+import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 import { loadStatsInput } from './statsRepo';
 
 const opened: TrainingDb[] = [];
@@ -164,11 +165,7 @@ describe('loadStatsInput', () => {
     const database = freshDb();
     await seed(database, [session('s', '2026-12-01')]);
     await database.exercises.put(exercise('squat'));
-    await database.bodyweights.put({
-      id: 'bw1',
-      measuredAt: new Date(2026, 10, 1).getTime(),
-      weightCentikg: 8_000,
-    });
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8_000 });
 
     const input = await loadStatsInput(database, '2026-09-21');
 

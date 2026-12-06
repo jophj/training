@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
+import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import { e1rmTenths, formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
 import { stateForNavigation } from '../../platform/inAppHistory';
 import { App } from '../App';
@@ -77,7 +78,7 @@ function entry(
 async function clearTables() {
   await db.transaction(
     'rw',
-    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.templates, db.bodyweights],
+    [db.sessions, db.sessionExercises, db.sets, db.exercises, db.templates, db.settings],
     async () => {
       await Promise.all([
         db.sessions.clear(),
@@ -85,7 +86,7 @@ async function clearTables() {
         db.sets.clear(),
         db.exercises.clear(),
         db.templates.clear(),
-        db.bodyweights.clear(),
+        db.settings.clear(),
       ]);
     },
   );
@@ -306,11 +307,7 @@ describe('Exercise history page (HIST-03)', () => {
 
   it('counts bodyweight plus added load into the card volume and shows BW loads', async () => {
     await db.exercises.put({ ...BENCH, equipment: 'body only', loadType: 'bodyweight' });
-    await db.bodyweights.put({
-      id: 'bw',
-      measuredAt: Date.UTC(2026, 10, 1, 8),
-      weightCentikg: 8000,
-    });
+    await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8000 });
     await db.sessions.put(session('bw1', '2026-12-03', DEC3));
     await db.sets.bulkPut([
       entry('bw1', 0, { weightCentikg: 0, reps: 8, rirHalves: 2 }, DEC3 + MINUTE),
@@ -533,11 +530,7 @@ describe('Exercise history page (HIST-03)', () => {
 
     it('reads a bodyweight lift as BW+load in the heaviest set', async () => {
       await db.exercises.put({ ...BENCH, equipment: 'body only', loadType: 'bodyweight' });
-      await db.bodyweights.put({
-        id: 'bw',
-        measuredAt: Date.UTC(2026, 10, 1, 8),
-        weightCentikg: 8000,
-      });
+      await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8000 });
       await db.sessions.put(session('bw1', '2026-12-03', DEC3));
       await db.sets.put(
         entry('bw1', 0, { weightCentikg: 1000, reps: 8, rirHalves: 2 }, DEC3 + MINUTE),

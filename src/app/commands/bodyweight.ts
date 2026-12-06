@@ -1,17 +1,16 @@
-import type { Bodyweight, TrainingDb } from '../../db/schema';
-import { newId } from '../../domain/ids';
-import { localDay } from '../../domain/time';
+import type { TrainingDb } from '../../db/schema';
+import {
+  BODYWEIGHT_MAX_CENTIKG,
+  BODYWEIGHT_MIN_CENTIKG,
+  BODYWEIGHT_SETTING_KEY,
+} from '../../db/settingsRepo';
 
-/** The accepted bodyweight range in centikg: 30 to 300 kg. */
-export const BODYWEIGHT_MIN_CENTIKG = 3000;
-export const BODYWEIGHT_MAX_CENTIKG = 30000;
-
-const DAY_WINDOW_MS = 48 * 60 * 60 * 1000;
+export { BODYWEIGHT_MAX_CENTIKG, BODYWEIGHT_MIN_CENTIKG };
 
 /**
- * Reads the text typed in the bodyweight sheet. Digits with at most one ',' or '.' as the decimal
- * separator are accepted (surrounding spaces ignored); anything else is null. The value is rounded
- * to 0.1 kg and returned in centikg. Null also for a value outside 30 to 300 kg.
+ * Reads the text typed in the Settings bodyweight field. Digits with at most one ',' or '.' as the
+ * decimal separator are accepted (surrounding spaces ignored); anything else is null. The value is
+ * rounded to 0.1 kg and returned in centikg. Null also for a value outside 30 to 300 kg.
  */
 export function parseBodyweightInput(text: string): number | null {
   const tidy = text.trim();
@@ -23,21 +22,15 @@ export function parseBodyweightInput(text: string): number | null {
   return centikg >= BODYWEIGHT_MIN_CENTIKG && centikg <= BODYWEIGHT_MAX_CENTIKG ? centikg : null;
 }
 
-export type SaveBodyweightOutcome =
-  | { kind: 'saved'; id: string }
-  | { kind: 'invalid' }
-  | { kind: 'failed' };
+export type SaveBodyweightOutcome = { kind: 'saved' } | { kind: 'invalid' } | { kind: 'failed' };
 
 /**
- * Writes today's bodyweight. In one read-write transaction any entry dated on the same
- * device-local day is removed, then one entry dated `now()` is added: a second entry on a day
- * replaces the first, entries on other days are kept. Only `measuredAt` is read, within 48 hours
- * of now, so no row of another day is touched.
+ * Writes the bodyweight: one settings row, overwritten on each save. A value that is not an
+ * integer number of centikg from 30 to 300 kg resolves `invalid` and writes nothing.
  */
 export async function saveBodyweight(
   database: TrainingDb,
   weightCentikg: number,
-  now: () => number = Date.now,
 ): Promise<SaveBodyweightOutcome> {
   if (
     !Number.isInteger(weightCentikg) ||
@@ -46,40 +39,12 @@ export async function saveBodyweight(
   ) {
     return { kind: 'invalid' };
   }
-
-  async function write(): Promise<SaveBodyweightOutcome> {
-    const at = now();
-    const today = localDay(new Date(at));
-    const sameDay = await database.bodyweights
-      .where('measuredAt')
-      .between(at - DAY_WINDOW_MS, at + DAY_WINDOW_MS, true, true)
-      .filter((row) => localDay(new Date(row.measuredAt)) === today)
-      .primaryKeys();
-    await database.bodyweights.bulkDelete(sameDay);
-    const row: Bodyweight = { id: newId(), measuredAt: at, weightCentikg };
-    await database.bodyweights.add(row);
-    return { kind: 'saved', id: row.id };
-  }
-
   try {
-    return await database.transaction('rw', database.bodyweights, write);
+    await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: weightCentikg });
+    return { kind: 'saved' };
   } catch (error) {
     // Only the error name is logged: never a weight.
     console.warn('Bodyweight could not be saved:', error instanceof Error ? error.name : 'Error');
     return { kind: 'failed' };
-  }
-}
-
-/** Deletes one entry; an unknown id still resolves as `deleted`. */
-export async function deleteBodyweight(
-  database: TrainingDb,
-  id: string,
-): Promise<'deleted' | 'failed'> {
-  try {
-    await database.bodyweights.delete(id);
-    return 'deleted';
-  } catch (error) {
-    console.warn('Bodyweight could not be deleted:', error instanceof Error ? error.name : 'Error');
-    return 'failed';
   }
 }
