@@ -91,6 +91,8 @@ None yet.
 | 261205-gnr | README screenshots from seed data plus screenshots script | 2026-12-05 | 6941d4c | .planning/quick-batches/261205-gnp |
 | 261205-gns | Create GitHub repo, push, deploy PWA to GitHub Pages | 2026-12-05 | 46eafc7 | .planning/quick-batches/261205-gnp |
 | 261205-mh4 | Publish a /training/demo instance of the PWA, seeded; seed excluded from the standard build; README updated | 2026-12-05 | 01f95db | [261205-mh4-publish-a-training-demo-instance-of-the-](./quick/261205-mh4-publish-a-training-demo-instance-of-the-/) |
+| 261206-ogc | Desktop centered 480px column | 2026-12-06 | 07ee296 | .planning/quick/261206-ogc-desktop-layout-when-the-app-is-opened-on |
+| 261206-ogd | Bodyweight as a single setting | 2026-12-06 | ed03ef3 | .planning/quick/261206-ogd-bodyweight-as-a-single-setting-remove-bo |
 
 ## Deferred Items
 
