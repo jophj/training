@@ -6,6 +6,11 @@ export function exerciseCount(n: number): string {
   return n === 1 ? '1 exercise' : `${n} exercises`;
 }
 
+/** '1 workout' / '{n} workouts'. */
+export function workoutCount(n: number): string {
+  return n === 1 ? '1 workout' : `${n} workouts`;
+}
+
 export const workoutsCopy = {
   segments: {
     label: 'Workouts view',
@@ -28,6 +33,40 @@ export const workoutsCopy = {
       'Create one with New workout, or open a finished session in History and save it as a workout.',
     error: 'Saved workouts could not be loaded. Restart the app to retry.',
   },
+  file: {
+    heading: 'Workout files',
+    help: 'Export saved workouts to share them, or import a workouts file. Import only adds workouts.',
+    exportButton: 'Export workouts',
+    exporting: 'Exporting',
+    shareTitle: 'Training workouts',
+    exported: (fileName: string) => `Exported ${fileName}.`,
+    exportCancelled: 'Export cancelled.',
+    exportFailed: 'Export failed.',
+    nothingToExport: 'No saved workouts to export.',
+    importButton: 'Import workouts',
+    importing: 'Importing',
+    imported: (n: number) => `Imported ${workoutCount(n)}.`,
+    newExercises: (names: string) => `New exercises: ${names}.`,
+    importFailed: 'Import failed. No workouts were added.',
+    skillButton: 'Download AI skill',
+    skillHelp:
+      'SKILL.md teaches an AI assistant to write a workouts file for this app. Attach it to a chat with Claude, ChatGPT or Codex, or install it as a skill.',
+    skillShareTitle: 'Training AI skill',
+    skillSaved: (fileName: string) => `Saved ${fileName}.`,
+    skillFailed: 'The skill file was not saved. Try again.',
+    rejected: {
+      too_large: 'This file is larger than 1 MB and was not imported.',
+      not_json: 'This file is not a workouts file.',
+      wrong_format: 'This file is not a workouts file.',
+      backup: 'This file is a data backup. Import it in Settings, under Backup.',
+      too_new:
+        'This file was made by a newer version of Training. Update the app, then import it again.',
+      invalid: (at: string) =>
+        at === ''
+          ? 'This workouts file could not be read. No workouts were added.'
+          : `This workouts file has an error at ${at}. No workouts were added.`,
+    },
+  },
   editor: {
     titleNew: 'New workout',
     titleEdit: 'Edit workout',
@@ -47,6 +86,8 @@ export const workoutsCopy = {
     remove: (name: string) => `Remove ${name}`,
     duplicate: (name: string) => `${name} is already in this workout.`,
     saveFailed: 'Workout not saved. Try again.',
+    exportWorkout: 'Export workout',
+    exportFailed: 'Workout not exported. Try again.',
     pickFailed: 'Exercise not added. Try again.',
     loadFailed: 'This workout could not be loaded. Restart the app to retry.',
     missing: 'This workout no longer exists.',

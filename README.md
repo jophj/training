@@ -16,6 +16,32 @@ in its own browser database, separate from the live app.
   <img src="docs/screenshots/stats.png" alt="Stats tab with weekly volume and estimated 1RM" width="260">
 </p>
 
+## Workout files and the AI skill
+
+Saved workouts can be shared as a small JSON file. This is separate from the full data backup in
+Settings, which it never touches.
+
+- Export: on the Workouts tab, Saved view, Export workouts saves every saved workout. In the editor
+  of one saved workout, the menu item Export workout saves only that workout. On Android the file
+  goes to the share sheet, on the web it downloads.
+- Import: Import workouts adds one saved workout per entry in the file. It only adds: existing
+  workouts, sessions and exercises are never changed or deleted. Exercise names are matched exactly
+  (ignoring case and spacing) or by a bundled alias. Any other name becomes a custom exercise, and
+  the status line lists the new exercises. An import is all-or-nothing: a rejected file adds
+  nothing, and the status line says why.
+- File keys: the top level has `format` (`training-workouts`), `version` (`1`) and `workouts`. Each
+  workout has `name`, optional `label` and `exercises`; each exercise has `name`, `muscle` and
+  optional `equipment`.
+
+To have an AI assistant write the file, for example to copy a plan from another app, use the AI
+skill:
+
+1. On the Workouts tab, tap Download AI skill. It saves `SKILL.md`.
+2. In Claude Code, save it as `~/.claude/skills/training-workouts/SKILL.md`. For other agents that
+   support Agent Skills, put it in their skills folder under `training-workouts/`. In chat apps
+   (Claude, ChatGPT), attach `SKILL.md` to the chat or add it to a project's instructions.
+3. Ask for the workout, then import the JSON file it writes with Import workouts.
+
 ## Development
 
 Node 24 or newer.

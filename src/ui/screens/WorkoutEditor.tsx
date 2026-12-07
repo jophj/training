@@ -24,11 +24,13 @@ import {
   type UpdateTemplateOutcome,
   updateTemplate,
 } from '../../app/commands/templates';
+import { exportWorkouts } from '../../app/commands/workoutFile';
 import { db, type Exercise } from '../../db/schema';
 import { recentLabels } from '../../db/sessionRepo';
 import { loadTemplate, type TemplateDetail } from '../../db/templateRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
 import { moveItem } from '../../domain/lists';
+import { saveExport } from '../../platform/fileExport';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BackIcon, MoreIcon, PlusIcon } from '../components/icons';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
@@ -122,6 +124,7 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
   const addRow = useRef<HTMLButtonElement>(null);
@@ -135,6 +138,7 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   const [focusOrder, setFocusOrder] = useState<readonly string[] | null>(null);
   // The ref closes the gap between a tap and the next render (single-flight).
   const saving = useRef(false);
+  const exporting = useRef(false);
 
   const recent = useLiveQuery(() => recentLabels(db), [], NO_LABELS);
   const currentKey = normalizeKey(draft.label);
@@ -177,8 +181,30 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
     navigate('/workouts', { replace: true });
   }
 
-  /** Any edit clears the duplicate outline and its note, and a failed pick's line. */
+  /**
+   * Exports the stored workout (what Save last wrote), not unsaved edits. The share sheet or the
+   * download is the feedback; only a failure shows a line.
+   */
+  async function onExport() {
+    if (templateId === null || exporting.current) return;
+    exporting.current = true;
+    try {
+      const { fileName, json, count } = await exportWorkouts(db, [templateId]);
+      if (count === 0) {
+        setExportFailed(true);
+        return;
+      }
+      await saveExport(fileName, json, workoutsCopy.file.shareTitle);
+    } catch {
+      setExportFailed(true);
+    } finally {
+      exporting.current = false;
+    }
+  }
+
+  /** Any edit clears the duplicate outline and its note, and a failed pick's or export's line. */
   function clearHint() {
+    setExportFailed(false);
     setHighlightedKey(null);
     setDuplicateName(null);
     setPickFailed(false);
@@ -388,7 +414,10 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
           {isNew ? null : (
             <Menu.Root
               open={menuOpen}
-              onOpenChange={(details) => setMenuOpen(details.open)}
+              onOpenChange={(details) => {
+                if (details.open) setExportFailed(false);
+                setMenuOpen(details.open);
+              }}
               positioning={{ placement: 'bottom-end' }}
             >
               <Menu.Trigger asChild>
@@ -407,6 +436,21 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
               <Portal>
                 <Menu.Positioner>
                   <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                    <Menu.Item
+                      value="export"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      color="fg"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        void onExport();
+                      }}
+                    >
+                      {workoutsCopy.editor.exportWorkout}
+                    </Menu.Item>
                     <Menu.Item
                       value="delete"
                       minH="12"
@@ -441,6 +485,11 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
         {saveFailed ? (
           <Text role="alert" fontSize="13px" color="danger.fg" pt="1">
             {workoutsCopy.editor.saveFailed}
+          </Text>
+        ) : null}
+        {exportFailed ? (
+          <Text role="alert" fontSize="13px" color="danger.fg" pt="1">
+            {workoutsCopy.editor.exportFailed}
           </Text>
         ) : null}
       </Box>

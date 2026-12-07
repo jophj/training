@@ -3,6 +3,7 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { shellCopy } from '../copy/shell';
 import { HistoryList } from '../history/HistoryList';
 import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
+import { WorkoutFileSection } from '../workouts/WorkoutFileSection';
 import { WorkoutsSegments } from '../workouts/WorkoutsSegments';
 
 export function Workouts() {
@@ -13,7 +14,14 @@ export function Workouts() {
     <>
       <ScreenHeader title={shellCopy.workouts.title} />
       <WorkoutsSegments value={view} />
-      {view === 'history' ? <HistoryList /> : <SavedWorkoutList />}
+      {view === 'history' ? (
+        <HistoryList />
+      ) : (
+        <>
+          <SavedWorkoutList />
+          <WorkoutFileSection />
+        </>
+      )}
     </>
   );
 }
