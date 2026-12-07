@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requestBackup } from '../../app/backup/scheduler';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type Template } from '../../db/schema';
+import { parseWorkoutFile } from '../../domain/workoutFile/format';
 import { dispatchBack } from '../../platform/backButton';
 import { App } from '../App';
 import { sessionCopy } from '../copy/session';
@@ -49,6 +50,12 @@ vi.mock('../../app/backup/scheduler', () => ({
   flushBackupNow: vi.fn(async () => {}),
   reconcileBackup: vi.fn(async () => {}),
 }));
+
+const saveExport = vi.fn();
+vi.mock('../../platform/fileExport', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../platform/fileExport')>();
+  return { ...actual, saveExport: (...args: unknown[]) => saveExport(...args) };
+});
 
 async function clearTables() {
   await db.transaction(
@@ -389,6 +396,64 @@ describe('Delete a saved workout (TMPL-02, D-04)', () => {
     );
     expect(await db.templates.get(PUSH.id)).toBeTruthy();
     expect(window.location.hash).toBe(`#/workouts/${PUSH.id}`);
+  });
+});
+
+describe('Export one saved workout from the editor menu', () => {
+  beforeEach(async () => {
+    saveExport.mockReset();
+    window.location.hash = '#/';
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([A, B, C, D]);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    cleanup();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  async function pressExport() {
+    fireEvent.click(await screen.findByRole('button', { name: workoutsCopy.editor.menu }));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: workoutsCopy.editor.exportWorkout }),
+    );
+  }
+
+  it('saves a file holding only this workout, with its exercises in order', async () => {
+    saveExport.mockResolvedValue('downloaded');
+    await db.templates.add({ ...PUSH, id: 'tpl-other', name: 'Other', createdAt: 500 });
+    await openEditor();
+
+    await pressExport();
+
+    await waitFor(() => expect(saveExport).toHaveBeenCalledTimes(1));
+    const [fileName, json, title] = saveExport.mock.calls[0] as [string, string, string];
+    expect(fileName).toMatch(/^training-workouts-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
+    expect(title).toBe(workoutsCopy.file.shareTitle);
+    const parsed = parseWorkoutFile(json);
+    if (!parsed.ok) throw new Error(`export did not re-parse: ${parsed.reason} ${parsed.at}`);
+    expect(parsed.file.workouts).toHaveLength(1);
+    expect(parsed.file.workouts[0]?.name).toBe('Push');
+    expect(parsed.file.workouts[0]?.exercises.map((entry) => entry.name)).toEqual([
+      A.name,
+      B.name,
+      C.name,
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the failure line when saving the file fails, and clears it on the next menu open', async () => {
+    saveExport.mockRejectedValue(new Error('disk full'));
+    await openEditor();
+
+    await pressExport();
+
+    expect((await screen.findByRole('alert')).textContent).toBe(workoutsCopy.editor.exportFailed);
+
+    fireEvent.click(await screen.findByRole('button', { name: workoutsCopy.editor.menu }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
 
