@@ -101,6 +101,25 @@ describe('saveExport on the web', () => {
     expect(writeFile).not.toHaveBeenCalled();
   });
 
+  it('types the download Blob with the given MIME type, JSON by default', async () => {
+    const OriginalBlob = Blob;
+    const types: string[] = [];
+    vi.stubGlobal(
+      'Blob',
+      class extends OriginalBlob {
+        constructor(parts?: BlobPart[], options?: BlobPropertyBag) {
+          super(parts, options);
+          types.push(options?.type ?? '');
+        }
+      },
+    );
+
+    await saveExport('SKILL.md', '# skill\n', 'Training AI skill', 'text/markdown');
+    await saveExport('training-export.json', '{}\n');
+
+    expect(types).toEqual(['text/markdown', 'application/json']);
+  });
+
   it('exposes downloadText for the web snapshot', () => {
     downloadText('snapshot.json', '{}\n');
     expect(clicks).toHaveLength(1);

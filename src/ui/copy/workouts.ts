@@ -48,6 +48,12 @@ export const workoutsCopy = {
     imported: (n: number) => `Imported ${workoutCount(n)}.`,
     newExercises: (names: string) => `New exercises: ${names}.`,
     importFailed: 'Import failed. No workouts were added.',
+    skillButton: 'Download AI skill',
+    skillHelp:
+      'SKILL.md teaches an AI assistant to write a workouts file for this app. Attach it to a chat with Claude, ChatGPT or Codex, or install it as a skill.',
+    skillShareTitle: 'Training AI skill',
+    skillSaved: (fileName: string) => `Saved ${fileName}.`,
+    skillFailed: 'The skill file was not saved. Try again.',
     rejected: {
       too_large: 'This file is larger than 1 MB and was not imported.',
       not_json: 'This file is not a workouts file.',

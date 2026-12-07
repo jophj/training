@@ -150,6 +150,35 @@ describe('Workout files card', () => {
     expect(templates[2]?.slots[0]?.exerciseId).toBe(rdl?.id);
   });
 
+  it('downloads the AI skill as SKILL.md through saveExport', async () => {
+    saveExport.mockResolvedValue('downloaded');
+    render(<WorkoutFileSection />);
+
+    fireEvent.click(await screen.findByRole('button', { name: workoutsCopy.file.skillButton }));
+
+    await waitFor(() => expect(saveExport).toHaveBeenCalledTimes(1));
+    const [fileName, text, title, mimeType] = saveExport.mock.calls[0] as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    expect(fileName).toBe('SKILL.md');
+    expect(text.split('\n')[1]).toBe('name: training-workouts');
+    expect(title).toBe(workoutsCopy.file.skillShareTitle);
+    expect(mimeType).toBe('text/markdown');
+    await waitFor(() => expect(status()).toBe(workoutsCopy.file.skillSaved('SKILL.md')));
+  });
+
+  it('shows the skill failure line when saving the skill fails', async () => {
+    saveExport.mockRejectedValue(new Error('boom'));
+    render(<WorkoutFileSection />);
+
+    fireEvent.click(await screen.findByRole('button', { name: workoutsCopy.file.skillButton }));
+
+    await waitFor(() => expect(status()).toBe(workoutsCopy.file.skillFailed));
+  });
+
   it('rejects a non-workouts file and a backup file without writing anything', async () => {
     render(<WorkoutFileSection />);
     const templates = await db.templates.count();

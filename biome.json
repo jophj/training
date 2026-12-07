@@ -13,6 +13,7 @@
       "!**/.claude",
       "!**/.codex",
       "!**/*.generated.ts",
+      "!**/workoutFile/skill.md",
       "!**/playwright-report",
       "!**/test-results"
     ]

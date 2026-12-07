@@ -3,8 +3,8 @@ import { Capacitor } from '@capacitor/core';
 export type SaveExportResult = 'shared' | 'downloaded' | 'cancelled';
 
 /** Web download: a temporary anchor on a Blob object URL. Also reused for the web snapshot. */
-export function downloadText(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+export function downloadText(fileName: string, text: string, mimeType = 'application/json'): void {
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = fileName;
@@ -24,15 +24,17 @@ function isShareCancelled(error: unknown): boolean {
 /**
  * Hands the export to the user. Android (D-06): write to the cache folder, then open the share
  * sheet (Share only reads files from cache). PWA: a browser download. A share sheet the user
- * closes resolves 'cancelled' rather than failing.
+ * closes resolves 'cancelled' rather than failing. `mimeType` only types the web download Blob;
+ * the Android share target reads the file extension.
  */
 export async function saveExport(
   fileName: string,
   text: string,
   dialogTitle?: string,
+  mimeType = 'application/json',
 ): Promise<SaveExportResult> {
   if (!Capacitor.isNativePlatform()) {
-    downloadText(fileName, text);
+    downloadText(fileName, text, mimeType);
     return 'downloaded';
   }
 

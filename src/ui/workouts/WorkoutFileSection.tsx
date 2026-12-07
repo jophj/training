@@ -9,6 +9,7 @@ import {
   parseWorkoutFile,
   type WorkoutFileRejection,
 } from '../../domain/workoutFile/format';
+import { buildWorkoutSkill, WORKOUT_SKILL_FILE_NAME } from '../../domain/workoutFile/skill';
 import { saveExport } from '../../platform/fileExport';
 import { SectionCard } from '../components/SectionCard';
 import { workoutsCopy } from '../copy/workouts';
@@ -31,7 +32,7 @@ function rejectedLine(reason: WorkoutFileRejection, at: string): string {
 
 /** Workouts > Saved: export every saved workout, or import a workouts file (additive only). */
 export function WorkoutFileSection() {
-  const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+  const [busy, setBusy] = useState<'export' | 'import' | 'skill' | null>(null);
   const [status, setStatus] = useState<Status>(IDLE);
   const fileInput = useRef<HTMLInputElement>(null);
   // The ref closes the gap between a tap and the disabled state reaching the DOM (single-flight).
@@ -70,6 +71,32 @@ export function WorkoutFileSection() {
       );
     } catch {
       setStatus(line(workoutsCopy.file.exportFailed));
+    } finally {
+      running.current = false;
+      setBusy(null);
+    }
+  }
+
+  async function onSkill() {
+    if (running.current) return;
+    running.current = true;
+    setBusy('skill');
+    try {
+      const result = await saveExport(
+        WORKOUT_SKILL_FILE_NAME,
+        buildWorkoutSkill(),
+        workoutsCopy.file.skillShareTitle,
+        'text/markdown',
+      );
+      setStatus(
+        line(
+          result === 'cancelled'
+            ? workoutsCopy.file.exportCancelled
+            : workoutsCopy.file.skillSaved(WORKOUT_SKILL_FILE_NAME),
+        ),
+      );
+    } catch {
+      setStatus(line(workoutsCopy.file.skillFailed));
     } finally {
       running.current = false;
       setBusy(null);
@@ -149,6 +176,12 @@ export function WorkoutFileSection() {
           onClick={() => fileInput.current?.click()}
         >
           {busy === 'import' ? workoutsCopy.file.importing : workoutsCopy.file.importButton}
+        </Button>
+        <Text fontSize="13px" color="fg.muted">
+          {workoutsCopy.file.skillHelp}
+        </Text>
+        <Button variant="subtle" colorPalette="gray" disabled={busy !== null} onClick={onSkill}>
+          {workoutsCopy.file.skillButton}
         </Button>
         <Text fontSize="13px" color="fg.muted" role="status" data-testid="workout-file-status">
           {status.kind === 'line' ? status.text : ''}
