@@ -4,10 +4,10 @@ current_phase: 5
 current_phase_name: Stats & attendance
 status: awaiting_human_verification
 stopped_at: All phases executed; 02-12 and 03-11 await human package approval; phone UAT pending for 01-05
-last_updated: "2026-12-05T15:29:27.892Z"
+last_updated: "2026-12-07T09:41:51.323Z"
 last_activity: 2026-12-05
 last_activity_desc: Phase 05 verified (human_needed)
-state_head: 01f95dbeb5d709bbbd02bf4878fa02e4f5440705
+state_head: 1d40881c1ca8a35abfaa27a241d513208d070e11
 progress:
   total_phases: 5
   completed_phases: 0
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-04)
 Phase: 5 (Stats & attendance) — EXECUTED, verification human_needed
 Plan: 57 of 59 executed (02-12 haptics install and 03-11 notifications/keep-awake install wait at a blocking-human package check)
 Status: Awaiting human verification (see Deferred Verification below)
-Last activity: 2026-12-05 - Completed quick task 261205-fi7: kg wheel steps 0.25 kg
+Last activity: 2026-12-07 - Completed quick task 261207-ec7: Workout plan import/export + downloadable AI skill
 
 Progress: [█████████░] 97%
 
@@ -93,6 +93,7 @@ None yet.
 | 261205-mh4 | Publish a /training/demo instance of the PWA, seeded; seed excluded from the standard build; README updated | 2026-12-05 | 01f95db | [261205-mh4-publish-a-training-demo-instance-of-the-](./quick/261205-mh4-publish-a-training-demo-instance-of-the-/) |
 | 261206-ogc | Desktop centered 480px column | 2026-12-06 | 07ee296 | .planning/quick/261206-ogc-desktop-layout-when-the-app-is-opened-on |
 | 261206-ogd | Bodyweight as a single setting | 2026-12-06 | ed03ef3 | .planning/quick/261206-ogd-bodyweight-as-a-single-setting-remove-bo |
+| 261207-ec7 | Workout plan import/export + downloadable AI skill | 2026-12-07 | 1d40881 | [261207-ec7-workout-plan-import-export-downloadable-](./quick/261207-ec7-workout-plan-import-export-downloadable-/) |
 
 ## Deferred Items
 
