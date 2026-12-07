@@ -231,3 +231,9 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
+
+## Backlog
+
+Ideas we may build eventually. Not scheduled, not numbered, and not part of the current milestone.
+
+- **Set prescriptions in saved workouts** (parked 2026-12-07): a saved workout prescribes, per exercise, the number of sets and reps per set, plus a load per set: either a static weight (e.g. Squat 3x10 @ 100 kg) or a percentage of the exercise's 1RM (e.g. 70% / 80% / 90%). The 1RM comes from the tracked e1RM, or from a manually entered value when there is no history. Starting from such a workout prefills the wheels with the prescribed reps and resolved weight. Open questions when picked up: which e1RM counts as the 1RM, where a manual 1RM lives, rounding of %-based weights, editor UX, prefill precedence, Finish-update and workouts-file (v2) support. Note: PROJECT.md lists programmed target sets as out of scope for v1, so this needs that decision revisited.
