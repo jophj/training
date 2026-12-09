@@ -12,6 +12,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 ### Validated
 
+- ✓ Start a labelled improvised workout, find or create exercises offline, log sets with thumb wheels, and survive app kills without losing a set — Phase 2
 - ✓ Local-first: all data on the device, fully usable offline in the gym (cold start offline) — Phase 1
 - ✓ Export and import all data as versioned JSON, validated and applied in one transaction, plus an automatic rolling backup on Android — Phase 1
 - ✓ A single web codebase, packaged as a signed, sideloaded Android APK with Capacitor (the device of record) and also installable as a PWA — Phase 1
@@ -128,4 +129,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 1 re-verification*
+*Last updated: 2026-12-09 after Phase 2*
