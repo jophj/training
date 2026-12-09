@@ -116,6 +116,26 @@ describe('buildSessionRecap', () => {
     expect(recap.hardSetMaxRirHalves).toBe(6);
   });
 
+  it('gives each exercise its as-of figures and baseline from the histories', () => {
+    const bench = exercise('bench');
+    const earlier = session('old', { startedAt: Date.UTC(2026, 11, 1, 18, 0) });
+    const current = session('cur');
+    const recap = buildSessionRecap({
+      view: view(current, [card('cur', 0, bench, [set('cur', 'bench', 8_500, 8)])]),
+      bodyweights: [],
+      hardSetMaxRirHalves: 6,
+      baseline: null,
+      histories: new Map([
+        ['bench', { sessions: [{ session: earlier, sets: [set('old', 'bench', 8_000, 8)] }] }],
+      ]),
+    });
+
+    const asOf = recap.exercises[0]?.asOf;
+    expect(asOf?.figures.volumeCentikg).toBe(68_000);
+    expect(asOf?.baseline?.session.id).toBe('old');
+    expect(asOf?.baseline?.figures.volumeCentikg).toBe(64_000);
+  });
+
   it('leaves a card without sets out and keeps the session card order', () => {
     const bench = exercise('bench');
     const row = exercise('row');

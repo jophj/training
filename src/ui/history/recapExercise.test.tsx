@@ -160,4 +160,114 @@ describe('Recap exercise card figures (06-04)', () => {
     expect(screen.queryByText(/more than|less than/)).toBeNull();
     expect(screen.queryByText(/^[+−]\d/)).toBeNull();
   });
+  type Seed = { weightCentikg: number; reps: number; rirHalves: number; kind?: SetEntry['kind'] };
+
+  /** One finished session of one exercise, its sets logged a minute apart. */
+  async function seedOne(
+    id: string,
+    startedAt: number,
+    localDate: string,
+    exercise: { id: string },
+    values: Seed[],
+  ) {
+    await db.sessions.put(session(id, startedAt, localDate));
+    await db.sessionExercises.put({
+      id: `${id}-bench`,
+      sessionId: id,
+      exerciseId: exercise.id,
+      order: 0,
+      slotId: null,
+      swappedFromExerciseId: null,
+    });
+    await db.sets.bulkPut(
+      values.map((entry, index) => ({
+        ...setOf(`${id}-${index}`, id, index, entry, startedAt + (index + 1) * MINUTE),
+        exerciseId: exercise.id,
+      })),
+    );
+  }
+
+  it('reads a dash for both deltas when the baseline holds only warm-ups (A4)', async () => {
+    await seedOne('A', A_START, '2026-11-24', BENCH, [
+      { weightCentikg: 6000, reps: 10, rirHalves: 6, kind: 'warmup' },
+    ]);
+    await seedOne('B', B_START, '2026-12-01', BENCH, [
+      { weightCentikg: 8500, reps: 8, rirHalves: 4 },
+    ]);
+    await openRecap('B');
+
+    const volume = await screen.findByRole('group', { name: 'Working volume 680 kg' });
+    const e1rm = screen.getByRole('group', { name: /^Top set e1RM [0-9.]+ kg$/ });
+    expect(volume.textContent).toContain(recapCopy.exercise.volumeCaption);
+    expect(volume.textContent).toContain('—');
+    expect(e1rm.textContent).toContain('—');
+    expect(screen.getByText(recapCopy.exercise.vs(formatSessionDate('2026-11-24')))).toBeTruthy();
+  });
+
+  it('reads a dash for the e1RM, with no delta, when no set is eligible', async () => {
+    await seedOne('A', A_START, '2026-11-24', BENCH, [
+      { weightCentikg: 8000, reps: 8, rirHalves: 4 },
+    ]);
+    await seedOne('B', B_START, '2026-12-01', BENCH, [
+      { weightCentikg: 8000, reps: 12, rirHalves: 0 },
+    ]);
+    await openRecap('B');
+
+    const e1rm = await screen.findByRole('group', { name: 'Top set e1RM — kg' });
+    expect(e1rm.textContent).toBe(`——${recapCopy.exercise.e1rmCaption}`);
+  });
+
+  it('reads dashes for a bodyweight exercise with no bodyweight setting and no added load', async () => {
+    const pullUp: Exercise = {
+      ...BENCH,
+      id: 'test:pullup',
+      name: 'Test Pull-up',
+      nameKey: 'test pull-up',
+      loadType: 'bodyweight',
+    };
+    await db.exercises.put(pullUp);
+    await seedOne('A', A_START, '2026-11-24', pullUp, [
+      { weightCentikg: 0, reps: 8, rirHalves: 4 },
+    ]);
+    await seedOne('B', B_START, '2026-12-01', pullUp, [
+      { weightCentikg: 0, reps: 9, rirHalves: 4 },
+    ]);
+    await openRecap('B');
+
+    const volume = await screen.findByRole('group', { name: 'Working volume — kg' });
+    const e1rm = screen.getByRole('group', { name: 'Top set e1RM — kg' });
+    // Value and delta both read a dash: nothing numeric is compared (D-05).
+    expect(volume.textContent).toBe(`——${recapCopy.exercise.volumeCaption}`);
+    expect(e1rm.textContent).toBe(`——${recapCopy.exercise.e1rmCaption}`);
+  });
+
+  it('reads 0 and 0.0 and says same as when nothing changed', async () => {
+    await seedOne('A', A_START, '2026-11-24', BENCH, [
+      { weightCentikg: 8000, reps: 8, rirHalves: 4 },
+    ]);
+    await seedOne('B', B_START, '2026-12-01', BENCH, [
+      { weightCentikg: 8000, reps: 8, rirHalves: 4 },
+    ]);
+    await openRecap('B');
+
+    const dateA = formatSessionDate('2026-11-24');
+    const volume = await screen.findByRole('group', {
+      name: `Working volume 640 kg, same as ${dateA}`,
+    });
+    const e1rm = screen.getByRole('group', {
+      name: new RegExp(`^Top set e1RM .* kg, same as ${dateA}$`),
+    });
+    expect(volume.textContent).toBe(`6400${recapCopy.exercise.volumeCaption}`);
+    expect(e1rm.textContent).toContain('0.0');
+  });
+
+  it('shows the figures of a card whose exercise row is missing, valued as an external load', async () => {
+    await seedOne('B', B_START, '2026-12-01', { id: 'test:ghost' }, [
+      { weightCentikg: 5000, reps: 8, rirHalves: 4 },
+    ]);
+    await openRecap('B');
+
+    expect(await screen.findByRole('group', { name: 'Working volume 400 kg' })).toBeTruthy();
+    expect(screen.getByText(recapCopy.exercise.firstTime)).toBeTruthy();
+  });
 });
