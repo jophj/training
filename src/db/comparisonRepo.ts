@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { startedBefore } from '../domain/recap/order';
 import { bodyweightEntries } from '../domain/stats/bodyweight';
 import { isWorkingSet } from '../domain/stats/volume';
 import type { Bodyweight, Exercise, Session, SetEntry, TrainingDb } from './schema';
@@ -37,7 +38,40 @@ export async function findBaseline(
   const newestFirst = candidates
     .filter((entry) => entry.status === 'finished' && entry.id !== excludeSessionId)
     .sort((a, b) => (newerThan(a, b) ? -1 : newerThan(b, a) ? 1 : 0));
+  return firstWithWorkingSet(database, newestFirst);
+}
 
+/**
+ * The as-of session baseline (D-06): the newest finished session with the same label that started
+ * before `session` and has at least one working set. Never the latest session: a recap compares
+ * with what came before it, so it does not change when a later session is logged. The recap must
+ * never call `findBaseline`. Ordering is `startedBefore` (equal `startedAt` by id). An unlabeled
+ * session (labelKey '') has no baseline. Throws on Dexie errors; callers catch.
+ */
+export async function findBaselineBefore(
+  database: TrainingDb,
+  session: Pick<Session, 'id' | 'labelKey' | 'startedAt'>,
+): Promise<Baseline | null> {
+  if (session.labelKey === '') return null;
+  // Both bounds inclusive: an equal startedAt with a smaller id is a valid baseline.
+  const candidates = await database.sessions
+    .where('[labelKey+startedAt]')
+    .between([session.labelKey, Dexie.minKey], [session.labelKey, session.startedAt], true, true)
+    .toArray();
+  const newestFirst = candidates
+    .filter(
+      (entry) =>
+        entry.status === 'finished' && entry.id !== session.id && startedBefore(entry, session),
+    )
+    .sort((a, b) => (startedBefore(b, a) ? -1 : startedBefore(a, b) ? 1 : 0));
+  return firstWithWorkingSet(database, newestFirst);
+}
+
+/** The first session (in the given order) that has a working set, with its sets and exercise rows. */
+async function firstWithWorkingSet(
+  database: TrainingDb,
+  newestFirst: Session[],
+): Promise<Baseline | null> {
   for (const session of newestFirst) {
     const sets = await database.sets.where('sessionId').equals(session.id).toArray();
     if (!sets.some(isWorkingSet)) continue;
