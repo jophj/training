@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import {
@@ -153,4 +153,66 @@ describe('Recap muscle card (06-05)', () => {
       title.compareDocumentPosition(exercises) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+
+  it('follows the hard-set threshold changed while the recap is open', async () => {
+    await seedPush();
+    await openRecap();
+    expect(await screen.findByRole('group', { name: 'Back: 0 hard sets' })).toBeTruthy();
+
+    await db.settings.put({ key: 'hardSetMaxRirHalves', value: 8 });
+
+    expect(await screen.findByRole('group', { name: 'Back: 1 hard set' })).toBeTruthy();
+    const title = screen.getByRole('heading', { name: recapCopy.muscle.title });
+    expect(title.closest('section')?.textContent).toContain('RIR ≤ 4');
+  });
+
+  it('omits the card for a session with only warm-up sets', async () => {
+    await db.sessions.put(pushSession());
+    await db.sessionExercises.put(card(BENCH, 0));
+    await db.sets.put(setOf('w0', 0, BENCH, 6, 'warmup'));
+    await openRecap();
+
+    expect(await screen.findByRole('heading', { name: recapCopy.exercises.heading })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: recapCopy.muscle.title })).toBeNull();
+  });
+
+  it('scales the bars to the largest value of the session', async () => {
+    await db.sessions.put(pushSession());
+    await db.sessionExercises.bulkPut([card(BENCH, 0), card(ROW, 1)]);
+    await db.sets.bulkPut([
+      ...[0, 1, 2, 3].map((i) => setOf(`b${i}`, i, BENCH, 2)),
+      ...[0, 1].map((i) => setOf(`r${i}`, i, ROW, 2)),
+    ]);
+    await openRecap();
+
+    expect(fillWidth(await screen.findByRole('group', { name: 'Chest: 4 hard sets' }))).toBe(
+      '100%',
+    );
+    expect(fillWidth(screen.getByRole('group', { name: 'Back: 2 hard sets' }))).toBe('50%');
+  });
+
+  it('draws empty tracks when no trained group has a hard set', async () => {
+    await db.sessions.put(pushSession());
+    await db.sessionExercises.bulkPut([card(BENCH, 0), card(ROW, 1)]);
+    await db.sets.bulkPut([setOf('b0', 0, BENCH, 10), setOf('r0', 0, ROW, 10)]);
+    await openRecap();
+
+    expect(fillWidth(await screen.findByRole('group', { name: 'Chest: 0 hard sets' }))).toBe('0%');
+    expect(fillWidth(screen.getByRole('group', { name: 'Back: 0 hard sets' }))).toBe('0%');
+  });
+
+  it('has no button, segment control or delta inside the card', async () => {
+    await seedPush();
+    await openRecap();
+
+    const title = await screen.findByRole('heading', { name: recapCopy.muscle.title });
+    const section = title.closest('section') as HTMLElement;
+    expect(within(section).queryAllByRole('button')).toHaveLength(0);
+    expect(within(section).queryAllByRole('radio')).toHaveLength(0);
+  });
 });
+
+function fillWidth(row: HTMLElement): string {
+  const fill = row.querySelector('[aria-hidden="true"] > div') as HTMLElement | null;
+  return fill?.style.width ?? '';
+}
