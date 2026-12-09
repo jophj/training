@@ -171,7 +171,13 @@ export function RecapExerciseCard({ exercise }: { exercise: RecapExercise }) {
         <Stack gap="0">
           <HistorySetGridHeader />
           {card.sets.map((set, position) => (
-            <RecapSetRow key={set.id} set={set} number={position + 1} loadType={loadType} />
+            <RecapSetRow
+              key={set.id}
+              set={set}
+              number={position + 1}
+              loadType={loadType}
+              tags={asOf.tags.get(set.id) ?? []}
+            />
           ))}
         </Stack>
         <Grid

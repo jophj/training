@@ -160,6 +160,26 @@ describe('Recap exercise card figures (06-04)', () => {
     expect(screen.queryByText(/more than|less than/)).toBeNull();
     expect(screen.queryByText(/^[+−]\d/)).toBeNull();
   });
+  it('tags the set holding a record as of its session, and no set the first time (D-04, D-09)', async () => {
+    await seedTwoSessions();
+    await openRecap('B');
+
+    expect(
+      await screen.findByRole('group', {
+        name: 'Set 2: 85 kg × 8, RIR 2, best e1RM, heaviest set',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(recapCopy.tags.bestE1rm)).toBeTruthy();
+    expect(screen.getByText(recapCopy.tags.heaviest)).toBeTruthy();
+    expect(screen.getByRole('group', { name: /^Set 1: .*, warm-up$/ })).toBeTruthy();
+
+    cleanup();
+    await openRecap('A');
+    expect(await screen.findByRole('group', { name: 'Set 1: 80 kg × 8, RIR 2' })).toBeTruthy();
+    expect(screen.queryByText(recapCopy.tags.bestE1rm)).toBeNull();
+    expect(screen.queryByText(recapCopy.tags.heaviest)).toBeNull();
+  });
+
   type Seed = { weightCentikg: number; reps: number; rirHalves: number; kind?: SetEntry['kind'] };
 
   /** One finished session of one exercise, its sets logged a minute apart. */
@@ -239,6 +259,38 @@ describe('Recap exercise card figures (06-04)', () => {
     // Value and delta both read a dash: nothing numeric is compared (D-05).
     expect(volume.textContent).toBe(`——${recapCopy.exercise.volumeCaption}`);
     expect(e1rm.textContent).toBe(`——${recapCopy.exercise.e1rmCaption}`);
+  });
+
+  it('tags the heaviest set alone when no set is e1RM-eligible, and gives an untagged row no chip', async () => {
+    await seedOne('A', A_START, '2026-11-24', BENCH, [
+      { weightCentikg: 8000, reps: 8, rirHalves: 4 },
+    ]);
+    await seedOne('B', B_START, '2026-12-01', BENCH, [
+      { weightCentikg: 6000, reps: 10, rirHalves: 6, kind: 'warmup' },
+      { weightCentikg: 9000, reps: 12, rirHalves: 0 },
+    ]);
+    await openRecap('B');
+
+    const warmUp = await screen.findByRole('group', { name: /^Set 1: .*, warm-up$/ });
+    expect(warmUp.textContent).not.toContain(recapCopy.tags.heaviest);
+    expect(
+      screen.getByRole('group', { name: 'Set 2: 90 kg × 12, RIR 0, heaviest set' }),
+    ).toBeTruthy();
+    expect(screen.getAllByText(recapCopy.tags.heaviest)).toHaveLength(1);
+    expect(screen.queryByText(recapCopy.tags.bestE1rm)).toBeNull();
+    expect(screen.getByRole('group', { name: 'Top set e1RM — kg' }).textContent).toContain('—');
+  });
+
+  it('reads Best e1RM before Heaviest set as separate chips on the second line', async () => {
+    await seedTwoSessions();
+    await openRecap('B');
+
+    const chips = await screen.findAllByText(/^(Best e1RM|Heaviest set)$/);
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      recapCopy.tags.bestE1rm,
+      recapCopy.tags.heaviest,
+    ]);
+    expect(screen.queryByText(/\bPR\b|^New$|!/)).toBeNull();
   });
 
   it('reads 0 and 0.0 and says same as when nothing changed', async () => {
