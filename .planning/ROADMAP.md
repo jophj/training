@@ -228,7 +228,7 @@ Plans:
   1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
   2. Selecting a session in History shows the same recap component, built from the same data.
   3. The recap is neutral and technical (no motivational copy).
-**Plans:** 8/9 plans executed
+**Plans:** 9/9 plans executed
 
 Plans:
 **Wave 1**
@@ -250,7 +250,7 @@ Plans:
 - [x] 06-06-PLAN.md — Wave 5: Playwright recap spec with 360px backstops, existing specs migrated
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 06-09-PLAN.md — Wave 6: Full unit and e2e gate, README screenshots, phone checklist
+- [x] 06-09-PLAN.md — Wave 6: Full unit and e2e gate, README screenshots, phone checklist
 **UI hint**: yes
 
 ## Progress
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
-| 6. Workout Recap | 8/9 | In Progress | - |
+| 6. Workout Recap | 9/9 | In Progress | - |
 
 ## Backlog
 
