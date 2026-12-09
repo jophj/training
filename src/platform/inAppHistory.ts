@@ -28,6 +28,37 @@ export function stateForNavigation(replace: boolean, extra?: unknown): Record<st
 }
 
 /**
+ * The `history.state` key that marks a recap entry as "just finished". Namespaced like `DEPTH_KEY`.
+ * It lives in `history.state`, never in the URL, so a hand-typed or shared link can never claim it,
+ * and it travels with the entry on Back and forward (Exercise history, then Back, returns to the
+ * same just-finished recap).
+ */
+export const RECAP_FROM_KEY = 'trainingRecapFrom';
+
+/**
+ * True only when the current history entry was opened by a successful Finish: `history.state` is a
+ * non-null object whose marker is exactly the string 'finish'. Any other value, a missing state or a
+ * hand-typed URL reads as false, which is the History variant of the recap.
+ */
+export function recapAfterFinish(): boolean {
+  const state: unknown = window.history.state;
+  if (typeof state !== 'object' || state === null) return false;
+  return (state as Record<string, unknown>)[RECAP_FROM_KEY] === 'finish';
+}
+
+/**
+ * The one Finish to recap navigation, shared by the Finish sheet and the stale-session dialog so the
+ * route, the `replace` and the marker cannot drift apart. It only navigates: each caller keeps its
+ * own ordering around it. Replacing keeps the live session screen out of the history stack.
+ */
+export function openFinishedRecap(
+  sessionId: string,
+  navigate: (to: string, options: { replace: true; state: Record<string, unknown> }) => void,
+): void {
+  navigate(`/history/${sessionId}`, { replace: true, state: { [RECAP_FROM_KEY]: 'finish' } });
+}
+
+/**
  * Leaves a full-screen route the way the user came: one step back when an in-app entry is behind
  * it, else to the route's parent list (`backFallback`, the same table hardware Back uses) with the
  * route replaced, so a deep link never steps out of the app.

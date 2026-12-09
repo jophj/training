@@ -132,6 +132,58 @@ describe('dispatchBack', () => {
     expect(dispatchBack({ path: '/exercises/abc', canGoBack: false })).toBe('replace-fallback');
   });
 
+  it('replaces the just-finished recap with Train, whether or not history can go back (D-13)', () => {
+    expect(dispatchBack({ path: '/history/s1', canGoBack: false, recapAfterFinish: true })).toBe(
+      'replace-train',
+    );
+    expect(dispatchBack({ path: '/history/s1', canGoBack: true, recapAfterFinish: true })).toBe(
+      'replace-train',
+    );
+  });
+
+  it('lets an open sheet, menu or edit mode close before the just-finished recap goes to Train', () => {
+    const close = vi.fn();
+    push(close);
+
+    expect(dispatchBack({ path: '/history/s1', canGoBack: true, recapAfterFinish: true })).toBe(
+      'closed',
+    );
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(dispatchBack({ path: '/history/s1', canGoBack: true, recapAfterFinish: true })).toBe(
+      'replace-train',
+    );
+  });
+
+  it('keeps the existing result for every other path when the flag is set', () => {
+    expect(dispatchBack({ path: '/history', canGoBack: false, recapAfterFinish: true })).toBe(
+      'minimize',
+    );
+    expect(dispatchBack({ path: '/history', canGoBack: true, recapAfterFinish: true })).toBe(
+      'history-back',
+    );
+    expect(dispatchBack({ path: '/exercises/x', canGoBack: false, recapAfterFinish: true })).toBe(
+      'replace-fallback',
+    );
+    expect(dispatchBack({ path: '/exercises/x', canGoBack: true, recapAfterFinish: true })).toBe(
+      'history-back',
+    );
+    expect(dispatchBack({ path: '/session', canGoBack: true, recapAfterFinish: true })).toBe(
+      'minimize',
+    );
+    expect(dispatchBack({ path: '/', canGoBack: false, recapAfterFinish: true })).toBe('minimize');
+    expect(dispatchBack({ path: '/', canGoBack: true, recapAfterFinish: true })).toBe(
+      'history-back',
+    );
+  });
+
+  it('is the History variant when the flag is absent or false (D-14)', () => {
+    expect(dispatchBack({ path: '/history/s1', canGoBack: true })).toBe('history-back');
+    expect(dispatchBack({ path: '/history/s1', canGoBack: false })).toBe('replace-fallback');
+    expect(dispatchBack({ path: '/history/s1', canGoBack: true, recapAfterFinish: false })).toBe(
+      'history-back',
+    );
+  });
+
   it('removes only its own handler through the returned function, and twice is harmless', () => {
     const first = vi.fn();
     const second = vi.fn();
@@ -231,6 +283,32 @@ describe('installBackButton', () => {
     expect(replaceTo).toHaveBeenCalledWith('/history');
     expect(back).not.toHaveBeenCalled();
     expect(minimizeApp).not.toHaveBeenCalled();
+  });
+
+  it('replaces the just-finished recap with Train on a press, reading the flag at press time', async () => {
+    isNativePlatform.mockReturnValue(true);
+    const replaceTo = vi.fn();
+    let flag = true;
+    await installBackButton(
+      () => '/history/s1',
+      replaceTo,
+      () => flag,
+    );
+    const listener = addListener.mock.calls[0]?.[1] as (event: { canGoBack: boolean }) => void;
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+    listener({ canGoBack: true });
+    expect(replaceTo).toHaveBeenCalledTimes(1);
+    expect(replaceTo).toHaveBeenCalledWith('/');
+    expect(back).not.toHaveBeenCalled();
+    expect(minimizeApp).not.toHaveBeenCalled();
+
+    // The flag is read per press: an entry without it goes back normally.
+    flag = false;
+    replaceTo.mockClear();
+    listener({ canGoBack: true });
+    expect(replaceTo).not.toHaveBeenCalled();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('sends an editor route to the saved list, and does not replace when history can go back', async () => {
