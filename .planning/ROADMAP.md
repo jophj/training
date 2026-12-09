@@ -17,6 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, an auto rest timer with a locked-screen alert, screen kept awake
 - [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
 - [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
+- [ ] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History
 
 ## Phase Details
 
@@ -219,10 +220,29 @@ Plans:
 - [x] 05-10-PLAN.md — Phase e2e (stats and exercise-history specs on E2E_PORT, 360px backstops) and the 05-MANUAL-TESTS.md phone checklist (W5)
 **UI hint**: yes
 
+### Phase 6: Workout Recap
+**Goal**: When the user finishes a workout they see a recap of that session, and opening a past session from History shows the same recap
+**Depends on**: Phase 5
+**Requirements**: TBD
+**Success Criteria** (what must be TRUE):
+  1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
+  2. Selecting a session in History shows the same recap component, built from the same data.
+  3. The recap is neutral and technical (no motivational copy).
+**Plans:** 6 plans
+
+Plans:
+- [ ] 06-01-PLAN.md — Wave 1: History opens the read-only recap (figures, exercises, set rows, history links); editing behind "Edit session"; recap copy catalog
+- [ ] 06-02-PLAN.md — Wave 2: Finish lands on the just-finished recap; Done, back arrow and Android Back go to Train; discard unchanged
+- [ ] 06-03-PLAN.md — Wave 2: Session comparison line as of that session, average RIR, bodyweight note
+- [ ] 06-05-PLAN.md — Wave 2: Hard sets per muscle group card (shared Phase 5 bar row)
+- [ ] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline, record tags
+- [ ] 06-06-PLAN.md — Wave 4: Playwright recap spec with 360px backstops, existing specs migrated, screenshots, phone checklist
+**UI hint**: yes
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -231,6 +251,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
+| 6. Workout Recap | 0/0 | Not started | - |
 
 ## Backlog
 
