@@ -22,7 +22,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** Logging a set mid-workout is fast and one-handed, and the app always shows what you did last time and how much volume is left to match or beat it.
-**Current focus:** Deferred verification of Phases 3–5 (Phases 1, 2 and 6 complete)
+**Current focus:** All six phases complete; close the milestone (`/gsd-complete-milestone`). Human device checks for Phases 2–5 are recorded user-asserted, not observed.
 
 ## Current Position
 
@@ -78,6 +78,7 @@ None yet.
 - [Phase 1]: Capacitor 9.0.0 is days old. Fall back to 8.x if needed plugins (local-notifications, keep-awake, filesystem, share) are not compatible.
 - [Phase 2]: The wheel picker is the highest UX risk. Spike on a physical phone before building the live-workout screen.
 - [Phase 3]: Android 14+ exact-alarm rules may affect rest-end notification timing.
+- [Phase 5]: Open review warnings (05-REVIEW-DISPOSITION.md): WR-01 bodyweight is still plumbed as a dated entry list although it is now one Settings value; WR-02 the session link built in `ExerciseSessionCard.tsx` uses `encodeURIComponent` but `SessionDetail` reads the param undecoded (only imported ids with reserved characters are affected). Playwright e2e for `stats.spec.ts` and `exercise-history.spec.ts` was not re-run after later changes.
 - [Phase 6]: Open review findings: WR-01 (comparison link aria-label hides the deltas from TalkBack) and WR-02 (Best e1RM tag ignores imported sessions with a non-calendar localDate); UI review also flags a mid-date wrap at 360px. See 06-REVIEW-DISPOSITION.md and 06-UI-REVIEW.md.
 - [Phase 1]: Open review findings (01-REVIEW-DISPOSITION.md): WR-01 same-day backup truncated before write (a killed write loses that day's backup), WR-04 import accepts several active sessions; security T-01-39 (import race with a second tab) and T-01-33 need re-acceptance or a fix (01-SECURITY.md).
 
@@ -126,4 +127,3 @@ Resume file: None
 | 02 | verification_deferred_human (02-12 haptics installed 2026-12-05) | /gsd-verify-work 02 |
 | 03 | verification_deferred_human (03-11 installed 2026-12-05; rest alert since replaced by count-up timer, quick 261205-d6m) | /gsd-verify-work 03 |
 | 04 | verification_deferred_human | /gsd-verify-work 04 |
-| 05 | verification_deferred_human | /gsd-verify-work 05 |

@@ -17,6 +17,8 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 - ✓ Export and import all data as versioned JSON, validated and applied in one transaction, plus an automatic rolling backup on Android — Phase 1
 - ✓ A single web codebase, packaged as a signed, sideloaded Android APK with Capacitor (the device of record) and also installable as a PWA — Phase 1
 - ✓ Workout recap: Finish opens a recap of the session (figures, comparison with the last same-label session, per-exercise figures with record tags, hard sets per muscle group, average RIR), and opening a past session from History shows the same recap — Phase 6
+- ✓ Stats tab (technical only): weekly volume over 4w / 12w / 6m / 1y with the change against the average, estimated 1RM per lift (Epley, RIR-adjusted) with best set and trend, hard sets and volume per muscle group (RIR ≤ 3, threshold configurable), average RIR per session as a trend, and attendance (sessions per week, weeks at target, longest gap, 12-week training-day calendar, current week against a configurable weekly target) — Phase 5
+- ✓ Per-exercise history page: every past session of an exercise with all its sets, e1RM trend and best sets, reachable from Stats and from a past session — Phase 5
 
 ### Active
 
@@ -46,13 +48,6 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 **History**
 - [ ] Browse past sessions and edit or delete them (fix mistakes).
-
-**Stats** (technical only)
-- [ ] Weekly volume over selectable ranges (4w / 12w / 6m / 1y), with the change against the average.
-- [ ] Estimated 1RM per lift (Epley, RIR-adjusted) with best set, change and trend.
-- [ ] Hard sets per week per muscle group (RIR ≤ 3).
-- [ ] Average RIR per session, as a trend.
-- [ ] Attendance: sessions per week, weeks at target, longest gap, a training-day calendar for the last 12 weeks, and the current week against a configurable weekly target.
 
 **Platform & data**
 
@@ -129,4 +124,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 2*
+*Last updated: 2026-12-09 after Phase 5*
