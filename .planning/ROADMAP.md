@@ -231,14 +231,25 @@ Plans:
 **Plans:** 9 plans
 
 Plans:
+**Wave 1**
 - [ ] 06-01-PLAN.md — Wave 1: History opens the read-only recap (figures, exercises, set rows, history links); editing behind "Edit session"; recap copy catalog
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-02-PLAN.md — Wave 2: Finish lands on the just-finished recap; Done, back arrow and Android Back go to Train; discard unchanged
 - [ ] 06-03-PLAN.md — Wave 2: Session comparison line as of that session
 - [ ] 06-05-PLAN.md — Wave 2: Hard sets per muscle group card (shared Phase 5 bar row)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 06-07-PLAN.md — Wave 4: Record tags as of the session (Best e1RM, Heaviest set)
 - [ ] 06-08-PLAN.md — Wave 4: Average RIR row with the baseline's value, bodyweight note
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 06-06-PLAN.md — Wave 5: Playwright recap spec with 360px backstops, existing specs migrated
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 06-09-PLAN.md — Wave 6: Full unit and e2e gate, README screenshots, phone checklist
 **UI hint**: yes
 

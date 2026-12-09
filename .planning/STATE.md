@@ -1,17 +1,17 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 5
-current_phase_name: Stats & attendance
+current_phase: 6
+current_phase_name: Workout Recap
 status: awaiting_human_verification
-stopped_at: Phase 6 context gathered
-last_updated: "2026-12-09T10:46:36.900Z"
+stopped_at: Phase 6 UI-SPEC approved
+last_updated: "2026-12-09T15:14:02.760Z"
 last_activity: 2026-12-07
 last_activity_desc: Phase 05 verified (human_needed)
-state_head: 6e78a568b010b28955a04f5c7a6140c47d765e6f
+state_head: 6767abab389feeecf70df604fb9d4f29615151f6
 progress:
   total_phases: 6
   completed_phases: 0
-  total_plans: 59
+  total_plans: 68
   completed_plans: 59
   percent: 0
 ---
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-04)
 
 ## Current Position
 
-Phase: 5 (Stats & attendance) — EXECUTED, verification human_needed
+Phase: 6 (Workout Recap) — READY TO EXECUTE
 Plan: 57 of 59 executed (02-12 haptics install and 03-11 notifications/keep-awake install wait at a blocking-human package check)
 Status: Awaiting human verification (see Deferred Verification below)
 Last activity: 2026-12-07 - Completed quick task 261207-ec7: Workout plan import/export + downloadable AI skill
@@ -109,9 +109,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-09T10:46:36.584Z
-Stopped at: Phase 6 context gathered
-Resume file: .planning/phases/06-workout-recap/06-CONTEXT.md
+Last session: 2026-12-09T11:55:26.399Z
+Stopped at: Phase 6 UI-SPEC approved
+Resume file: .planning/phases/06-workout-recap/06-UI-SPEC.md
 
 ## Deferred Verification
 
