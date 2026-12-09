@@ -1,86 +1,86 @@
 ---
 phase: 05-stats-attendance
-verified: 2026-12-05T06:10:00Z
-status: human_needed
-score: 5/5 must-haves verified
+verified: 2026-12-09T23:30:00Z
+status: passed
+score: 5/5 roadmap success criteria verified (all 9 requirement IDs satisfied; 0 failed; 2 warnings and 9 info open in review)
 covered_files:
-  - .planning/phases/05-stats-attendance/05-01-PLAN.md
-  - .planning/phases/05-stats-attendance/05-01-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-02-PLAN.md
-  - .planning/phases/05-stats-attendance/05-02-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-03-PLAN.md
-  - .planning/phases/05-stats-attendance/05-03-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-04-PLAN.md
-  - .planning/phases/05-stats-attendance/05-04-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-05-PLAN.md
-  - .planning/phases/05-stats-attendance/05-05-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-06-PLAN.md
-  - .planning/phases/05-stats-attendance/05-06-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-07-PLAN.md
-  - .planning/phases/05-stats-attendance/05-07-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-08-PLAN.md
-  - .planning/phases/05-stats-attendance/05-08-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-09-PLAN.md
-  - .planning/phases/05-stats-attendance/05-09-SUMMARY.md
-  - .planning/phases/05-stats-attendance/05-10-PLAN.md
-  - .planning/phases/05-stats-attendance/05-10-SUMMARY.md
-  - e2e/exercise-history.spec.ts
-  - e2e/stats.spec.ts
-  - src/app/commands/statsSettings.ts
-  - src/db/exerciseHistoryRepo.ts
-  - src/db/settingsRepo.ts
-  - src/db/statsRepo.ts
-  - src/domain/stats/attendance.ts
-  - src/domain/stats/avgRir.ts
-  - src/domain/stats/e1rm.ts
-  - src/domain/stats/e1rmLifts.ts
-  - src/domain/stats/exerciseHistory.ts
-  - src/domain/stats/hardSets.ts
-  - src/domain/stats/statsBase.ts
-  - src/domain/stats/weeklyVolume.ts
-  - src/domain/stats/weeks.ts
-  - src/ui/copy/exerciseHistory.ts
-  - src/ui/copy/stats.ts
-  - src/ui/screens/ExerciseHistory.tsx
-  - src/ui/screens/Stats.tsx
-covered_digest: "v4:sha256:5c5709d7cfd292c19e1110b68839491188c0d8a4b5267ce539d2d0b6274a6979"
+  - ".planning/phases/05-stats-attendance/05-01-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-01-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-02-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-02-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-03-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-03-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-04-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-04-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-05-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-05-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-06-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-06-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-07-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-07-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-08-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-08-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-09-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-09-SUMMARY.md"
+  - ".planning/phases/05-stats-attendance/05-10-PLAN.md"
+  - ".planning/phases/05-stats-attendance/05-10-SUMMARY.md"
+  - "e2e/exercise-history.spec.ts"
+  - "e2e/stats.spec.ts"
+  - "src/app/commands/statsSettings.ts"
+  - "src/db/exerciseHistoryRepo.ts"
+  - "src/db/settingsRepo.ts"
+  - "src/db/statsRepo.ts"
+  - "src/domain/stats/attendance.ts"
+  - "src/domain/stats/avgRir.ts"
+  - "src/domain/stats/e1rm.ts"
+  - "src/domain/stats/e1rmLifts.ts"
+  - "src/domain/stats/exerciseHistory.ts"
+  - "src/domain/stats/hardSets.ts"
+  - "src/domain/stats/statsBase.ts"
+  - "src/domain/stats/weeklyVolume.ts"
+  - "src/domain/stats/weeks.ts"
+  - "src/ui/copy/exerciseHistory.ts"
+  - "src/ui/copy/stats.ts"
+  - "src/ui/screens/ExerciseHistory.tsx"
+  - "src/ui/screens/Stats.tsx"
+covered_digest: "v4:sha256:e79f1e6076c7e7e2b3b6b11d4cb96bef50c7b7fb9cd8bd7d327d084043e612e9"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: "05-MANUAL-TESTS 1.1 and 1.2: scrub the weekly bars at 12w and 1y with one thumb (vertical swipe must still scroll); check sparkline, RIR chart and trend chart shapes"
-    expected: "Selected week and readout follow the finger, last bar reads 'This week so far', dots are round, axis labels align"
-    why_human: "Touch scrubbing next to vertical scroll and rendered geometry need the real phone; a browser cannot show them"
-  - test: "05-MANUAL-TESTS 2.1 and 2.2: TalkBack through Stats (range radio group, chart names, Select week slider, muscle rows, attendance figures, saved-setting announcement spoken once, long RIR chart name)"
-    expected: "Every chart and group reads its name once and in order"
-    why_human: "Screen reader output cannot be asserted from the codebase or Playwright"
-  - test: "05-MANUAL-TESTS 3.1: 1y range with about 150 sessions, timed in chrome://inspect"
-    expected: "Figures appear within about 1 second of tapping 1y (decision item if slower, D-19)"
-    why_human: "Real device load time on the OnePlus 7 Pro with a year of data"
-  - test: "05-MANUAL-TESTS 4.1 and 4.2: leave Stats open across local midnight; resume the app on a new day"
-    expected: "Current week, 'this week' axis label and the calendar today outline move to the new day without a reload"
-    why_human: "Real midnight rollover and Android resume (useToday appStateChange path) cannot be exercised without the native app and clock changes"
-  - test: "05-MANUAL-TESTS 5.1 to 5.3: hardware Back on the sheets, exercise page (from Stats and from History), and after a force stop on Stats and on an exercise page"
-    expected: "Sheets close without saving; exercise page returns to Stats or session detail; cold-started exercise page lands on Stats; the app stays open"
-    why_human: "Android hardware Back and force stop need the Capacitor app on the phone"
-  - test: "05-MANUAL-TESTS 6.1 to 6.4: settings survive a force stop, appear in the rolling backup file, range resets to 12w, scroll restores after a tab round trip"
-    expected: "Target 4 and threshold RIR 3.5 persist and are in the backup file (weeklySessionTarget, hardSetMaxRirHalves = 7); range back to 12w after force stop"
-    why_human: "Force stop and the on-device backup folder need the phone"
-  - test: "05-MANUAL-TESTS 7.1 and 7.2: largest system font at 360 dp; one-handed reach of rows and buttons"
-    expected: "No overlap, clipping or sideways scroll; 48 px targets comfortable"
-    why_human: "Real font scaling and thumb reach; the 360 px Playwright backstop covers width only"
-  - test: "05-MANUAL-TESTS 8.1: reach the weekly target and set a new best e1RM, then read Stats and the exercise page"
-    expected: "Numbers change only; no wording, colour, icon or badge celebrates"
-    why_human: "Final tone judgment by the owner on live data (the automated copy guard passes)"
+re_verification:
+  previous_status: human_needed
+  previous_score: 5/5
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+  human_items_resolved: "All eight human_verification items of the 2026-12-05 report are recorded as pass in 05-UAT.md (status complete, 8/8, updated 2026-12-07). Caveat: 05-UAT.md marks every one 'user-asserted (all remaining items assumed pass by user on 2026-12-07, not individually observed)'. The caller instructed that they be treated as resolved; they are, but they carry that provenance."
+advisory:
+  - finding: "WR-01 (05-REVIEW.md, disposition open): bodyweight is still plumbed as a dated entry list (StatsInput.bodyweights and ExerciseHistoryInput.bodyweights stay Bodyweight[], every session runs bodyweightOnOrBefore) although Settings now holds one value"
+    category: other
+    reason: "Leftover generality after the quick task that made bodyweight one Settings value. Read in statsRepo.ts, exerciseHistoryRepo.ts, comparisonRepo.ts:91 and bodyweight.ts:36-66: the figures are correct (the single 'setting' entry at measuredAt 0 resolves for every session). It costs a sort, a formatter lookup and a try/catch per session and decides nothing. It does not defeat any phase truth."
+    evidence_status: "code read; unit suites green"
+  - finding: "WR-02 (05-REVIEW.md, disposition open): ExerciseSessionCard links to a session with encodeURIComponent(session.id) but SessionDetail reads the id back unescaped"
+    category: other
+    reason: "Only an imported backup can hold an id with a reserved character (app ids are ULIDs), and the result is the 'session no longer exists' state on that one link. No success criterion depends on it."
+    evidence_status: "review finding, cited from 05-REVIEW.md; not reproduced"
 ---
 
 # Phase 5: Stats & Attendance Verification Report
 
 **Phase Goal:** User sees neutral, technical stats derived from logged sets (weekly volume, e1RM per lift, hard sets and volume per muscle group, average RIR, attendance against a weekly target) and a per-exercise history
-**Verified:** 2026-12-05T06:10:00Z
-**Status:** human_needed
-**Re-verification:** No, initial verification
+**Verified:** 2026-12-09T23:30:00Z
+**Status:** passed
+**Re-verification:** Yes. The 2026-12-05 report went stale: later work (Phase 06 recap, quick tasks that made bodyweight one Settings value and removed the rest settings, and `Session.durationSeconds`) changed `e2e/exercise-history.spec.ts`, `e2e/stats.spec.ts`, `src/db/exerciseHistoryRepo.ts`, `src/db/settingsRepo.ts`, `src/db/statsRepo.ts` and `src/domain/stats/avgRir.ts`. Every truth below was judged against the code as it is now.
 
-All five roadmap success criteria hold in the code and under automated test. The only open items are the phone-only checks in 05-MANUAL-TESTS.md, which a browser cannot prove. There are no gaps and no blockers. Phase 2's 02-12 and Phase 3's 03-11 (native plugin installs) are pending human approval and are not Phase 5 gaps.
+All five roadmap success criteria hold in the current code and under the current unit suite. The eight phone checks of the previous report are recorded pass in 05-UAT.md as user-asserted. No gaps and no blockers. Two review warnings stay open and are advisory only.
+
+## What changed since the previous report
+
+| File | Change (commit) | Effect on a Phase 5 truth |
+|------|-----------------|---------------------------|
+| `src/db/statsRepo.ts`, `src/db/exerciseHistoryRepo.ts` | Bodyweights now come from `loadBodyweights(database)`, which wraps the one Settings value as zero or one entry (9fe1ed2) | None. Bodyweight-load e1RM and volume still resolve a bodyweight for every session; "not set" shows when the setting is empty. Warning WR-01 (leftover list plumbing). |
+| `src/db/settingsRepo.ts` | Rest settings removed (1b60625); `bodyweightCentikg` reader added (9fe1ed2). `StatsSettings`, defaults 3 and 6, and range-validated readers are intact | None. Target 1..14 default 3, threshold 0..10 half-RIR default 6 (RIR 3), junk values fall back to default. |
+| `src/domain/stats/avgRir.ts` | Exported `meanRirTenths` shared with the recap (5bad876) | None. `sessionMeans` still gives one point per session over countable sets (warm-ups and 0-rep sets out), and `meanOfMeansTenths` rounds half up once with BigInt fractions. Review IN-01 notes the formula is duplicated, not wrong. |
+| `e2e/stats.spec.ts`, `e2e/exercise-history.spec.ts` | Migrated to the recap flow (b6c3258) | Spec files only. Playwright was not re-run this round (see Spot-Checks). |
 
 ## Goal Achievement
 
@@ -88,97 +88,90 @@ All five roadmap success criteria hold in the code and under automated test. The
 
 | # | Truth (ROADMAP success criterion) | Status | Evidence |
 |---|-----------------------------------|--------|----------|
-| 1 | Weekly volume over 4w / 12w / 6m / 1y, this week's change against the range average (partial current week excluded), and weekly volume per muscle group | VERIFIED | `src/domain/stats/weeks.ts:105` `RANGE_WEEKS` = 4/12/26/52; `resolveRange` builds `completeWeeks` without the current week. `weeklyVolume.ts:30-52` averages only `range.completeWeeks` and returns `changePct` from rounded figures; zero weeks seeded in `centiByWeek`. `hardSets.ts` `muscleFigures` gives per-group weekly volume (`volumeKg`) over complete weeks. Wired: `Stats.tsx` renders `WeeklyVolumeCard` (bars, change line) and `MuscleGroupCard` (Volume segment) from `useStats`. e2e `stats.spec.ts` "import a 9-week history" and "4w range" pass. |
-| 2 | e1RM per lift (Epley on reps + RIR; r=1 gives the weight; sets above 10 effective reps and warm-ups excluded) with best set, change and trend, and a per-exercise history with every past set, best sets and e1RM trend | VERIFIED | `e1rm.ts:14-27` `e1rmEligible` excludes warm-ups, 0 reps and `2*reps+rirHalves > 20`; `e1rmTenths` returns the load when r=1, else load*(60+2r)/60 in integers. `e1rm.test.ts` pins 82.5 kg x 8 RIR 1 = 107.3 and 100 kg x 1 RIR 0 = 100.0. `e1rmLifts.ts` gives best, first, latest per lift; `E1rmCard` shows best set, change vs first, sparkline, and links to `/exercises/:id`. `exerciseHistoryRepo.ts` reads every finished set of the exercise via `[exerciseId+loggedAt]`; `ExerciseHistory.tsx` renders `ExerciseTrendCard`, `BestSetsCard`, all sessions with paging. Route registered in `App.tsx:67`; History exercise menu links to it (`SessionDetail.tsx:266`). e2e `exercise-history.spec.ts` (2 tests) pass. |
-| 3 | Hard sets per week per muscle group, average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts | VERIFIED | `hardSets.ts` `isHardSet` = countable working set with `rirHalves <= max`; default `HARD_SET_MAX_RIR_HALVES_DEFAULT = 6` (RIR 3) in `settingsRepo.ts:76`. `MuscleGroupCard` calls `muscleFigures(base, settings.hardSetMaxRirHalves)` in `useMemo`, so a saved threshold recomputes in memory; `StatsSettingSheets.tsx` writes via `setHardSetThreshold` and requests a backup on 'saved'. `avgRir.ts` gives one point per session (warm-ups and 0-rep sets out), shown by `AvgRirCard` with `TrendLine`. e2e "the threshold ... update the figures at once" passes. |
-| 4 | Average sessions per week, weeks at target, longest gap (including the open gap), 12-week training-day calendar, current week against a configurable target; every finished session counts | VERIFIED | `attendance.ts`: `perWeekTenths` and `atTarget` over complete weeks; `longestGap` starts from the newest date before the range and ends with `gapDays(last, today)` (open gap); `calendar` is always 12 weeks; every finished session counted, two on one day counted twice (tests at `attendance.test.ts:68,182`); active sessions never in the loader (`status === 'finished'` filter in `statsRepo.ts`). Target 1..14, default 3, stored via `setWeeklySessionTarget` (NaN refused, `statsSettings.ts`). `AttendanceCard` renders all figures, `TrainingCalendar` and the target button. e2e "two sessions logged on one day" and "target from Settings" pass. |
-| 5 | Weeks follow the frozen local date at session start (midnight, DST, ISO week 53), zero weeks show as zero, and editing or deleting a past session updates every stat | VERIFIED | Week algebra is on UTC day numbers from `session.localDate` strings (`weeks.ts` header, `dayNumber`/`weekStart`), never local Date getters. Tests in `weeks.test.ts` cover DST (`:71`), 52-week 1y across W53 (`:148`), and a Sunday 23:50 session whose sets run past midnight (`:234`). Dense weeks keep empty weeks at 0 (`denseWeeks`, `centiByWeek` init). `useStats` uses `useLiveQuery` over `loadStatsInput`, and `useToday` re-reads at midnight, on visibility and on native resume. e2e "editing a set and deleting a session in History change Stats and the exercise page" passes. |
+| 1 | Weekly volume over 4w / 12w / 6m / 1y, this week's change against the range average (partial current week excluded), and weekly volume per muscle group | VERIFIED | `weeks.ts` defines the four ranges and `resolveRange` builds `completeWeeks` without the current week; `weeklyVolume.ts` averages only complete weeks; `hardSets.ts` `muscleFigures` gives per-group volume. `Stats.tsx:70-78` renders `WeeklyVolumeCard` and `MuscleGroupCard` from the live base. Unit suites `weeklyVolume.test.ts`, `weeks.test.ts`, `hardSets.test.ts` and the card tests pass in this run's targeted vitest (28 files, 581 tests). |
+| 2 | e1RM per lift (Epley on reps + RIR; r=1 gives the weight; sets above 10 effective reps and warm-ups excluded) with best set, change and trend, and a per-exercise history with every past set, best sets and e1RM trend | VERIFIED | `e1rm.ts:14-27` read: `e1rmEligible` = not warm-up, reps >= 1, `2*reps + rirHalves <= 20`; `e1rmTenths` returns the load at r=1, else `load*(60+twice)/60` in integers. `E1rmCard` is rendered at `Stats.tsx:75` and links to `/exercises/:exerciseId`; the route is registered at `src/ui/App.tsx:70` (`ExerciseHistory`). `exerciseHistoryRepo.ts` read in full: one `[exerciseId+loggedAt]` range read, finished sessions only, sets in set order, bodyweights from the Settings value. `exerciseHistoryPage.test.tsx` and `exerciseHistory.test.ts` pass. |
+| 3 | Hard sets per week per muscle group, average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts | VERIFIED | `settingsRepo.ts` read: `HARD_SET_MAX_RIR_HALVES_DEFAULT = 6`, validated reader. `MuscleGroupCard` takes `settings` and recomputes via `muscleFigures(base, settings.hardSetMaxRirHalves)`. `avgRir.ts` read in full (one point per session, countable sets only); `AvgRirCard.tsx:25` folds it from the base. `settingsCards.test.tsx`, `trendCards.test.tsx`, `avgRir.test.ts` pass. |
+| 4 | Average sessions per week, weeks at target, longest gap (including the open gap), 12-week training-day calendar, current week against a configurable target; every finished session counts | VERIFIED | `attendance.ts` unchanged since the previous report; `AttendanceCard` rendered at `Stats.tsx:78` with `settings`. Only `status === 'finished'` and validly dated sessions enter (`statsRepo.ts:9-11`). `attendance.test.ts` passes. Target 1..14, default 3, read by `readWeeklySessionTarget`. |
+| 5 | Weeks follow the frozen local date at session start (midnight, DST, ISO week 53), zero weeks show as zero, and editing or deleting a past session updates every stat | VERIFIED | Week algebra is on `localDate` strings and UTC day numbers (`weeks.ts`, `isValidYmd` used by `statsRepo.ts`); `loadStatsInput` runs in one read transaction over `sessions`, `sets`, `exercises` and `settings`, and `useStats` re-reads it through `useLiveQuery`, so History edits and deletes flow through. `weeks.test.ts` covers DST, week 53 and a session crossing midnight; passes. |
 
-**Score:** 5/5 truths verified (0 present, behavior-unverified). The on-device midnight and resume paths are also routed to human verification below as device-only evidence, not as unverified truths: the domain behavior is covered by tests.
+**Score:** 5/5 truths verified (0 present, behavior-unverified). No truth is a state-transition or cleanup invariant that lacked a test; the live-update path is covered by `statsScreen.test.tsx` and the e2e spec (not re-run, see below).
 
 ### Requirements Coverage
 
-Every ID in the phase requirement list appears in at least one PLAN `requirements:` field and in REQUIREMENTS.md (checked `[x]`, traceability "Phase 5 / Complete"). No orphaned Phase 5 IDs.
+Every ID in the phase requirement list appears in at least one PLAN `requirements:` field (05-01 STAT-01; 05-02 STAT-04, STAT-08; 05-03 HIST-03; 05-04 and 05-05 STAT-01; 05-06 HIST-03, STAT-02; 05-07 HIST-03; 05-08 STAT-02, STAT-06; 05-09 STAT-03, 04, 05, 07, 08; 05-10 all nine) and in REQUIREMENTS.md (checked `[x]`, traceability "Phase 5 / Complete", lines 156-164). No orphaned Phase 5 IDs.
 
-| Requirement | Source Plan(s) | Description | Status | Evidence |
-|-------------|----------------|-------------|--------|----------|
-| STAT-01 | 05-01, 05-04, 05-05, 05-10 | Weekly volume 4w/12w/6m/1y, change vs range average, partial week excluded | SATISFIED | Truth 1 |
-| STAT-02 | 05-06, 05-08, 05-10 | e1RM per lift, Epley on reps + RIR, best, change, trend | SATISFIED | Truth 2 |
-| STAT-03 | 05-09, 05-10 | Hard sets per week per muscle group | SATISFIED | Truth 3, `hardSets.ts` |
-| STAT-04 | 05-02, 05-09, 05-10 | Configurable hard-set RIR threshold (default 3) | SATISFIED | `settingsRepo.ts`, `statsSettings.ts`, `ThresholdSheet`, e2e threshold test |
-| STAT-05 | 05-09, 05-10 | Weekly volume per muscle group | SATISFIED | `muscleFigures` `volumeKg`, `MuscleGroupCard` Volume segment |
-| STAT-06 | 05-08, 05-10 | Average RIR per session as a trend | SATISFIED | `avgRir.ts`, `AvgRirCard`, `TrendLine` |
-| STAT-07 | 05-09, 05-10 | Attendance figures, 12-week calendar, this week vs target | SATISFIED | `attendance.ts`, `AttendanceCard`, `TrainingCalendar` |
-| STAT-08 | 05-02, 05-09, 05-10 | Configurable weekly target; every finished session counts | SATISFIED | `setWeeklySessionTarget`, `TargetSheet`, `StatsSettingsSection` in Settings, attendance fold |
-| HIST-03 | 05-03, 05-06, 05-07, 05-10 | Per-exercise history: every past set, best sets, e1RM trend | SATISFIED | Truth 2, `ExerciseHistory.tsx` |
+| Requirement | Source Plan(s) | Status | Evidence |
+|-------------|----------------|--------|----------|
+| STAT-01 | 05-01, 05-04, 05-05, 05-10 | SATISFIED | Truth 1 |
+| STAT-02 | 05-06, 05-08, 05-10 | SATISFIED | Truth 2 |
+| STAT-03 | 05-09, 05-10 | SATISFIED | Truth 3, `hardSets.ts` |
+| STAT-04 | 05-02, 05-09, 05-10 | SATISFIED | `settingsRepo.ts` threshold reader, `statsSettings.ts`, `settingsCards.test.tsx` |
+| STAT-05 | 05-09, 05-10 | SATISFIED | `muscleFigures` volume, `MuscleGroupCard` |
+| STAT-06 | 05-08, 05-10 | SATISFIED | `avgRir.ts`, `AvgRirCard` |
+| STAT-07 | 05-09, 05-10 | SATISFIED | Truth 4 |
+| STAT-08 | 05-02, 05-09, 05-10 | SATISFIED | `readWeeklySessionTarget`, `statsSettings.ts`, attendance fold |
+| HIST-03 | 05-03, 05-06, 05-07, 05-10 | SATISFIED | Truth 2, `ExerciseHistory.tsx`, `exerciseHistoryRepo.ts` |
 
 ### Required Artifacts and Key Links
 
 | Artifact / Link | Status | Details |
 |-----------------|--------|---------|
-| `src/domain/stats/*` (weeks, statsBase, weeklyVolume, e1rm, e1rmLifts, e1rmSeries, hardSets, muscleGroups, avgRir, attendance, exerciseHistory) | VERIFIED | Substantive pure folds with co-located tests; not stubs |
-| `src/db/statsRepo.ts`, `src/db/exerciseHistoryRepo.ts` | VERIFIED | Read-only Dexie transactions; real queries, no static returns |
-| `src/ui/hooks/useStats.ts` -> `loadStatsInput` -> `prepareStats` -> cards | WIRED | `useLiveQuery` -> `useMemo` fold -> `Stats.tsx` cards |
-| `Stats.tsx` -> `WeeklyVolumeCard`, `E1rmCard`, `MuscleGroupCard`, `AvgRirCard`, `AttendanceCard` | WIRED | All five rendered from the live base and settings |
-| `E1rmCard` row -> `#/exercises/:exerciseId` -> `ExerciseHistory` | WIRED | `exerciseHistoryPath`, route in `App.tsx:67`, History menu link `SessionDetail.tsx:266` |
-| `StatsSettingSheets` -> `setWeeklySessionTarget` / `setHardSetThreshold` -> `settings` rows -> `useStatsSettings` -> cards; `requestBackup('settings-change')` | WIRED | Settings travel in export and rolling backup as plain settings rows (`serialize.ts:144`) |
-| `useToday` -> `useStats` | WIRED | Midnight timer, visibilitychange and native `appStateChange` |
+| `src/domain/stats/*` folds with co-located tests | VERIFIED | All present; targeted suite passes |
+| `src/db/statsRepo.ts`, `src/db/exerciseHistoryRepo.ts` | VERIFIED | Read-only Dexie transactions with real queries; bodyweight from the Settings value through `loadBodyweights` |
+| `Stats.tsx` -> `WeeklyVolumeCard`, `E1rmCard`, `MuscleGroupCard`, `AvgRirCard`, `AttendanceCard` | WIRED | `Stats.tsx:70-78` |
+| `E1rmCard` -> `/exercises/:exerciseId` -> `ExerciseHistory` | WIRED | `src/ui/App.tsx:70`, `ui/stats/routes.ts`, `E1rmCard.tsx`, `SessionDetail.tsx` menu link |
+| Stats settings -> `settings` rows -> cards | WIRED | `loadStatsSettings` and the validated readers in `settingsRepo.ts`; plain settings rows travel in backups |
 
-Data-flow (Level 4): every card value traces to `loadStatsInput` or `loadExerciseHistory` Dexie reads; no hardcoded or empty props at call sites. Status FLOWING.
+Data-flow (Level 4): every card value traces to `loadStatsInput` or `loadExerciseHistory` Dexie reads; no hardcoded or empty props. FLOWING.
 
 ### Behavioral Spot-Checks and Test Runs
 
 | Check | Command | Result | Status |
 |-------|---------|--------|--------|
-| Lint, types, unit tests | `npm run check` | biome clean (338 files), tsc clean, 115 files, 1691 passed, 1 skipped | PASS |
-| Build (includes copy guard) | `npm run build` | exit 0, PWA generated; run again after e2e so dist/ is the normal build | PASS |
-| Browser e2e | `E2E_PORT=4177 npm run test:e2e` (port 4177 free beforehand) | 24 passed (1.8m), including 6 stats.spec and 2 exercise-history.spec tests | PASS |
-| Epley hand check | `e1rm.test.ts`: 8250 centikg x 8 reps RIR 1 -> 1073 tenths | 82.5 x (1 + 9/30) = 107.25 -> 107.3 | PASS |
+| Phase 5 unit and component suites | `npx vitest run src/domain/stats src/db/statsRepo src/db/exerciseHistoryRepo src/db/settingsRepo src/ui/stats src/ui/screens/Stats src/ui/screens/ExerciseHistory src/ui/copy src/app/commands/statsSettings` (this run) | 28 files, 581 tests passed | PASS |
+| Types | `npx tsc --noEmit` (orchestrator, 2026-12-09) | exit 0 | PASS |
+| Full unit suite | `npx vitest run` (orchestrator, 2026-12-09) | 135 files, 1931 tests passed on the second full run. First run had 2 load-related 5000 ms timeouts in `startFlow.test.tsx` and one other file; `startFlow` passes alone 13/13. | PASS (with note) |
+| Browser e2e | not run this round | `e2e/stats.spec.ts` and `e2e/exercise-history.spec.ts` were edited by the recap migration (b6c3258) and were not re-executed | NOT RUN |
+
+The unrun e2e is not counted as a gap: the unit and component suites cover each truth, and the e2e files only changed to follow the recap flow. It is the one piece of automated evidence from the previous report (24 passed on 2026-12-05) that is now stale.
 
 ### Probe Execution
 
 No probes declared by the phase plans. SKIPPED.
 
-### Tone Check (no motivational copy)
+### Tone Check (no motivational copy, kg only, RIR never RPE)
 
-- `src/ui/copy/stats.ts`, `exerciseHistory.ts`, `muscleGroups.ts`, `settings.ts` read in full or grepped: no exclamation marks, emoji, praise, streak, badge, record or personal-best wording. The only matches are the header comments that forbid them.
-- The copy guard (`src/ui/copy/copy.test.ts`) globs every `src/ui/copy/*.ts` and scans `src/**/*.tsx` attribute literals; it passes and runs inside `npm run build`.
-- Delta figures render in `fg` whatever the sign; the e1RM row, the weekly target (`3 of 3`) and the best set change only as numbers (see doc comments in `WeeklyVolumeCard`, `E1rmCard`, `AttendanceCard`). Units are kg and RIR only; no RPE in Stats copy.
-- Visual tone (colour, highlight) on live data is item 8.1 below.
-
-### Review Findings
-
-05-REVIEW.md listed 0 critical findings and 8 warnings/info items; 05-REVIEW-FIX.md reports all 8 fixed (WR-01..04, IN-01..04) with commits 1288f30 through b72063a, all present in `git log`. The changes are in the tree and covered by the passing check run. One note from the fix report is addressed by commit d85f1c5 (`perWeekName` singular for a whole 1).
+- `grep -iE "RPE"` over `src/ui/copy/stats.ts`, `exerciseHistory.ts`, `src/ui/stats` and `src/domain/stats`: no match.
+- No TBD, FIXME, XXX, TODO or HACK in the phase's domain, repo, UI, copy or e2e files (grep returned nothing).
+- The copy guard `src/ui/copy/copy.test.ts` is part of the passing targeted run.
 
 ### Anti-Patterns Found
 
-None. No TBD, FIXME, XXX, TODO or HACK in the phase's source, copy or e2e files. No empty implementations flowing to the UI.
+None blocking. No debt markers, no empty implementations flowing to the UI.
 
-### Advisory (non-blocking)
+### Review, Security and UI Gates (this run)
 
-- The e2e Stats card reads compare rendered text against figures computed by the same domain functions (for example `weeklyVolume(base)`), so those assertions alone are circular. The independence comes from the hand-computed expectations in the domain unit tests (`e1rm.test.ts`, `weeklyVolume.test.ts`, `attendance.test.ts`, `weeks.test.ts`), which pass. Not a gap.
-- The roadmap marks Phase 5 `Mode: mvp`, but the goal is not written as an "As a ..., I want ..., so that ..." user story. Verification used the standard goal-backward method against the roadmap success criteria. If strict MVP verification is wanted, the goal needs rewriting with `/gsd-mvp-phase 5`.
-- `statsCopy.attendance.perWeekName` and similar strings read correctly at 1; no remaining plural defect found.
-- Hard sets and volume per muscle group are shown as a weekly average over the range's complete weeks with a comparison to the previous window, not as one figure per calendar week. This matches the plan decisions (D-05) and the requirement wording "per week".
+- 05-SECURITY.md: 23 threats, 0 open.
+- 05-UI-REVIEW.md: 18/24, no blockers.
+- 05-REVIEW.md: 0 critical, 2 warnings, 9 info (dispositions in 05-REVIEW-DISPOSITION.md, all `open`). WR-01 and WR-02 are in the Advisory block of the frontmatter. Neither defeats a truth: WR-01 changes no output, WR-02 affects one link for imported ids only. IN-01 to IN-09 are hygiene (duplicated mean-RIR formula, single-key `saveSetting`, loader validity mismatch, accessible-name hygiene, scroll selection, a stale header comment, test-only issues, fragile e2e waits, a doubled regex). None read as a phase truth failure; IN-03 (the exercise-history loader accepts finished sessions without validating `localDate`, the Stats loader does) is worth a glance if an imported file with a bad date ever shows on an exercise page.
+
+### Deferred Items
+
+None.
 
 ### Human Verification Required
 
-All items are in `.planning/phases/05-stats-attendance/05-MANUAL-TESTS.md` (status: pending, OnePlus 7 Pro, release build installed over the Phase 4 build, export first, never uninstall):
+None open. The eight items of the previous report (touch scrubbing and chart shapes, TalkBack, 1y load time, midnight and resume rollover, hardware Back and force stop, settings persistence and backup contents, width and font scale, tone on live data) are recorded `pass` in 05-UAT.md (8 of 8, status complete). Those results are user-asserted, not individually observed: 05-UAT.md marks each "user-asserted (all remaining items assumed pass by user on 2026-12-07, not individually observed)". The caller asked that they be treated as resolved, and they are, but they carry that provenance. This report does not claim any on-device behavior was observed.
 
-1. **Touch scrubbing and chart shapes (1.1, 1.2).** Scrub the weekly bars at 12w and 1y; a vertical swipe must still scroll. Why human: thumb gestures and real rendering.
-2. **TalkBack (2.1, 2.2).** Chart names, range radio group, Select week slider, announcements spoken once. Why human: screen reader output.
-3. **Load time with a year of data (3.1).** About 150 sessions, 1y within about 1 second. Why human: device performance, D-19 decision if slower.
-4. **Time rolling over (4.1, 4.2).** Stats open across midnight; resume on a new day. Why human: real clock and Android resume.
-5. **Back button (5.1 to 5.3).** Sheets, exercise page, cold start. Why human: hardware Back and force stop.
-6. **Settings survive (6.1 to 6.4).** Target, threshold, 12w reset, scroll restore, backup file contents. Why human: force stop and the on-device backup folder.
-7. **Width and font scale (7.1, 7.2).** Largest system font at 360 dp, one-handed reach. Why human: real device metrics.
-8. **Tone (8.1).** Reach the target, set a new best, confirm nothing celebrates. Why human: final owner judgment on live data.
+No new device-only behavior was found that 05-UAT.md does not already cover. The post-verification changes (bodyweight as one setting, rest settings removal, recap) are exercised by unit suites, and the on-screen Stats cards they touch are the ones the UAT items already cover.
 
 ### Gaps Summary
 
-No gaps. Goal achieved in code and under automated test; phase status is `human_needed` solely because the phone-only checklist is still pending, which the manual-tests file itself says is not a blocker for the phase.
+No gaps. All five roadmap success criteria hold in the current code, all nine requirement IDs are covered and satisfied, the Phase 5 unit suites re-ran green, and the orchestrator's type check, full vitest run, security audit and UI review agree.
+
+Two follow-ups worth a decision outside this phase: WR-01 (collapse the bodyweight entry list to a single optional value, which also removes the per-session formatter work) and WR-02 (drop `encodeURIComponent` on the session link, or decode on read), plus a Playwright run of the two Phase 5 specs before the next release candidate since they changed after their last execution.
 
 ---
 
-_Verified: 2026-12-05T06:10:00Z_
+_Verified: 2026-12-09T23:30:00Z_
 _Verifier: Claude (gsd-verifier)_
