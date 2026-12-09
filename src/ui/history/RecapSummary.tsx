@@ -4,6 +4,7 @@ import { formatTenths } from '../../domain/stats/e1rm';
 import { historyCopy } from '../copy/history';
 import { recapCopy } from '../copy/recap';
 import { sessionCopy } from '../copy/session';
+import { volumeCopy } from '../copy/volume';
 import { RecapComparisonLine } from './RecapComparisonLine';
 import { SessionStats } from './SessionStats';
 
@@ -71,6 +72,11 @@ export function RecapSummary({
             }
           />
         )}
+        {recap.bodyweightMissing ? (
+          <Text fontSize="13px" color="fg.muted">
+            {volumeCopy.session.bodyweightMissing}
+          </Text>
+        ) : null}
         {workoutName === null ? null : (
           <Text fontSize="13px" color="fg.muted">
             {historyCopy.detail.fromWorkout(workoutName)}

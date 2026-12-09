@@ -4,7 +4,8 @@ import type { Bodyweight, LoadType, Session } from '../../db/schema';
 import type { SessionCard, SessionView } from '../../db/sessionRepo';
 import { loadTypeLookup, type SessionFigures, sessionFigures } from '../history/figures';
 import { meanRirTenths } from '../stats/avgRir';
-import { wholeKg } from '../stats/volume';
+import { bodyweightOnOrBefore } from '../stats/bodyweight';
+import { isWorkingSet, wholeKg } from '../stats/volume';
 import { type ExerciseAsOf, exerciseAsOf } from './exerciseAsOf';
 
 // The pure composition of a session recap (06-RESEARCH Pattern 1). Nothing here is stored: the
@@ -53,6 +54,11 @@ export type SessionRecap = {
   meanRirTenths: number | null;
   /** The baseline session's mean RIR in tenths; null without a baseline or a countable set. */
   baselineMeanRirTenths: number | null;
+  /**
+   * True when a working set is on a bodyweight exercise and no bodyweight is in force on the
+   * session's date: the volume then counts added load only. The live volume card's own condition.
+   */
+  bodyweightMissing: boolean;
 };
 
 export type SessionRecapInput = {
@@ -126,5 +132,9 @@ export function buildSessionRecap(input: SessionRecapInput): SessionRecap {
     comparison: compare(session, figures, input),
     meanRirTenths: meanRirTenths(allSets),
     baselineMeanRirTenths: input.baseline === null ? null : meanRirTenths(input.baseline.sets),
+    bodyweightMissing:
+      allSets.some(
+        (entry) => isWorkingSet(entry) && loadTypeOf(entry.exerciseId) === 'bodyweight',
+      ) && !bodyweightOnOrBefore(bodyweights, session.localDate, session.timezone).known,
   };
 }
