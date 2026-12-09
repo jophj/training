@@ -107,6 +107,7 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.figures).toEqual(
@@ -129,6 +130,7 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.exercises.map((entry) => entry.card.sessionExercise.exerciseId)).toEqual([
@@ -144,6 +146,7 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.exercises[0]?.loadType).toBe('external');
@@ -161,6 +164,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, bench, currentSets)]),
         bodyweights: [],
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, baseSets),
       });
 
@@ -179,6 +183,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, bench, [set('cur', 'bench', 8_000, 8)])]),
         bodyweights: [],
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, [
           set('base', 'bench', 8_000, 8),
           set('base', 'bench', 8_000, 8),
@@ -212,6 +217,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, pullUp, [set('cur', 'pullup', 0, 10)])]),
         bodyweights,
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, [set('base', 'pullup', 0, 10)], [pullUp]),
       });
 
@@ -225,6 +231,7 @@ describe('buildSessionRecap', () => {
         bodyweights: [],
         hardSetMaxRirHalves: 6,
         baseline: null,
+        histories: new Map(),
       });
 
       expect(recap.comparison).toEqual({ kind: 'first', label: 'Push' });
@@ -236,6 +243,7 @@ describe('buildSessionRecap', () => {
         bodyweights: [],
         hardSetMaxRirHalves: 6,
         baseline: null,
+        histories: new Map(),
       });
 
       expect(recap.comparison).toEqual({ kind: 'none' });
