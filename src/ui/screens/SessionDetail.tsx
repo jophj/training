@@ -11,7 +11,7 @@ import {
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Redirect, useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import { deleteSession } from '../../app/commands/historyEdit';
@@ -56,6 +56,33 @@ function MissingSession() {
   );
 }
 
+/** The recap read failed: the header stays so the user can leave, the alert takes the body. */
+function RecapFailed() {
+  const leave = useLeave();
+  return (
+    <Flex direction="column" h="100dvh">
+      <Box as="header" pt={insetTop} px="4" pb="2">
+        <IconButton
+          type="button"
+          variant="ghost"
+          boxSize="12"
+          borderRadius="full"
+          color="fg"
+          aria-label={historyCopy.detail.back}
+          onClick={leave}
+        >
+          <BackIcon />
+        </IconButton>
+      </Box>
+      <Stack as="main" flex="1" minH="0" px="4" pt="2">
+        <Text fontSize="16px" role="alert">
+          {recapCopy.error}
+        </Text>
+      </Stack>
+    </Flex>
+  );
+}
+
 /** What the Edit-set sheet works on; kept after it closes so its text does not vanish mid-exit. */
 type EditTarget =
   | { mode: 'edit'; card: SessionCard; set: SetEntry }
@@ -71,6 +98,11 @@ function DetailBody({ data }: { data: FinishedData }) {
   const { session } = view;
   const [announcement, setAnnouncement] = useState('');
   const [editing, setEditing] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  // The last mode focus was moved for: the first render, and a repeat, move nothing.
+  const focusedMode = useRef(false);
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,6 +114,33 @@ function DetailBody({ data }: { data: FinishedData }) {
   const deleting = useRef(false);
 
   useBackClose(menuOpen, () => setMenuOpen(false));
+  // Registered before any sheet or card menu opened in edit mode, so those close first (LIFO) and
+  // this runs only when nothing is open.
+  useBackClose(editing, leaveEditMode);
+
+  useEffect(() => {
+    if (focusedMode.current === editing) return;
+    focusedMode.current = editing;
+    // A frame later: the menu that triggered a switch returns focus to its trigger on close.
+    const frame = requestAnimationFrame(() => {
+      (editing ? doneButton.current : menuTrigger.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
+
+  function switchMode(next: boolean, announce: string) {
+    setEditing(next);
+    if (scroller.current) scroller.current.scrollTop = 0;
+    setAnnouncement(announce);
+  }
+
+  function enterEditMode() {
+    switchMode(true, recapCopy.announce.editing);
+  }
+
+  function leaveEditMode() {
+    switchMode(false, recapCopy.announce.recap);
+  }
 
   function onEditSet(card: SessionCard, set: SetEntry) {
     setTarget({ mode: 'edit', card, set });
@@ -133,7 +192,7 @@ function DetailBody({ data }: { data: FinishedData }) {
             flexShrink="0"
             color="fg"
             aria-label={historyCopy.detail.back}
-            onClick={leave}
+            onClick={editing ? leaveEditMode : leave}
           >
             <BackIcon />
           </IconButton>
@@ -166,7 +225,8 @@ function DetailBody({ data }: { data: FinishedData }) {
               fontWeight="semibold"
               flexShrink="0"
               aria-label={recapCopy.doneEditing}
-              onClick={() => setEditing(false)}
+              ref={doneButton}
+              onClick={leaveEditMode}
             >
               {recapCopy.done}
             </Button>
@@ -185,6 +245,7 @@ function DetailBody({ data }: { data: FinishedData }) {
                 flexShrink="0"
                 color="fg.muted"
                 aria-label={historyCopy.detail.menu}
+                ref={menuTrigger}
               >
                 <MoreIcon />
               </IconButton>
@@ -202,7 +263,7 @@ function DetailBody({ data }: { data: FinishedData }) {
                       cursor="pointer"
                       onSelect={() => {
                         setMenuOpen(false);
-                        setEditing(true);
+                        enterEditMode();
                       }}
                     >
                       {recapCopy.menu.editSession}
@@ -262,6 +323,7 @@ function DetailBody({ data }: { data: FinishedData }) {
 
       <Stack
         as="main"
+        ref={scroller}
         flex="1"
         minH="0"
         overflowY="auto"
@@ -384,15 +446,7 @@ export function SessionDetail() {
   );
 
   if (data === LOADING) return null;
-  if (data === FAILED) {
-    return (
-      <Stack as="main" px="4" pt={insetTop} minH="100dvh">
-        <Text fontSize="16px" role="alert">
-          {historyCopy.list.error}
-        </Text>
-      </Stack>
-    );
-  }
+  if (data === FAILED) return <RecapFailed />;
   if (data === null) return <MissingSession />;
   if (data.recap === null || data.detail.view.session.status === 'active') {
     return <Redirect to="/session" replace />;
