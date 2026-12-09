@@ -228,7 +228,7 @@ Plans:
   1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
   2. Selecting a session in History shows the same recap component, built from the same data.
   3. The recap is neutral and technical (no motivational copy).
-**Plans:** 4/9 plans executed
+**Plans:** 5/9 plans executed
 
 Plans:
 **Wave 1**
@@ -240,7 +240,7 @@ Plans:
 - [x] 06-05-PLAN.md — Wave 2: Hard sets per muscle group card (shared Phase 5 bar row)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline
+- [x] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 06-07-PLAN.md — Wave 4: Record tags as of the session (Best e1RM, Heaviest set)
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
-| 6. Workout Recap | 4/9 | In Progress | - |
+| 6. Workout Recap | 5/9 | In Progress | - |
 
 ## Backlog
 
