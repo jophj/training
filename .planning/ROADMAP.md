@@ -16,7 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills (completed 2026-12-09)
 - [x] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, a count-up rest timer, screen kept awake (completed 2026-12-09)
 - [x] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions (completed 2026-12-09)
-- [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
+- [x] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history (completed 2026-12-09)
 - [x] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History (completed 2026-12-09)
 
 ## Phase Details
@@ -196,7 +196,7 @@ Plans:
   3. User sees hard sets per week per muscle group and average RIR per session as a trend, and changing the hard-set RIR threshold (default 3) updates the hard-set counts.
   4. User sees average sessions per week, weeks at target, longest gap (including the current open gap), a 12-week training-day calendar, and the current week against a weekly session target they can configure. Every finished session counts toward the target.
   5. Weeks follow the local date frozen at session start (correct across midnight, DST changes and ISO week 53), weeks without sessions show as zero, and editing or deleting a past session updates every stat.
-**Plans:** 10/10 plans executed
+**Plans:** 10/10 plans complete
 
 Plans:
 **Wave 1**
@@ -264,7 +264,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 2. Improvised Workout Logging | 12/12 | Complete    | 2026-12-09 |
 | 3. Volume to Beat & Rest Timer | 11/11 | Complete    | 2026-12-09 |
 | 4. Saved Workouts & History | 11/11 | Complete    | 2026-12-09 |
-| 5. Stats & Attendance | 10/10 | In Progress | - |
+| 5. Stats & Attendance | 10/10 | Complete    | 2026-12-09 |
 | 6. Workout Recap | 9/9 | Complete    | 2026-12-09 |
 
 ## Backlog
