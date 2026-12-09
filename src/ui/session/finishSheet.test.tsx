@@ -175,7 +175,7 @@ describe('Finish sheet: switching a change on (SESS-13)', () => {
       within(sheet).getByRole('button', { name: sessionCopy.dialogs.finish.confirm }),
     );
 
-    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
+    await waitFor(() => expect(window.location.hash).toBe('#/history/live'));
     const after = await db.templates.get('tpl');
     expect(after?.slots.map((slot) => `${slot.slotId}:${slot.exerciseId}`)).toEqual([
       's1:A',
@@ -195,7 +195,7 @@ describe('Finish sheet: switching a change on (SESS-13)', () => {
       within(sheet).getByRole('button', { name: sessionCopy.dialogs.finish.confirm }),
     );
 
-    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
+    await waitFor(() => expect(window.location.hash).toBe('#/history/live'));
     expect(await db.templates.get('tpl')).toEqual(before);
     expect((await db.sessions.get('live'))?.status).toBe('finished');
   });
@@ -372,7 +372,7 @@ describe('Finish sheet states', () => {
     fireEvent.click(
       within(sheet).getByRole('button', { name: sessionCopy.dialogs.finish.confirm }),
     );
-    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
+    await waitFor(() => expect(window.location.hash).toBe('#/history/live'));
     expect((await db.templates.get('tpl'))?.slots).toHaveLength(2);
   });
 

@@ -6,6 +6,7 @@ import { db, type Exercise, type Session, type SetEntry } from '../../db/schema'
 import { localDaysBetween } from '../../domain/time';
 import { dispatchBack } from '../../platform/backButton';
 import { App } from '../App';
+import { recapCopy } from '../copy/recap';
 import { relativeDay } from '../copy/relative';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
@@ -195,7 +196,7 @@ describe('Stale session guard (SESS-12)', () => {
     expect((await db.sessions.get('live'))?.status).toBe('active');
   });
 
-  it('Finish at last set ends the session at its latest set and requests the backup once', async () => {
+  it('Finish at last set ends the session at its latest set, requests the backup once and opens its recap', async () => {
     const lastAt = Date.now() - STALE_LAST_SET;
     // The later set has the lower index: the end is the latest loggedAt, not the last index.
     const dialog = await openStaleDialog([STALE_LAST_SET, STALE_LAST_SET + 30 * MINUTE]);
@@ -212,7 +213,16 @@ describe('Stale session guard (SESS-12)', () => {
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: sessionCopy.dialogs.stale.title })).toBeNull(),
     );
-    expect(window.location.hash).toBe('#/');
+    // The same just-finished recap the Finish sheet opens (D-12): marker, footer Done, Done to Train.
+    await waitFor(() => expect(window.location.hash).toBe('#/history/live'));
+    expect((window.history.state as Record<string, unknown> | null)?.trainingRecapFrom).toBe(
+      'finish',
+    );
+    fireEvent.click(await screen.findByRole('button', { name: recapCopy.done }));
+    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
+    expect(
+      await screen.findByRole('button', { name: sessionCopy.train.improviseName }),
+    ).toBeTruthy();
   });
 
   it('Discard session asks first and deleting needs the confirmation', async () => {

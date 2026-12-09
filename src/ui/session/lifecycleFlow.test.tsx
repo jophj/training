@@ -6,6 +6,7 @@ import { db, type Exercise, type Session, type SetEntry } from '../../db/schema'
 import { dispatchBack } from '../../platform/backButton';
 import { App } from '../App';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { recapCopy } from '../copy/recap';
 import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
@@ -113,7 +114,7 @@ describe('Finish session (SESS-12)', () => {
     expect(screen.getByRole('button', { name: sessionCopy.header.finish })).toBeTruthy();
   });
 
-  it('finishes at the last set after one confirmation, lands on Train and requests the backup', async () => {
+  it('finishes at the last set after one confirmation, lands on the recap and requests the backup', async () => {
     // The later set has the lower index: the end is the latest loggedAt, not the last index.
     const later = STARTED_AT + 30 * MINUTE;
     await seedActiveSession([later, STARTED_AT + 12 * MINUTE]);
@@ -130,10 +131,9 @@ describe('Finish session (SESS-12)', () => {
       within(dialog).getByRole('button', { name: sessionCopy.dialogs.finish.confirm }),
     );
 
-    await waitFor(() => expect(['#/', '']).toContain(window.location.hash));
-    expect(
-      await screen.findByRole('button', { name: sessionCopy.train.improviseName }),
-    ).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe('#/history/live'));
+    expect(await screen.findByRole('heading', { name: 'Push', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: recapCopy.done })).toBeTruthy();
     const saved = await db.sessions.get('live');
     expect(saved?.status).toBe('finished');
     expect(saved?.endedAt).toBe(later);

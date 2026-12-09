@@ -8,6 +8,7 @@ import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
 import { lastActivityAt } from '../../domain/session/lifecycle';
 import { localDaysBetween } from '../../domain/time';
+import { openFinishedRecap } from '../../platform/inAppHistory';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { relativeDay } from '../copy/relative';
 import { sessionCopy } from '../copy/session';
@@ -24,7 +25,8 @@ export interface StaleSessionDialogProps {
 /**
  * Shown over Train when the active session has been idle for more than six hours. It asks instead
  * of resuming or ending the session on its own: Resume session returns to /session, Finish at last
- * set ends it at its latest logged set (never at the time of the tap), and Discard session asks a
+ * set ends it at its latest logged set (never at the time of the tap) and opens that session's
+ * recap, the same just-finished recap the Finish sheet opens (D-12), and Discard session asks a
  * second time before deleting. Android Back, Escape and the backdrop close the dialog and leave the
  * session active (T-02-17).
  */
@@ -63,6 +65,9 @@ export function StaleSessionDialog({ view, now, onClose }: StaleSessionDialogPro
       }
       if (outcome.kind === 'finished') {
         void requestBackup('session-finished');
+        // The recap of the finished session opens first, then the dialog closes (the order of
+        // `resume`): the dialog sits over Train, outside the Switch, so it survives the navigation.
+        openFinishedRecap(session.id, navigate);
       }
       onClose();
     } finally {
