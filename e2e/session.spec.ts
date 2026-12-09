@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { BUNDLED_EXERCISES } from '../src/domain/exercises/bundled.generated';
 import { formatKg, formatRir } from '../src/domain/units';
 import { loggingCopy } from '../src/ui/copy/logging';
+import { recapCopy } from '../src/ui/copy/recap';
 import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
 import { volumeCopy } from '../src/ui/copy/volume';
@@ -116,11 +117,14 @@ test('offline: start, log, reload, finish and start again with the same label (S
   await expect(wheel(page, loggingCopy.wheelNames.reps)).toHaveCount(0);
   await expect(setRows(page)).toHaveCount(2);
 
-  // Finish: confirm, and Train shows no Active session card.
+  // Finish: confirm opens the recap of the session, Done returns to Train with no Active session
+  // card.
   await page.getByRole('button', { name: sessionCopy.header.finish }).tap();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  await expect(page).toHaveURL(/#\/history\/[^/]+$/);
+  await page.getByRole('button', { name: recapCopy.done, exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
   await expect(page.getByRole('heading', { name: sessionCopy.train.activeHeading })).toHaveCount(0);
 
@@ -193,5 +197,8 @@ test('one tap starts an unlabeled session and exercises are added on the fly', a
   const dialog = page.getByRole('dialog', { name: sessionCopy.dialogs.finish.title });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  // Finish opens the recap; Done returns to Train.
+  await expect(page).toHaveURL(/#\/history\/[^/]+$/);
+  await page.getByRole('button', { name: recapCopy.done, exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
 });

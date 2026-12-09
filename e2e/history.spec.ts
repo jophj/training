@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { historyCopy } from '../src/ui/copy/history';
 import { loggingCopy } from '../src/ui/copy/logging';
+import { recapCopy } from '../src/ui/copy/recap';
 import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
 import { workoutsCopy } from '../src/ui/copy/workouts';
@@ -62,6 +63,12 @@ function historyRows(page: Page): Locator {
 
 function setRow(n: number, load: string, reps: number, rir: string): string {
   return historyCopy.detail.setRowLabel(n, load, reps, rir, 'normal');
+}
+
+/** Session menu -> Edit session: sets become buttons that open the Edit-set sheet. */
+async function openEditMode(page: Page) {
+  await openSessionMenuItem(page, recapCopy.menu.editSession);
+  await expect(page.getByRole('button', { name: recapCopy.doneEditing })).toBeVisible();
 }
 
 async function openSessionMenuItem(page: Page, item: string) {
@@ -162,6 +169,8 @@ test("import, browse, edit a set: the edit is next time's prefill (HIST-01, HIST
   await expect(
     page.getByRole('group', { name: historyCopy.stats.volumeLabel('2,480') }),
   ).toBeVisible();
+  // The recap is read-only: Edit session turns every set into a button.
+  await openEditMode(page);
   await expect(page.getByRole('button', { name: setRow(1, '80', 8, '2') })).toBeVisible();
 
   // Edit set 1 of E2E Bench: one keyboard page step (2.5 kg) up on the kg wheel, 82.5 kg.
@@ -182,6 +191,9 @@ test("import, browse, edit a set: the edit is next time's prefill (HIST-01, HIST
   await expect(
     page.getByRole('group', { name: historyCopy.stats.volumeLabel('2,500') }),
   ).toBeVisible();
+  // In edit mode the back arrow leaves edit mode first; Done editing does the same.
+  await page.getByRole('button', { name: recapCopy.doneEditing }).tap();
+  await expect(page.getByRole('button', { name: recapCopy.doneEditing })).toHaveCount(0);
   await page.getByRole('button', { name: historyCopy.detail.back }).tap();
   await expect(
     page.getByRole('heading', { level: 1, name: shellCopy.workouts.title }),
@@ -212,6 +224,7 @@ test('delete a set and see the renumbering; save the session as a workout (HIST-
   await expect(page.getByRole('heading', { level: 1, name: 'Pull' })).toBeVisible();
 
   // Delete set 1 of E2E Row (60 kg x 10, RIR 2): the old set 2 becomes set 1.
+  await openEditMode(page);
   await expect(page.getByRole('button', { name: setRow(2, '60', 10, '1') })).toBeVisible();
   await page.getByRole('button', { name: setRow(1, '60', 10, '2') }).tap();
   await sheetAtRest(page);
@@ -290,7 +303,11 @@ test('360 px: stats, last-session card, history row, Edit-set footer and Finish 
   // The detail: the stats row.
   await row.tap();
   await expect(page.getByRole('heading', { level: 1, name: LONG_LABEL })).toBeVisible();
-  const stats = page.getByRole('group', { name: historyCopy.stats.volumeLabel('11,400') });
+  // Exact: the exercise card's 'Working volume 11,400 kg' group also contains this name.
+  const stats = page.getByRole('group', {
+    name: historyCopy.stats.volumeLabel('11,400'),
+    exact: true,
+  });
   await expect(stats).toBeVisible();
   await expect(
     page.getByRole('group', { name: historyCopy.stats.durationLabel('1 h 12 min') }),
@@ -298,6 +315,7 @@ test('360 px: stats, last-session card, history row, Edit-set footer and Finish 
   expect(await overflowing(stats.locator('xpath=..'))).toEqual([]);
 
   // The Edit-set sheet in add mode on a card of 12 sets: 'Add set 13' stays on one line.
+  await openEditMode(page);
   await page.getByRole('button', { name: historyCopy.detail.cardMenu }).tap();
   await page.getByRole('menuitem', { name: historyCopy.detail.addSet }).tap();
   await sheetAtRest(page);

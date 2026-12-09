@@ -15,6 +15,7 @@ import { exerciseHistoryCopy } from '../src/ui/copy/exerciseHistory';
 import { historyCopy } from '../src/ui/copy/history';
 import { loggingCopy } from '../src/ui/copy/logging';
 import { muscleGroupLabel } from '../src/ui/copy/muscleGroups';
+import { recapCopy } from '../src/ui/copy/recap';
 import { sessionCopy } from '../src/ui/copy/session';
 import { settingsCopy } from '../src/ui/copy/settings';
 import { shellCopy } from '../src/ui/copy/shell';
@@ -382,6 +383,9 @@ test('editing a set and deleting a session in History change Stats and the exerc
     );
   await page.goto(`./#/history/${editedSessionId}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Pull' })).toBeVisible();
+  // The recap is read-only: sets are edited in edit mode.
+  await page.getByRole('button', { name: historyCopy.detail.menu }).tap();
+  await page.getByRole('menuitem', { name: recapCopy.menu.editSession }).tap();
   await page.getByRole('button', { name: rowLabel(original.reps) }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.waitForTimeout(400);
