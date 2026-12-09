@@ -2,8 +2,8 @@ import { sessionCopy } from './session';
 import { exerciseCount } from './workouts';
 
 // History copy: session figures, the Train last-session card and the history list (04-UI-SPEC
-// Copywriting Contract, D-28). Neutral and descriptive: no praise, no exclamation marks, no record
-// wording. kg only.
+// Copywriting Contract, D-28). Neutral and descriptive: no praise, no exclamation marks. The recap's
+// two factual record tags live in recap.ts (D-04), not here. kg only.
 
 /** Meta-line duration: '0 min' to '59 min', then '{h} h {m} min' ('1 h 12 min', '2 h 0 min'). */
 export function formatDuration(minutes: number): string {
@@ -48,11 +48,11 @@ export function formatStartTime(ms: number, timeZone: string): string {
 }
 
 /** kg display for a set in a sentence: the plain kg, or 'BW' / 'BW+10' for bodyweight loads. */
-function loadSpoken(load: string): string {
+export function loadSpoken(load: string): string {
   return load.startsWith('BW') ? load : `${load} kg`;
 }
 
-function kindSuffix(kind: 'normal' | 'warmup' | 'drop'): string {
+export function kindSuffix(kind: 'normal' | 'warmup' | 'drop'): string {
   return kind === 'warmup' ? ', warm-up' : kind === 'drop' ? ', drop set' : '';
 }
 

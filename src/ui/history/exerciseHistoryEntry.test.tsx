@@ -11,8 +11,10 @@ import {
 } from '../../db/schema';
 import { App } from '../App';
 import { historyCopy } from '../copy/history';
+import { recapCopy } from '../copy/recap';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { statsCopy } from '../copy/stats';
 import { exerciseHistoryPath } from '../stats/routes';
 import { render } from '../test/render';
 
@@ -166,6 +168,13 @@ async function installedListener(): Promise<BackListener> {
   return listener;
 }
 
+/** The recap is the default; edit mode is one menu choice away (06-01, D-10). */
+async function openEditMode() {
+  fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.menu }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: recapCopy.menu.editSession }));
+  expect(await screen.findByRole('button', { name: recapCopy.doneEditing })).toBeTruthy();
+}
+
 describe('Exercise history entry from the History detail (HIST-03)', () => {
   beforeEach(async () => {
     mocks.native = false;
@@ -185,6 +194,7 @@ describe('Exercise history entry from the History detail (HIST-03)', () => {
     await seedBenchOnly();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.cardMenu }));
     const items = await screen.findAllByRole('menuitem');
@@ -202,6 +212,7 @@ describe('Exercise history entry from the History detail (HIST-03)', () => {
     await seedBenchAndSquat();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     const menus = await screen.findAllByRole('button', { name: historyCopy.detail.cardMenu });
     expect(menus).toHaveLength(2);
@@ -218,6 +229,7 @@ describe('Exercise history entry from the History detail (HIST-03)', () => {
     await seedBenchAndSquat();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     const menus = await screen.findAllByRole('button', { name: historyCopy.detail.cardMenu });
     fireEvent.click(menus[0] as HTMLElement);
@@ -225,6 +237,30 @@ describe('Exercise history entry from the History detail (HIST-03)', () => {
 
     await waitFor(() => expect(window.location.hash).toBe(`#${exerciseHistoryPath(BENCH.id)}`));
     expect(await screen.findByRole('heading', { name: 'E Bench', level: 1 })).toBeTruthy();
+  });
+
+  it('opens the exercise history from the recap link and returns to the recap (D-11)', async () => {
+    await seedBenchOnly();
+    window.location.hash = '#/history/push-1';
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole('link', { name: statsCopy.e1rm.openHistory('E Bench') }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'E Bench', level: 1 })).toBeTruthy();
+    expect(window.location.hash).toBe(`#/exercises/${encodeURIComponent('test:bench')}`);
+    // happy-dom does not replay hash history on back(), so back() performs the hash step the
+    // browser would.
+    vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.location.hash = '#/history/push-1';
+    });
+
+    window.history.back();
+
+    expect(await screen.findByRole('heading', { name: 'Push', level: 1 })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Set 1: 80 kg × 12, RIR 1' })).toBeTruthy();
+    expect(window.location.hash).toBe('#/history/push-1');
   });
 
   it('does not add the item to the live session exercise menu', async () => {
@@ -266,6 +302,7 @@ describe('Android Back on the exercise page (D-13)', () => {
       window.location.hash = '#/history/push-1';
     });
     render(<App />);
+    await openEditMode();
     fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.cardMenu }));
     fireEvent.click((await screen.findAllByRole('menuitem'))[0] as HTMLElement);
     expect(await screen.findByRole('heading', { name: 'E Bench', level: 1 })).toBeTruthy();

@@ -11,20 +11,22 @@ import {
   VisuallyHidden,
 } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Redirect, useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import { deleteSession } from '../../app/commands/historyEdit';
-import { loadSessionDetail, type SessionDetailData } from '../../db/historyRepo';
+import { loadSessionRecap, type SessionRecapData } from '../../db/recapRepo';
 import { db, type SetEntry } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BackIcon, MoreIcon } from '../components/icons';
 import { formatStartTime, historyCopy } from '../copy/history';
+import { recapCopy } from '../copy/recap';
 import { sessionCopy } from '../copy/session';
 import { formatSessionDate } from '../copy/volume';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
+import { Recap } from '../history/Recap';
 import { RenameLabelSheet } from '../history/RenameLabelSheet';
 import { SaveAsWorkoutSheet } from '../history/SaveAsWorkoutSheet';
 import { SessionStats } from '../history/SessionStats';
@@ -54,17 +56,53 @@ function MissingSession() {
   );
 }
 
+/** The recap read failed: the header stays so the user can leave, the alert takes the body. */
+function RecapFailed() {
+  const leave = useLeave();
+  return (
+    <Flex direction="column" h="100dvh">
+      <Box as="header" pt={insetTop} px="4" pb="2">
+        <IconButton
+          type="button"
+          variant="ghost"
+          boxSize="12"
+          borderRadius="full"
+          color="fg"
+          aria-label={historyCopy.detail.back}
+          onClick={leave}
+        >
+          <BackIcon />
+        </IconButton>
+      </Box>
+      <Stack as="main" flex="1" minH="0" px="4" pt="2">
+        <Text fontSize="16px" role="alert">
+          {recapCopy.error}
+        </Text>
+      </Stack>
+    </Flex>
+  );
+}
+
 /** What the Edit-set sheet works on; kept after it closes so its text does not vanish mid-exit. */
 type EditTarget =
   | { mode: 'edit'; card: SessionCard; set: SetEntry }
   | { mode: 'add'; card: SessionCard };
 
-function DetailBody({ detail }: { detail: SessionDetailData }) {
+type FinishedData = SessionRecapData & { recap: NonNullable<SessionRecapData['recap']> };
+
+function DetailBody({ data }: { data: FinishedData }) {
   const [, navigate] = useLocation();
   const leave = useLeave();
+  const { detail, recap } = data;
   const { view, figures, cardFigures, workoutName } = detail;
   const { session } = view;
   const [announcement, setAnnouncement] = useState('');
+  const [editing, setEditing] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  // The last mode focus was moved for: the first render, and a repeat, move nothing.
+  const focusedMode = useRef(false);
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -76,6 +114,33 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
   const deleting = useRef(false);
 
   useBackClose(menuOpen, () => setMenuOpen(false));
+  // Registered before any sheet or card menu opened in edit mode, so those close first (LIFO) and
+  // this runs only when nothing is open.
+  useBackClose(editing, leaveEditMode);
+
+  useEffect(() => {
+    if (focusedMode.current === editing) return;
+    focusedMode.current = editing;
+    // A frame later: the menu that triggered a switch returns focus to its trigger on close.
+    const frame = requestAnimationFrame(() => {
+      (editing ? doneButton.current : menuTrigger.current)?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editing]);
+
+  function switchMode(next: boolean, announce: string) {
+    setEditing(next);
+    if (scroller.current) scroller.current.scrollTop = 0;
+    setAnnouncement(announce);
+  }
+
+  function enterEditMode() {
+    switchMode(true, recapCopy.announce.editing);
+  }
+
+  function leaveEditMode() {
+    switchMode(false, recapCopy.announce.recap);
+  }
 
   function onEditSet(card: SessionCard, set: SetEntry) {
     setTarget({ mode: 'edit', card, set });
@@ -127,7 +192,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
             flexShrink="0"
             color="fg"
             aria-label={historyCopy.detail.back}
-            onClick={leave}
+            onClick={editing ? leaveEditMode : leave}
           >
             <BackIcon />
           </IconButton>
@@ -149,6 +214,23 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
               )}
             </Text>
           </Box>
+          {editing ? (
+            <Button
+              type="button"
+              colorPalette="gray"
+              variant="subtle"
+              h="12"
+              px="4"
+              fontSize="16px"
+              fontWeight="semibold"
+              flexShrink="0"
+              aria-label={recapCopy.doneEditing}
+              ref={doneButton}
+              onClick={leaveEditMode}
+            >
+              {recapCopy.done}
+            </Button>
+          ) : null}
           <Menu.Root
             open={menuOpen}
             onOpenChange={(details) => setMenuOpen(details.open)}
@@ -163,6 +245,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
                 flexShrink="0"
                 color="fg.muted"
                 aria-label={historyCopy.detail.menu}
+                ref={menuTrigger}
               >
                 <MoreIcon />
               </IconButton>
@@ -170,6 +253,22 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
             <Portal>
               <Menu.Positioner>
                 <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                  {editing ? null : (
+                    <Menu.Item
+                      value="edit-session"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        enterEditMode();
+                      }}
+                    >
+                      {recapCopy.menu.editSession}
+                    </Menu.Item>
+                  )}
                   <Menu.Item
                     value="rename-label"
                     minH="12"
@@ -224,6 +323,7 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
 
       <Stack
         as="main"
+        ref={scroller}
         flex="1"
         minH="0"
         overflowY="auto"
@@ -232,46 +332,54 @@ function DetailBody({ detail }: { detail: SessionDetailData }) {
         pb={`calc(${insetBottom} + 16px)`}
         gap="4"
       >
-        <SessionStats figures={figures} />
-        {workoutName === null ? null : (
-          <Text fontSize="13px" color="fg.muted">
-            {historyCopy.detail.fromWorkout(workoutName)}
-          </Text>
+        {editing ? (
+          <>
+            <SessionStats figures={figures} />
+            {workoutName === null ? null : (
+              <Text fontSize="13px" color="fg.muted">
+                {historyCopy.detail.fromWorkout(workoutName)}
+              </Text>
+            )}
+            <Text fontSize="13px" color="fg.muted">
+              {historyCopy.detail.hint}
+            </Text>
+            {/* Long sessions scroll; cards never collapse (UI-SPEC unresolved row, planner assumption). */}
+            <Stack gap="2">
+              {view.cards.map((card) => (
+                <HistoryExerciseCard
+                  key={card.sessionExercise.id}
+                  card={card}
+                  figures={
+                    cardFigures.get(card.sessionExercise.id) ?? { workingSets: 0, volumeCentikg: 0 }
+                  }
+                  onEditSet={onEditSet}
+                  onAddSet={onAddSet}
+                  sessionExerciseIds={view.cards.map((entry) => entry.sessionExercise.exerciseId)}
+                  sessionSetCount={totalSets}
+                  onAnnounce={setAnnouncement}
+                  onSessionDeleted={() => navigate('/history', { replace: true })}
+                  menuLeading={
+                    <Menu.Item
+                      value="exercise-history"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      cursor="pointer"
+                      onSelect={() =>
+                        navigate(exerciseHistoryPath(card.sessionExercise.exerciseId))
+                      }
+                    >
+                      {historyCopy.menu.exerciseHistory}
+                    </Menu.Item>
+                  }
+                />
+              ))}
+            </Stack>
+          </>
+        ) : (
+          <Recap detail={detail} recap={recap} />
         )}
-        <Text fontSize="13px" color="fg.muted">
-          {historyCopy.detail.hint}
-        </Text>
-        {/* Long sessions scroll; cards never collapse (UI-SPEC unresolved row, planner assumption). */}
-        <Stack gap="2">
-          {view.cards.map((card) => (
-            <HistoryExerciseCard
-              key={card.sessionExercise.id}
-              card={card}
-              figures={
-                cardFigures.get(card.sessionExercise.id) ?? { workingSets: 0, volumeCentikg: 0 }
-              }
-              onEditSet={onEditSet}
-              onAddSet={onAddSet}
-              sessionExerciseIds={view.cards.map((entry) => entry.sessionExercise.exerciseId)}
-              sessionSetCount={totalSets}
-              onAnnounce={setAnnouncement}
-              onSessionDeleted={() => navigate('/history', { replace: true })}
-              menuLeading={
-                <Menu.Item
-                  value="exercise-history"
-                  minH="12"
-                  px="4"
-                  fontSize="16px"
-                  fontWeight="semibold"
-                  cursor="pointer"
-                  onSelect={() => navigate(exerciseHistoryPath(card.sessionExercise.exerciseId))}
-                >
-                  {historyCopy.menu.exerciseHistory}
-                </Menu.Item>
-              }
-            />
-          ))}
-        </Stack>
       </Stack>
 
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
@@ -325,10 +433,10 @@ export function SessionDetail() {
   const { sessionId } = useParams<{ sessionId: string }>();
   // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
   // error boundary.
-  const detail = useLiveQuery(
+  const data = useLiveQuery(
     async () => {
       try {
-        return await loadSessionDetail(db, sessionId ?? '');
+        return await loadSessionRecap(db, sessionId ?? '');
       } catch {
         return FAILED;
       }
@@ -337,17 +445,12 @@ export function SessionDetail() {
     LOADING,
   );
 
-  if (detail === LOADING) return null;
-  if (detail === FAILED) {
-    return (
-      <Stack as="main" px="4" pt={insetTop} minH="100dvh">
-        <Text fontSize="16px" role="alert">
-          {historyCopy.list.error}
-        </Text>
-      </Stack>
-    );
+  if (data === LOADING) return null;
+  if (data === FAILED) return <RecapFailed />;
+  if (data === null) return <MissingSession />;
+  if (data.recap === null || data.detail.view.session.status === 'active') {
+    return <Redirect to="/session" replace />;
   }
-  if (detail === null) return <MissingSession />;
-  if (detail.view.session.status === 'active') return <Redirect to="/session" replace />;
-  return <DetailBody detail={detail} />;
+  // Keyed by the session: a recap pushed from this one remounts with fresh edit-mode state.
+  return <DetailBody key={data.detail.view.session.id} data={{ ...data, recap: data.recap }} />;
 }
