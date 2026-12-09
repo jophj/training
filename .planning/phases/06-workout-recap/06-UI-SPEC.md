@@ -1,7 +1,7 @@
 ---
 phase: "06"
 slug: workout-recap
-status: draft
+status: approved
 shadcn_initialized: false
 preset: none
 created: "2026-12-09"
@@ -271,7 +271,7 @@ None added. Entering and leaving edit mode swaps content instantly; no count-up,
 
 ## UI Considerations
 
-Applicable state considerations resolved: 24 covered, 3 backstop, 3 unresolved.
+Applicable state considerations resolved: 27 covered, 3 backstop, 0 unresolved. Probe run 2026-12-09 after checker approval (6 elements: recap screen, summary card, muscle card, exercises section, footer Done, edit mode); every detected category maps to a row below; the user confirmed no element kind was missed and accepted the three former open rows.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
@@ -302,9 +302,9 @@ Applicable state considerations resolved: 24 covered, 3 backstop, 3 unresolved.
 | overflow | Exercise figure cell at 360px (`12,345` with `+1,240`) | 🧪 backstop | Computed about 124px in a 144px cell; verify in a 360px browser-mode or Playwright test that nothing overflows |
 | overflow | Set row with both record tags at 360px | 🧪 backstop | Computed about 172px of 260px; verify the tags wrap inside the card and never clip |
 | overflow | Header in edit mode (Done + menu) with a 40-character label | 🧪 backstop | Computed 136px for the title; verify the label ellipsises and no button wraps at 360px |
-| partial | Scroll position when returning from Exercise history | ⚠ unresolved | Planner treats as assumption: the recap remounts at the top (Phase 4 detail does the same); no scroll restoration |
-| partial | Reloaded just-finished recap | ⚠ unresolved | Planner treats as assumption: `history.state` normally survives a reload (A6); if not, it behaves as the History variant (allowed by CONTEXT) |
-| partial | Settings threshold changed after the session | ⚠ unresolved | Planner treats as assumption: muscle bars use the current threshold (D-02), so an old recap can change; the caption `RIR ≤ {v}` always names the threshold in use |
+| partial | Scroll position when returning from Exercise history | ✅ covered | User-confirmed 2026-12-09: the recap remounts at the top (Phase 4 detail does the same); no scroll restoration |
+| partial | Reloaded just-finished recap | ✅ covered | User-confirmed 2026-12-09: `history.state` normally survives a reload (A6); if not, it behaves as the History variant (allowed by CONTEXT) |
+| partial | Settings threshold changed after the session | ✅ covered | User-confirmed 2026-12-09: muscle bars use the current threshold (D-02), so an old recap can change; the caption `RIR ≤ {v}` always names the threshold in use |
 
 ---
 
@@ -319,7 +319,7 @@ Applicable state considerations resolved: 24 covered, 3 backstop, 3 unresolved.
 
 ## Assumptions decided autonomously
 
-Made by the UI researcher without a user to ask. Each is reversible in UI code only unless noted.
+Made by the UI researcher without a user to ask. Each is reversible in UI code only unless noted. User-confirmed on 2026-12-09: #8 (accent `Done` stays accent), #15 (no scroll restoration) and #16 (strict improvement, non-null earlier best: locked).
 
 1. **Block order:** summary card, muscle card, then exercises, because D-01 puts hard sets per muscle group in the session-level header. The muscle card pushes the exercises down by the height of its rows; the planner may move it below the exercises without touching any other contract.
 2. **Comparison line is one tappable link row** to the baseline session's recap (CONTEXT allowed "may open"), 48px tall with a chevron, deltas in `fg` 600, never coloured.
@@ -342,12 +342,12 @@ Made by the UI researcher without a user to ask. Each is reversible in UI code o
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (accepted: `Done` locked by D-13)
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS (after revision 1: record tag `minH` 24px)
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: FLAG (project-owned list cites commit, not package@version)
 
-**Approval:** pending
+**Approval:** approved 2026-12-09 (gsd-ui-checker, revision 1)
