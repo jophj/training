@@ -13,6 +13,7 @@ import { dispatchBack } from '../../platform/backButton';
 import { App } from '../App';
 import { historyCopy } from '../copy/history';
 import { loggingCopy } from '../copy/logging';
+import { recapCopy } from '../copy/recap';
 import { render } from '../test/render';
 
 // happy-dom has no scrolling: a wheel never fires scroll events, so a wheel is moved by keyboard
@@ -117,6 +118,13 @@ function liveRegion(): string {
   return document.querySelector('[aria-live="polite"]')?.textContent ?? '';
 }
 
+/** The recap is the default; edit mode is one menu choice away (06-01, D-10). */
+async function openEditMode() {
+  fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.menu }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: recapCopy.menu.editSession }));
+  expect(await screen.findByRole('button', { name: recapCopy.doneEditing })).toBeTruthy();
+}
+
 describe('History detail (HIST-02)', () => {
   beforeEach(async () => {
     requestBackup.mockReset();
@@ -140,6 +148,7 @@ describe('History detail (HIST-02)', () => {
     expect(await screen.findByRole('heading', { name: 'Push', level: 1 })).toBeTruthy();
     expect(screen.getByText('Tue 1 Dec · 18:05')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Volume 1,280 kg' })).toBeTruthy();
+    await openEditMode();
     expect(screen.getByText(historyCopy.detail.hint)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Test Bench' })).toBeTruthy();
     expect(screen.getByText('2 sets · 1,280 kg')).toBeTruthy();
@@ -166,6 +175,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const dialog = await screen.findByRole('dialog');
@@ -198,6 +208,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 2: 80 kg × 8, RIR 1' }));
     const dialog = await screen.findByRole('dialog');
@@ -206,13 +217,15 @@ describe('History detail (HIST-02)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await db.sets.get('s1')).toMatchObject({ reps: 8, rirHalves: 2 });
     expect(requestBackup).not.toHaveBeenCalled();
-    expect(liveRegion()).toBe('');
+    // Only the mode switch was announced; the save announced nothing.
+    expect(liveRegion()).toBe(recapCopy.announce.editing);
   });
 
   it('closes an open sheet on Android Back and writes nothing', async () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const dialog = await screen.findByRole('dialog');
@@ -232,6 +245,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.cardMenu }));
     fireEvent.click(await screen.findByRole('menuitem', { name: historyCopy.detail.addSet }));
@@ -264,6 +278,7 @@ describe('History detail (HIST-02)', () => {
     await db.sessionExercises.put(benchCard());
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     expect(await screen.findByText('No sets logged.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: historyCopy.detail.cardMenu }));
@@ -279,6 +294,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const sheet = await screen.findByRole('dialog');
@@ -309,6 +325,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const sheet = await screen.findByRole('dialog');
@@ -327,6 +344,7 @@ describe('History detail (HIST-02)', () => {
     await db.sets.put(benchSet('s0', 0, { weightCentikg: 8000, reps: 8, rirHalves: 4 }, START));
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const sheet = await screen.findByRole('dialog');
@@ -380,6 +398,7 @@ describe('History detail (HIST-02)', () => {
     await seedPush();
     window.location.hash = '#/history/push-1';
     render(<App />);
+    await openEditMode();
     fireEvent.click(await screen.findByRole('button', { name: 'Edit set 1: 80 kg × 8, RIR 2' }));
     const sheet = await screen.findByRole('dialog');
     fireEvent.click(within(sheet).getByRole('button', { name: 'Delete set 1' }));
@@ -464,6 +483,6 @@ describe('History detail (HIST-02)', () => {
     window.location.hash = '#/history/push-1';
     render(<App />);
 
-    expect(await screen.findByText(historyCopy.list.error)).toBeTruthy();
+    expect(await screen.findByText(recapCopy.error)).toBeTruthy();
   });
 });

@@ -12,6 +12,7 @@ import {
 import { dispatchBack } from '../../platform/backButton';
 import { App } from '../App';
 import { historyCopy } from '../copy/history';
+import { recapCopy } from '../copy/recap';
 import { render } from '../test/render';
 
 // Structure edits of a past session: rename its label, save it as a workout, change or delete an
@@ -137,6 +138,13 @@ async function seedPull() {
 
 async function openSessionMenu() {
   fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.menu }));
+}
+
+/** The recap is the default; edit mode is one menu choice away (06-01, D-10). */
+async function openEditMode() {
+  fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.menu }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: recapCopy.menu.editSession }));
+  expect(await screen.findByRole('button', { name: recapCopy.doneEditing })).toBeTruthy();
 }
 
 describe('History detail structure edits (HIST-02, TMPL-03)', () => {
@@ -355,6 +363,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     const sheet = await openChange();
 
@@ -367,6 +376,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     const sheet = await openChange();
     await pickInSheet(sheet, 'squat', 'Test Squat');
@@ -385,6 +395,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     const sheet = await openChange();
     await pickInSheet(sheet, 'incline', 'Test Incline');
@@ -404,6 +415,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     const sheet = await openChange();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -421,6 +433,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     await openDelete(0);
     const dialog = await screen.findByRole('alertdialog');
@@ -445,6 +458,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     await openDelete(0);
     const dialog = await screen.findByRole('alertdialog');
@@ -464,6 +478,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     ]);
     window.location.hash = '#/history/solo';
     render(<App />);
+    await openEditMode();
 
     await openDelete(0);
     const dialog = await screen.findByRole('alertdialog');
@@ -485,6 +500,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     await openDelete(2);
 
@@ -500,6 +516,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     await openDelete(0);
     const dialog = await screen.findByRole('alertdialog');
@@ -517,6 +534,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
     await seedPull();
     window.location.hash = '#/history/pull-1';
     render(<App />);
+    await openEditMode();
 
     await openChange();
     act(() => {
