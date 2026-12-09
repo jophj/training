@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Route, Router, Switch, useLocation } from 'wouter';
 import { installBackButton } from '../platform/backButton';
+import { recapAfterFinish } from '../platform/inAppHistory';
 import { TabLayout } from './components/TabLayout';
 import { useTrackedHashLocation } from './hooks/useTrackedHashLocation';
 import { ExerciseHistory } from './screens/ExerciseHistory';
@@ -25,7 +26,8 @@ const UpdatePrompt =
 
 // Installs the one hardware-Back listener for the lifetime of the app (PLAT-03). The current route
 // and the navigate function are read through refs, so route changes do not reinstall the native
-// listener. 'replace-fallback' replaces the route, so Back never stacks entries.
+// listener. 'replace-fallback' and 'replace-train' replace the route, so Back never stacks entries;
+// the just-finished flag is read from history.state at press time.
 function BackButtonBridge() {
   const [path, navigate] = useLocation();
   const pathRef = useRef(path);
@@ -39,6 +41,7 @@ function BackButtonBridge() {
     void installBackButton(
       () => pathRef.current,
       (to) => navigateRef.current(to, { replace: true }),
+      recapAfterFinish,
     ).then((remover) => {
       if (cancelled) remover();
       else remove = remover;
