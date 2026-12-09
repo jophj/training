@@ -197,7 +197,7 @@ describe('exerciseAsOf', () => {
     expect(result.bodyweightUnknown).toBe(false);
   });
 
-  it('has no record tags yet', () => {
+  it('tags the set beating the earlier best e1RM and heaviest set (D-04)', () => {
     const a = session('A', 1_000);
     const b = session('B', 2_000);
     const result = exerciseAsOf({
@@ -208,6 +208,6 @@ describe('exerciseAsOf', () => {
       bodyweights: [],
     });
 
-    expect(result.tags.size).toBe(0);
+    expect(result.tags.get('B-0')).toEqual(['bestE1rm', 'heaviest']);
   });
 });
