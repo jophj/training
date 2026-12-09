@@ -1,4 +1,4 @@
-import { Box, Button, HStack, SegmentGroup, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
+import { Button, HStack, SegmentGroup, Stack, Text, VisuallyHidden } from '@chakra-ui/react';
 import { useMemo, useRef, useState } from 'react';
 import type { StatsSettings } from '../../db/settingsRepo';
 import { formatDeltaTenths, formatTenths } from '../../domain/stats/e1rm';
@@ -11,6 +11,7 @@ import { muscleGroupLabel } from '../copy/muscleGroups';
 import { settingsCopy } from '../copy/settings';
 import { statsCopy } from '../copy/stats';
 import { formatVolumeKg } from '../copy/volume';
+import { MuscleBarRow } from './MuscleBarRow';
 import { StatCard } from './StatCard';
 import { ThresholdSheet } from './StatsSettingSheets';
 import { type StatsSegment, setStatsSegment, useStatsView } from './viewState';
@@ -163,31 +164,14 @@ export function MuscleGroupCard({ base, range, settings }: MuscleGroupCardProps)
               : copy.rowVolume(label, row.valueText, row.deltaText, span);
           const percent = largest > 0 && row.value !== null ? (row.value / largest) * 100 : 0;
           return (
-            <Stack key={row.group} role="group" aria-label={name} gap="1">
-              <HStack justify="space-between" align="baseline" gap="2">
-                <Text fontSize="16px" color="fg">
-                  {label}
-                </Text>
-                <HStack gap="2" align="baseline">
-                  <Text fontFamily="heading" fontSize="16px" fontWeight="semibold" color="fg">
-                    {row.valueText}
-                  </Text>
-                  <Text
-                    fontSize="13px"
-                    fontWeight="semibold"
-                    color="fg"
-                    minW="12"
-                    textAlign="end"
-                    whiteSpace="nowrap"
-                  >
-                    {row.deltaText}
-                  </Text>
-                </HStack>
-              </HStack>
-              <Box aria-hidden="true" h="2" borderRadius="full" bg="bg.muted" overflow="hidden">
-                <Box h="full" borderRadius="full" bg="fg.muted" style={{ width: `${percent}%` }} />
-              </Box>
-            </Stack>
+            <MuscleBarRow
+              key={row.group}
+              label={label}
+              name={name}
+              valueText={row.valueText}
+              deltaText={row.deltaText}
+              percent={percent}
+            />
           );
         })}
       </Stack>
