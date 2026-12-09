@@ -3,9 +3,11 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise, type Session, type SetEntry } from '../../db/schema';
+import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import { App } from '../App';
+import { historyCopy } from '../copy/history';
 import { recapCopy } from '../copy/recap';
-import { formatSessionDate } from '../copy/volume';
+import { formatSessionDate, volumeCopy } from '../copy/volume';
 import { render } from '../test/render';
 
 // The summary card's comparison with the session before it (06-03, D-01, D-05, D-06, D-09, A5).
@@ -221,5 +223,99 @@ describe('Recap average RIR row (06-08)', () => {
     render(<App />);
 
     expect(await screen.findByRole('group', { name: 'Average RIR 1.8' })).toBeTruthy();
+  });
+
+  it("shows no 'was' when the baseline has no countable set", async () => {
+    await db.sessions.bulkPut([sessionOf('A', START_A, 20), sessionOf('B', START_B, 35)]);
+    await seedRirSets('A', START_A, [{ rirHalves: 0, kind: 'warmup' }]);
+    await seedRirSets('B', START_B, [2, 4]);
+    window.location.hash = '#/history/B';
+    render(<App />);
+
+    const row = await screen.findByRole('group', { name: 'Average RIR 1.5' });
+    expect(row.textContent).not.toContain('was');
+  });
+
+  it('has no Average RIR row for a warm-up-only session', async () => {
+    await db.sessions.put(sessionOf('A', START_A, 20));
+    await seedRirSets('A', START_A, [{ rirHalves: 0, kind: 'warmup' }]);
+    window.location.hash = '#/history/A';
+    render(<App />);
+
+    expect(await screen.findByRole('group', { name: /^Volume / })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /^Average RIR/ })).toBeNull();
+  });
+});
+
+describe('Recap bodyweight note (06-08)', () => {
+  const PULL_UP: Exercise = {
+    ...BENCH,
+    id: 'test:pullup',
+    name: 'Test Pull-up',
+    nameKey: 'test pull-up',
+    loadType: 'bodyweight',
+  };
+
+  beforeEach(async () => {
+    requestBackup.mockReset();
+    requestBackup.mockResolvedValue(undefined);
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.bulkPut([BENCH, PULL_UP]);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    window.location.hash = '#/';
+    await db.settings.delete(BODYWEIGHT_SETTING_KEY);
+    await clearTables();
+  });
+
+  it('shows the note when a bodyweight set has no bodyweight in force, and not once it is set', async () => {
+    await db.sessions.put(sessionOf('A', START_A, 20));
+    await seedRirSets('A', START_A, [2], PULL_UP, 0);
+    window.location.hash = '#/history/A';
+    render(<App />);
+
+    expect(await screen.findByText(volumeCopy.session.bodyweightMissing)).toBeTruthy();
+
+    cleanup();
+    await db.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: 8000 });
+    render(<App />);
+
+    expect(await screen.findByRole('group', { name: /^Volume / })).toBeTruthy();
+    expect(screen.queryByText(volumeCopy.session.bodyweightMissing)).toBeNull();
+  });
+
+  it('keeps the card order: figures, comparison, Average RIR, bodyweight note, From workout', async () => {
+    await db.templates.put({
+      id: 'T',
+      name: 'Push day',
+      label: 'Push',
+      labelKey: 'push',
+      slots: [],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await db.sessions.bulkPut([
+      sessionOf('A', START_A, 20),
+      sessionOf('B', START_B, 35, { sourceTemplateId: 'T' }),
+    ]);
+    await seedRirSets('A', START_A, [4]);
+    await seedRirSets('B', START_B, [2], PULL_UP, 0);
+    window.location.hash = '#/history/B';
+    render(<App />);
+
+    const volume = await screen.findByRole('group', { name: /^Volume / });
+    const comparison = await screen.findByRole('link', { name: /^Open the Push session/ });
+    const average = await screen.findByRole('group', { name: /^Average RIR/ });
+    const note = await screen.findByText(volumeCopy.session.bodyweightMissing);
+    const from = await screen.findByText(historyCopy.detail.fromWorkout('Push day'));
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(volume, comparison)).toBe(true);
+    expect(follows(comparison, average)).toBe(true);
+    expect(follows(average, note)).toBe(true);
+    expect(follows(note, from)).toBe(true);
   });
 });

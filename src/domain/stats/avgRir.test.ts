@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Exercise, Session, SetEntry } from '../../db/schema';
-import { type AvgRir, avgRir } from './avgRir';
+import { type AvgRir, avgRir, meanRirTenths } from './avgRir';
 import { prepareStats, type StatsInput } from './statsBase';
 import { dayNumber, type RangeId, type YMD } from './weeks';
 
@@ -241,5 +241,37 @@ describe('avgRir', () => {
       );
       expect(out.points.map((point) => point.session.id)).toEqual(['now']);
     });
+  });
+});
+
+describe('meanRirTenths', () => {
+  it('reads RIR 1, 1 and 1.5 as 1.2', () => {
+    expect(meanRirTenths([set('a', 2), set('a', 2), set('a', 3)])).toBe(12);
+  });
+
+  it('rounds a half tenth up', () => {
+    expect(meanRirTenths([set('a', 1), set('a', 2)])).toBe(8);
+  });
+
+  it('counts normal and drop sets and ignores warm-ups and 0-rep sets', () => {
+    expect(
+      meanRirTenths([
+        set('a', 0, { kind: 'warmup' }),
+        set('a', 4),
+        set('a', 2, { kind: 'drop' }),
+        set('a', 0, { reps: 0 }),
+      ]),
+    ).toBe(15);
+  });
+
+  it('is null with only warm-ups or 0-rep sets, and with no sets', () => {
+    expect(meanRirTenths([set('a', 0, { kind: 'warmup' }), set('a', 2, { reps: 0 })])).toBeNull();
+    expect(meanRirTenths([])).toBeNull();
+  });
+
+  it('agrees with the session point the Stats card plots', () => {
+    const sets = [set('a', 3), set('a', 2), set('a', 5)];
+    const out = result([session('a', '2026-12-07')], sets);
+    expect(meanRirTenths(sets)).toBe(out.points[0]?.tenths);
   });
 });

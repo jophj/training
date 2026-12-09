@@ -269,4 +269,98 @@ describe('buildSessionRecap', () => {
       expect(recap.comparison).toEqual({ kind: 'none' });
     });
   });
+
+  describe('average RIR', () => {
+    const base = session('base', { startedAt: Date.UTC(2026, 11, 3, 18, 0) });
+
+    function recapOf(currentSets: SetEntry[], baseline: Baseline | null) {
+      return buildSessionRecap({
+        view: view(session('cur'), [card('cur', 0, exercise('bench'), currentSets)]),
+        bodyweights: [],
+        hardSetMaxRirHalves: 6,
+        baseline,
+        histories: new Map(),
+      });
+    }
+
+    it("is the mean of the session's countable sets and the baseline's, in tenths", () => {
+      const recap = recapOf(
+        [
+          { ...set('cur', 'bench', 8_000, 8), rirHalves: 2 },
+          { ...set('cur', 'bench', 8_000, 8), rirHalves: 3 },
+          { ...set('cur', 'bench', 8_000, 8, 'warmup'), rirHalves: 0 },
+        ],
+        baselineOf(base, [
+          { ...set('base', 'bench', 8_000, 8), rirHalves: 4 },
+          { ...set('base', 'bench', 8_000, 8), rirHalves: 3 },
+        ]),
+      );
+
+      // (2 + 3) halves over 2 sets = 1.25, shown 1.3 (half up); (4 + 3) over 2 = 1.75, shown 1.8.
+      expect(recap.meanRirTenths).toBe(13);
+      expect(recap.baselineMeanRirTenths).toBe(18);
+    });
+
+    it('has no baseline mean without a baseline or when the baseline has no countable set', () => {
+      const sets = [set('cur', 'bench', 8_000, 8)];
+
+      expect(recapOf(sets, null).baselineMeanRirTenths).toBeNull();
+      expect(
+        recapOf(sets, baselineOf(base, [set('base', 'bench', 8_000, 8, 'warmup')]))
+          .baselineMeanRirTenths,
+      ).toBeNull();
+    });
+
+    it('has no mean for a warm-up-only session', () => {
+      expect(recapOf([set('cur', 'bench', 4_000, 8, 'warmup')], null).meanRirTenths).toBeNull();
+    });
+  });
+
+  describe('bodyweightMissing', () => {
+    const pullUp = exercise('pullup', 'bodyweight');
+
+    function recapOf(sets: SetEntry[], bodyweights: Bodyweight[], row: Exercise = pullUp) {
+      return buildSessionRecap({
+        view: view(session('cur'), [card('cur', 0, row, sets)]),
+        bodyweights,
+        hardSetMaxRirHalves: 6,
+        baseline: null,
+        histories: new Map(),
+      });
+    }
+
+    it('is true for a working set on a bodyweight exercise with no bodyweight in force', () => {
+      expect(recapOf([set('cur', 'pullup', 0, 10)], []).bodyweightMissing).toBe(true);
+    });
+
+    it('is false for an entry dated after the session: the earliest entry stands in, as on the live card', () => {
+      const later: Bodyweight = {
+        id: 'w',
+        measuredAt: Date.UTC(2026, 11, 20),
+        weightCentikg: 9_000,
+      };
+
+      expect(recapOf([set('cur', 'pullup', 0, 10)], [later]).bodyweightMissing).toBe(false);
+    });
+
+    it('is false once a bodyweight is in force on the session date', () => {
+      const entry: Bodyweight = {
+        id: 'w',
+        measuredAt: Date.UTC(2026, 11, 1),
+        weightCentikg: 9_000,
+      };
+
+      expect(recapOf([set('cur', 'pullup', 0, 10)], [entry]).bodyweightMissing).toBe(false);
+    });
+
+    it('is false for a warm-up alone on a bodyweight exercise', () => {
+      expect(recapOf([set('cur', 'pullup', 0, 10, 'warmup')], []).bodyweightMissing).toBe(false);
+    });
+
+    it('is false for an external exercise', () => {
+      expect(
+        recapOf([set('cur', 'bench', 8_000, 8)], [], exercise('bench')).bodyweightMissing,
+      ).toBe(false);
+    });
+  });
 });
