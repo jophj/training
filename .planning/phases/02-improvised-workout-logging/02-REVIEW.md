@@ -1,8 +1,8 @@
 ---
 phase: 02-improvised-workout-logging
-reviewed: 2026-12-05T00:00:00Z
+reviewed: 2026-12-09T00:00:00Z
 depth: standard
-files_reviewed: 58
+files_reviewed: 54
 files_reviewed_list:
   - scripts/build-exercise-dataset.mjs
   - scripts/fetch-exercise-dataset.sh
@@ -37,11 +37,9 @@ files_reviewed_list:
   - src/ui/components/ExerciseSearch.tsx
   - src/ui/components/TabLayout.tsx
   - src/ui/components/Wheel.tsx
-  - src/ui/components/icons.tsx
   - src/ui/copy/exercises.ts
   - src/ui/copy/logging.ts
   - src/ui/copy/relative.ts
-  - src/ui/copy/session.ts
   - src/ui/copy/settings.ts
   - src/ui/dev/WheelHarness.tsx
   - src/ui/hooks/useBackClose.ts
@@ -56,15 +54,14 @@ files_reviewed_list:
   - src/ui/session/SessionHeader.tsx
   - src/ui/session/SetRow.tsx
   - src/ui/session/StaleSessionDialog.tsx
-  - src/ui/session/StartSheet.tsx
   - src/ui/settings/ImportFlow.tsx
   - src/ui/theme/insets.ts
-  - src/ui/theme/system.ts
-  - src/vite-env.d.ts
+  - vite.config.ts
+  - playwright.config.ts
 findings:
   critical: 0
-  warning: 4
-  info: 8
+  warning: 1
+  info: 11
   total: 12
   necessity: 1
 status: issues_found
@@ -72,141 +69,119 @@ status: issues_found
 
 # Phase 2: Code Review Report
 
-**Reviewed:** 2026-12-05
+**Reviewed:** 2026-12-09
 **Depth:** standard
-**Files Reviewed:** 58
+**Files Reviewed:** 54 (test files, planning artifacts, lockfiles, generated Android gradle files and `bundled.generated.ts` were excluded)
 **Status:** issues_found
 
 ## Summary
 
-All 58 in-scope source files were read in full. `src/domain/exercises/bundled.generated.ts` was excluded as instructed. No structural (fallow) findings were supplied, so there is no `## Structural Findings (fallow)` section. The necessity rubric (`necessity-review.md`) was read and applied.
+This is a fresh review of the phase 02 source files at the current HEAD. The scope came from the `key-files` lists of the twelve `02-*-SUMMARY.md` files; the phase base is `765172a` (the first commit touching `02-01-PLAN.md`). Several of these files were changed by later phases (rest timer, history edit, templates, recap), so the code was read as it stands now. `src/ui/session/StartSheet.tsx` is named in a summary but no longer exists. No structural (fallow) findings were supplied, so there is no `## Structural Findings (fallow)` section. The necessity rubric (`necessity-review.md`) was read and applied.
 
-The data layer is carefully built. Every command (`logSet`, `startSession`, `finishSession`, `discardSession`, `sessionExercises`, `createExercise`) runs in one Dexie read-write transaction. Each has a single-flight guard in the UI, and logs only error names. I traced these paths and found no data-loss or logic defect:
-- the set `index` computation and the duplicate-id guard in `logSet`;
-- the swap and remove invariants;
-- the `[labelKey+startedAt]` range query;
-- the prefill grid snapping (201 kg items, reps 1..50, RIR 0..10 line up with `logSet` validation);
-- the wheel scroll geometry (`padding = (rows-1)/2 * pitch` gives `scrollTop = i * pitch`).
+The four warnings of the previous review (WR-01 `rm -rf` in the fetch script, WR-02 hand-bumped dataset version, WR-03 silent quick remove, WR-04 unhandled `db.sessions.count()` in the import flow) are fixed in the current code and are not repeated. I confirmed each fix in source: the marker-file guard at `scripts/fetch-exercise-dataset.sh:41-49`, the content-derived version at `scripts/build-exercise-dataset.mjs:164-167`, `quickRemoveError` at `src/ui/screens/Session.tsx:70,170-178`, and the try/catch at `src/ui/settings/ImportFlow.tsx:86-93`.
 
-`db.version(1)` is unchanged against `diff_base`, so the existing install is not orphaned. I found no critical issues, no secrets, no injection surface and no RPE terminology. The copy contains no motivational text.
+I traced these paths and found no data-loss or logic defect:
+- Every command (`logSet`, `startSession`, `finishSession`, `discardSession`, `sessionExercises`, `createExercise`) runs in one Dexie read-write transaction. The set `index` is computed inside it, so racing logs cannot collide, and the swap and remove invariants hold.
+- Finish with no sets deletes the empty session only after the UI has asked for a discard confirmation. Discard asks twice from the stale dialog.
+- The Log sheet single-flight (`writing` ref plus the id minted per open) makes a double tap or a retry idempotent.
+- `Wheel` settle logic: `readSettled` never returns a value while a wheel is moving or a finger is down, and the safety timer bounds the wait.
+- The Dexie schema blocks (v1 unchanged, v2 and v3 upgrades return only Dexie promises) and the back-button stack.
 
-The findings below are one destructive-default risk in a developer script, a dataset-refresh hazard, two silent-failure paths in the UI, and smaller quality items.
+There are no secrets, no injection surface, no `eval`, and no RPE terminology. The import path validates with Zod and a size check. The dataset scripts verify SHA-256 before reading anything, and the files are only parsed as text and JSON.
+
+One warning remains: the catalogue seed can skip a refresh after an import. The info items are leftovers from the previous review that are still present, plus a few dead-code and stale-state items.
 
 ## Warnings
 
-### WR-01: `fetch-exercise-dataset.sh` runs `rm -rf` on an arbitrary caller-supplied path
+### WR-01: Catalogue refresh is skipped after an import of a backup from another catalogue version
 
-**File:** `scripts/fetch-exercise-dataset.sh:14-43`
-**Issue:** `DEST` comes from `$1` and is only checked against the empty string and `/`. If the destination does not already verify (the normal case on a first run, or any run after the pinned hashes change), line 42 runs `rm -rf -- "$DEST"`. `bash scripts/fetch-exercise-dataset.sh ~`, `.../Documents` or a repo-relative path such as `src` would delete that whole tree before downloading. The header describes DEST as "a fresh directory outside the repo", but nothing enforces that. A typo or an unquoted variable in a wrapper script is enough to cause data loss. The failure cleanups at lines 47, 56 and 60 carry the same risk.
-**Fix:** Only delete a directory this script created or recognises. For example:
-```bash
-if [ -e "$DEST" ] && [ -n "$(ls -A -- "$DEST" 2>/dev/null)" ] \
-   && [ ! -f "$DEST/.fetched-by-fetch-exercise-dataset" ]; then
-  fail "refusing to overwrite non-empty $DEST that this script did not create"
-fi
-rm -rf -- "$DEST"
-mkdir -p -- "$DEST"
-: > "$DEST/.fetched-by-fetch-exercise-dataset"
-```
-Alternatively, drop the `$1` override and always use a `mktemp -d` directory.
-
-### WR-02: A catalogue refresh is skipped unless `DATASET_VERSION` is bumped by hand, and nothing enforces the bump
-
-**File:** `scripts/build-exercise-dataset.mjs:16`, `src/app/commands/seedExercises.ts:47-53`
-**Issue:** `DATASET_VERSION` is a hard-coded `1` in the generator. The seed's fast path returns `skipped` when the device marker equals `BUNDLED_DATASET_VERSION` and the bundled row count equals `BUNDLED_EXERCISES.length`. If the pinned upstream commit or `exercise-overrides.json` changes a name, equipment or primary muscle (the fields the update branch refreshes), the row count usually stays the same. A developer who forgets to bump the constant ships a catalogue that never reaches existing installs, so stored names, `nameKey` and `primaryMuscle` stay stale and the stats muscle groupings drift. The generator already has `DATA_SHA`, so a content-derived version is available at no cost.
-**Fix:** Derive the version from content, so a changed catalogue always re-runs the transaction. For example, emit `export const BUNDLED_DATASET_VERSION = '${sha256(JSON.stringify(rows)).slice(0, 12)}';`, widen the meta and `datasetVersion` types to `string`, and compare strings. At minimum, make the generator fail when the generated rows differ from the existing `bundled.generated.ts` while `DATASET_VERSION` is unchanged.
-
-### WR-03: Removing an empty exercise card fails silently
-
-**File:** `src/ui/screens/Session.tsx:154-158`
-**Issue:** `onRemove` calls `void removeCard(...)` for a card with no sets and ignores the boolean result. `removeCard` returns `false` when `removeSessionExercise` reports `failed`, and also when the single-flight guard `editing.current` is set (a concurrent add or swap is in flight). In both cases the trash button does nothing and shows nothing. The with-sets path shows `sessionCopy.dialogs.failed`, so this path is inconsistent with it. The user cannot tell a failed tap from an ignored one, mid-workout.
-**Fix:** Surface the failure. For example, reuse `searchError`-style state, or open the confirm dialog with its error text when the quick remove returns `false`:
+**File:** `src/app/commands/seedExercises.ts:47-53`, `src/ui/settings/ImportFlow.tsx:112-116`
+**Issue:** The seed's fast path returns `skipped` when the device-local marker equals `BUNDLED_DATASET_VERSION` and the count of `source = 'bundled'` rows equals `BUNDLED_EXERCISES.length`. The doc comment says the count check exists because "an import can replace the exercises table while the device-local marker stays". But the count is the only protection, and a backup contains the full exercises table including the bundled rows (`src/db/backupRepo.ts:13,35`, `src/domain/backup/serialize.ts:37-52`). Take a device on the current build and import a backup exported by an older build. If the catalogue row count is unchanged (a renamed exercise, or a corrected equipment or primary muscle, which is exactly what the content-derived version is meant to propagate), the marker still equals the current version, the count matches, and `seedBundledExercises` (called right after a successful import at `ImportFlow.tsx:115`) returns `skipped`. The imported rows keep their old `name`, `nameKey`, `equipment`, `primaryMuscle` and old `datasetVersion`. Nothing repairs them until the catalogue changes again. Stale `primaryMuscle` values flow into the stats muscle grouping, and a stale `nameKey` can defeat the duplicate check in `createExercise`. `importBackup.ts` does not touch the marker (no `meta` reference in that file).
+**Fix:** Make the import invalidate the marker, or make the skip test look at the rows. The smallest change is in the import flow, before seeding:
 ```ts
-void removeCard(card.sessionExercise.id).then((gone) => {
-  if (!gone) {
-    setRemoveTarget({ id: card.sessionExercise.id, name: cardName, sets: 0 });
-    setRemoveError(sessionCopy.dialogs.failed);
-    setRemoveOpen(true);
-  }
-});
-```
-
-### WR-04: Import file selection can reject unhandled and leave the flow in a dead state
-
-**File:** `src/ui/settings/ImportFlow.tsx:86`
-**Issue:** `onFileChosen` is an async event handler. `await db.sessions.count()` sits outside any try/catch, unlike `file.text()` directly above it. If IndexedDB fails (the same condition `BootGate` treats as a storage error), the handler rejects as an unhandled promise rejection. The user gets no status line, because `state` stays `idle` or whatever it was, and the file input has already been reset (line 64), so there is no feedback at all. Import is the app's only restore path.
-**Fix:**
-```ts
-let current: number;
-try {
-  current = await db.sessions.count();
-} catch {
-  setState({ kind: 'outcome', outcome: { ok: false, reason: 'write_failed' } });
-  return;
+if (outcome.ok) {
+  // The imported table may hold rows from another catalogue version: force a full seed pass.
+  await db.meta.delete('bundledDatasetVersion');
+  await seedBundledExercises(db);
 }
 ```
+Alternatively, in the seed, replace the count check with "no bundled row has `datasetVersion !== BUNDLED_DATASET_VERSION`", which also covers a backup whose count happens to match.
 
 ## Info
 
 ### IN-01: Impossible-state guard in the Log button handler
 
-**File:** `src/ui/session/LogSetSheet.tsx:263-269`
+**File:** `src/ui/session/LogSetSheet.tsx:282-288`
 **Category:** necessity
-**Issue:** `onLog` filters the three wheel refs for `null`, and sets `failed` when fewer than three remain. That state cannot occur. `LogSetForm` renders all three `<Wheel ref=...>` elements unconditionally (lines 319-354). `onLog` is only reachable from the Log button in that same render, so the refs are assigned before any click. After an unmount no click can arrive. The `failed` branch is unreachable, and the filter exists only to narrow the TypeScript type. It also shows a misleading "Set not saved" message if it ever fired.
-**Fix:** Narrow with a small assertion instead of a user-visible failure path (for example `const [kg, reps, rir] = [kgRef.current, repsRef.current, rirRef.current]` and `if (!kg || !reps || !rir) return;`). The assertion form is cheaper to read, and the guard still never fires.
+**Issue:** `onLog` filters the three wheel refs for `null` and sets `failed` when fewer than three remain. That state cannot occur. `LogSetForm` renders all three `<Wheel ref=...>` elements unconditionally (lines 339-374). `onLog` is only reachable from the Log button of that same render, so the refs are assigned before any click, and an unmounted form receives no click. The `failed` branch is unreachable and exists to narrow the TypeScript type. If it ever fired it would show a misleading "Set not saved" message. The same guard is copied in `src/ui/dev/WheelHarness.tsx:35-40`.
+**Fix:** Narrow with a plain assertion and no user-visible failure path, for example `const [kg, reps, rir] = [kgRef.current, repsRef.current, rirRef.current]; if (!kg || !reps || !rir) return;`. Or drop the branch and record the invariant in a comment. Removal is a human scope decision.
 
-### IN-02: Hard-coded colour bypasses the theme token
+### IN-02: Duplicated helpers, type lists and limits
 
-**File:** `src/ui/session/LogSetSheet.tsx:389`
-**Issue:** The failure text uses the literal `#FF7B7F`. The same value is already the `danger.fg` semantic token (`src/ui/theme/system.ts:62`), and the other error texts in the app (`ConfirmDialog`, `CreateExerciseSheet`, `StaleSessionDialog`) use `color="danger.fg"`. The project convention is theme tokens, not literals. A palette change will miss this one.
-**Fix:** `color="danger.fg"`.
-
-### IN-03: Duplicated helpers and limits
-
-**File:** `src/app/commands/createExercise.ts:22-25` and `src/domain/keys.ts:22-24`; `src/app/commands/createExercise.ts:19` and `src/ui/components/CreateExerciseSheet.tsx:23-24`; `src/ui/dev/WheelHarness.tsx:19-27,39-58` and `src/ui/session/LogSetSheet.tsx:41-49,257-286`; `src/app/commands/logSet.ts:30-33`
+**File:** `src/app/commands/createExercise.ts:19,22-25` and `src/domain/keys.ts:22-24`; `src/app/commands/createExercise.ts:19` and `src/ui/components/CreateExerciseSheet.tsx:23-24`; `src/ui/dev/WheelHarness.tsx:19-27,34-52` and `src/ui/session/LogSetSheet.tsx:42-52,282-296`; `src/domain/session/sets.ts:42-44` and `src/domain/units.ts:7-10`
 **Issue:**
 - `cleanName` repeats `cleanLabel` with a different maximum.
-- The `['external','bodyweight']` list and its type are declared twice, and a third `LoadType` already exists in `db/schema.ts`.
-- The wheel formatter and numeric constants and the "wait for all wheels, read all three" loop are copied between the harness and the real sheet. A fix to the settle loop in one will not reach the other, and the harness exists to test that behaviour.
-- `logSet` validation limits (`50000`, `1..50`, `0..10`) are magic numbers that must stay in step with `KG_ITEMS` / `REPS_ITEMS` / `RIR_ITEMS` in `domain/units.ts`.
-**Fix:**
-- Export a shared `cleanText(text, max)` from `domain/keys.ts`.
-- Import the load-type values from one place.
-- Extract the wheel constants and a `readAllSettled(handles)` helper into a shared module used by both files.
-- Derive the `logSet` limits from the `units.ts` constants.
+- The `['external', 'bodyweight']` list is declared in the command and again in the sheet, which also declares a local `LoadType` that shadows the exported one in `db/schema.ts`.
+- The wheel formatters, numeric helpers and the "wait for all wheels, then read all three" loop are copied between the harness and the Log sheet. The harness exists to test that loop, so a fix in one copy will not reach the other.
+- `isValidSetValues` hard-codes `50000`, `1..50` and `0..10`, which must stay in step with `KG_ITEMS`, `KG_STEP_CENTI`, `REPS_ITEMS` and `RIR_ITEMS` in `units.ts`. The prefill snapping relies on those grids matching the validation.
+**Fix:** Export a shared `cleanText(text, max)` from `domain/keys.ts`. Export the create-time load types from one module. Extract the wheel constants and a `readAllSettled(handles)` helper for both consumers. Derive the validation limits from the `units.ts` constants.
 
-### IN-04: Unused copy keys
+### IN-03: Unused copy keys
 
-**File:** `src/ui/copy/exercises.ts:58,69,91-92`, `src/ui/copy/session.ts:35`
-**Issue:** A repo-wide grep (excluding tests) finds no reader for `exercisesCopy.search.close`, `exercisesCopy.search.titles.start`, `exercisesCopy.equipmentLabels`, `exercisesCopy.muscleLabels` or `sessionCopy.setCount`. They are dead exports that look like live copy and invite drift.
-**Fix:** Remove them, or keep them only if a plan names the consumer.
+**File:** `src/ui/copy/exercises.ts:54,69-72,91-92`
+**Issue:** A grep of non-test source finds no reader for `exercisesCopy.search.close`, `exercisesCopy.search.titles.start`, or the re-exports `exercisesCopy.equipmentLabels` and `exercisesCopy.muscleLabels`. Callers use `equipmentLabel()` and `muscleLabel()` instead. They are dead exports that look like live copy. (`sessionCopy.setCount`, named in the previous review, is now used by `copy/history.ts` and is not dead.)
+**Fix:** Remove them, or keep them only where a plan names the consumer. The `titles.start` entry belongs to the removed Start sheet.
 
-### IN-05: "Newest finished session" is defined two different ways
+### IN-04: "Newest finished session" is defined two different ways
 
-**File:** `src/db/exerciseRepo.ts:35-45` and `src/db/prefillRepo.ts:18-41`
-**Issue:** `loadDoneBefore` (the search row's top set) picks the newest session by `session.startedAt`, then `id`. `lastTimeSets` (the Log sheet prefill) walks `[exerciseId+loggedAt]` newest-first, so it picks by the latest set time. For normal sequential sessions the two agree. They can disagree after a device clock change or an imported backup with out-of-order timestamps. The search row would then show one "last time", and the wheels would open on another.
-**Fix:** Use one rule in both places. For example, have `lastTimeSets` resolve the session by `startedAt` the way `loadDoneBefore` does, or share a single `newestFinishedSessionFor(exerciseId)` helper.
+**File:** `src/db/exerciseRepo.ts:8-10,35-45` and `src/db/prefillRepo.ts:18-41`
+**Issue:** `loadDoneBefore`, which feeds the search row's top set, picks the newest finished session by `session.startedAt` and then `id`. `lastTimeSets`, which feeds the Log sheet prefill, walks `[exerciseId+loggedAt]` newest first and takes the session of the latest set. For sequential sessions the two agree. They can disagree after a device clock change or an imported backup with out-of-order timestamps. The search row would then show one "last time" and the wheels would open on another.
+**Fix:** Use one rule in both places, for example a shared `newestFinishedSessionFor(exerciseId)` helper that resolves by `startedAt` the way `loadDoneBefore` does.
 
-### IN-06: Build script does not validate override value types
+### IN-05: Build script does not validate override value types
 
-**File:** `scripts/build-exercise-dataset.mjs:60-63,127-137,143-151`
-**Issue:** The override loop checks keys and the `boost` range, but not that `name` is a string or that `aliases` is an array of strings. `[...(override.aliases ?? [])]` on a mistyped string value spreads it into single characters, and `normalizeKey` throws on a non-string name. The file is repo-controlled, so this is a developer-experience gap rather than a security one. The failure arrives as an obscure stack trace instead of the clear `fail(...)` message the rest of the script gives.
-**Fix:** Add `typeof override.name === 'string'` and `Array.isArray(override.aliases) && override.aliases.every((a) => typeof a === 'string')` checks beside the existing key check.
+**File:** `scripts/build-exercise-dataset.mjs:126-135,142-149`
+**Issue:** The override loop checks keys and the `boost` range but not value types. `override.boost >= 1 && override.boost <= 2` accepts the string `"1.5"` through coercion, and that string would be emitted into the generated `BundledExercise.boost` (typed `number`). `[...(override.aliases ?? [])]` on a string spreads it into single characters, and a non-string `name` makes `normalizeKey` throw with a stack trace. The file is repo-controlled, so this is a developer-experience gap rather than a security one.
+**Fix:** Add `typeof override.name === 'string'`, `typeof override.boost === 'number'` and `Array.isArray(override.aliases) && override.aliases.every((a) => typeof a === 'string')` checks beside the existing key check, each calling `fail(...)`.
 
-### IN-07: Log failure message hides terminal outcomes
+### IN-06: Log failure message hides terminal outcomes
 
-**File:** `src/ui/session/LogSetSheet.tsx:288-296`
-**Issue:** `not_active`, `not_found` and `invalid` all fall into `setFailed(true)`, which shows "Set not saved. Try again." For `not_active` (the session was finished or discarded from another context) and `not_found` (the card was removed) a retry can never succeed. The user retries at the gym and Cancel is the only way out.
-**Fix:** For `not_active` and `not_found`, close the sheet (the live query will redirect or collapse the card) rather than inviting a retry. Keep the retry message for `failed`.
+**File:** `src/ui/session/LogSetSheet.tsx:307-316`
+**Issue:** `not_active`, `not_found` and `invalid` all fall into `setFailed(true)`, which shows "Set not saved. Try again." For `not_active` (the session was finished or discarded from another tab or window on the same origin) and `not_found` (the card was removed there) a retry can never succeed. The user retries and Cancel is the only way out.
+**Fix:** For `not_active` and `not_found`, call `onClose()` (the live query redirects or collapses the card) instead of inviting a retry. Keep the retry message for `failed`.
 
-### IN-08: Native haptics do nothing until plan 02-12 lands
+### IN-07: Dead parameters on `startSession`
 
-**File:** `src/platform/haptics.ts:22-87`
-**Issue:** `@capacitor/haptics` is not in `package.json`. On the native platform every call goes to `registerPlugin('Haptics')`, rejects with UNIMPLEMENTED and is swallowed by `reportOnce`. The web `navigator.vibrate` fallback is skipped when `Capacitor.isNativePlatform()` is true, so the Android app has no tick or logged-set feedback in the meantime. The file header documents this and plan `02-12-PLAN.md` is open, so it is not a defect today. It matters if a release is cut before 02-12 executes.
-**Fix:** Close 02-12 before any Android build ships. As a stopgap, fall back to `vibrate()` when the native call rejects UNIMPLEMENTED.
+**File:** `src/app/commands/startSession.ts:13-16,31-32,41-43,45-48,65-74`
+**Issue:** The only production caller is `src/ui/screens/Train.tsx:31`, which calls `startSession(db)` with no input. The `label` and `exerciseId` inputs, the `exercise_not_found` outcome and the first-card insert are reachable only from tests (templates start through `startFromTemplate`, and the label is set from the live menu through `sessionLabel`). This is dead code in a command that is otherwise tight. It still carries `newestWithKey` label adoption and a second table in the transaction.
+**Fix:** Either remove the unused input and branch, or keep them and note the planned caller. Do not keep them as untested-in-production surface.
+
+### IN-08: Unused `extraAction` option on `ConfirmDialog`
+
+**File:** `src/ui/components/ConfirmDialog.tsx:16-17,36,101-112`
+**Issue:** `extraAction` was added for the stale-session dialog, but that dialog is now its own `Dialog.Root` (`StaleSessionDialog.tsx:92-168`) and no caller passes `extraAction` (grep over `src` finds only the definition). The prop, its type and its render branch are dead.
+**Fix:** Remove the prop and the branch.
+
+### IN-09: Stale comment about the haptics plugin
+
+**File:** `src/platform/haptics.ts:6-8`
+**Issue:** The header says "The native plugin is installed in plan 02-12; until then the calls reject with UNIMPLEMENTED and are swallowed here." The plugin is installed now (`package.json:31`, `android/app/capacitor.build.gradle:14`, `android/capacitor.settings.gradle:15-16`). The comment describes a state that no longer exists and will mislead the next reader.
+**Fix:** Reword to say that on the web the proxy calls throw or reject and are swallowed.
+
+### IN-10: Quick-remove error line is never cleared except by another quick remove
+
+**File:** `src/ui/screens/Session.tsx:170-178,228-232`
+**Issue:** `quickRemoveError` is set when removing an empty card fails and cleared only at the start of the next quick remove. Adding or swapping an exercise, or removing a card that has sets, leaves the alert on screen. After the user has recovered, "Exercise could not be removed" stays above the Add button for the rest of the workout. The fix note for the earlier WR-03 already records this.
+**Fix:** Clear it in `openAdd`, `openSwap` and `onRemove`, or after a successful `removeCard`.
+
+### IN-11: Unhandled rejections when reading app info and storage status
+
+**File:** `src/ui/screens/Settings.tsx:31-36`
+**Issue:** `getAppInfo()` and `getStorageStatus()` are chained with `.then` and no `.catch`. `getAppInfo` awaits `import('@capacitor/app')` and `App.getInfo()` on native, and either can reject. That becomes an unhandled promise rejection, and the version rows stay blank with no log. `getStorageStatus` swallows its own errors, so only `getAppInfo` is exposed.
+**Fix:** `getAppInfo().then(...).catch(() => {})`, or make `getAppInfo` catch and return the web build constants as a fallback.
 
 ---
 
-_Reviewed: 2026-12-05_
+_Reviewed: 2026-12-09_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
