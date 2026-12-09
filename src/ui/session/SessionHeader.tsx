@@ -11,6 +11,7 @@ import type { SessionView } from '../../db/sessionRepo';
 import { DEFAULT_SESSION_SETTINGS, loadSessionSettings, saveSetting } from '../../db/settingsRepo';
 import { elapsedMinutes, finishEndedAt } from '../../domain/session/lifecycle';
 import { appliedChangeKeys } from '../../domain/templates/apply';
+import { openFinishedRecap } from '../../platform/inAppHistory';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CheckIcon, MoreIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
@@ -27,7 +28,8 @@ type Dialog = 'none' | 'finish' | 'sheet' | 'discard' | 'reorder' | 'label';
 /**
  * The live header: the session label, "{min} min · {n} sets", Finish session and the session
  * menu. Finish and Discard each ask once. Confirming Finish ends the session at its last set,
- * requests the rolling backup and returns to Train; with no sets it asks to discard instead,
+ * requests the rolling backup and opens the recap of that session; with no sets it asks to discard
+ * instead (and lands on Train),
  * because an empty session is never saved. Nothing is ended or deleted without a confirmation.
  */
 export function SessionHeader({ view }: { view: SessionView }) {
@@ -82,10 +84,16 @@ export function SessionHeader({ view }: { view: SessionView }) {
     }
     if (outcome.kind === 'finished') {
       void requestBackup('session-finished');
+      // Open the recap first: the live screen redirects to Train once its session is no longer
+      // active, so clearing the timer before navigating would flash Train (D-12).
+      openFinishedRecap(view.session.id, navigate);
+      // The timer and its system alert go with the session.
+      await appRestService.clear();
+      return;
     }
     // The timer and its system alert go with the session. A session that was not active any more
     // keeps them; the runtime's reconcile removes an orphaned row.
-    if (outcome.kind === 'finished' || outcome.kind === 'discarded') {
+    if (outcome.kind === 'discarded') {
       await appRestService.clear();
     }
     navigate('/', { replace: true });

@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { inAppDepth, leaveRoute, stateForNavigation } from './inAppHistory';
+import {
+  inAppDepth,
+  leaveRoute,
+  openFinishedRecap,
+  RECAP_FROM_KEY,
+  recapAfterFinish,
+  stateForNavigation,
+} from './inAppHistory';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -69,5 +76,47 @@ describe('leaveRoute', () => {
     leaveRoute('/workouts/abc', navigate);
     leaveRoute('/somewhere/else', navigate);
     expect(navigate.mock.calls.map((call) => call[0])).toEqual(['/workouts', '/workouts', '/']);
+  });
+});
+
+describe('recapAfterFinish', () => {
+  it('is true only for the exact finish marker in history.state', () => {
+    window.history.replaceState({ trainingRecapFrom: 'finish' }, '', '#/history/s1');
+    expect(recapAfterFinish()).toBe(true);
+  });
+
+  it('is false for no state, an empty state and any other marker value', () => {
+    window.history.replaceState(null, '', '#/history/s1');
+    expect(recapAfterFinish()).toBe(false);
+    window.history.replaceState({}, '', '#/history/s1');
+    expect(recapAfterFinish()).toBe(false);
+    window.history.replaceState({ trainingRecapFrom: 'Finish' }, '', '#/history/s1');
+    expect(recapAfterFinish()).toBe(false);
+    window.history.replaceState({ trainingRecapFrom: true }, '', '#/history/s1');
+    expect(recapAfterFinish()).toBe(false);
+  });
+
+  it('keeps the marker next to the depth when a navigation passes it as extra state', () => {
+    expect(stateForNavigation(true, { [RECAP_FROM_KEY]: 'finish' })).toEqual({
+      trainingRecapFrom: 'finish',
+      trainingInAppDepth: 0,
+    });
+    window.history.replaceState(stateForNavigation(false), '', '#/a');
+    expect(stateForNavigation(true, { [RECAP_FROM_KEY]: 'finish' })).toEqual({
+      trainingRecapFrom: 'finish',
+      trainingInAppDepth: 1,
+    });
+  });
+});
+
+describe('openFinishedRecap', () => {
+  it('replaces the route with the session recap and sets the marker, once', () => {
+    const navigate = vi.fn();
+    openFinishedRecap('s1', navigate);
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/history/s1', {
+      replace: true,
+      state: { trainingRecapFrom: 'finish' },
+    });
   });
 });

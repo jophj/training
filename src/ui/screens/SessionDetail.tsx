@@ -18,6 +18,7 @@ import { deleteSession } from '../../app/commands/historyEdit';
 import { loadSessionRecap, type SessionRecapData } from '../../db/recapRepo';
 import { db, type SetEntry } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
+import { recapAfterFinish } from '../../platform/inAppHistory';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { BackIcon, MoreIcon } from '../components/icons';
 import { formatStartTime, historyCopy } from '../copy/history';
@@ -27,6 +28,7 @@ import { formatSessionDate } from '../copy/volume';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
 import { Recap } from '../history/Recap';
+import { RecapDoneFooter } from '../history/RecapDoneFooter';
 import { RenameLabelSheet } from '../history/RenameLabelSheet';
 import { SaveAsWorkoutSheet } from '../history/SaveAsWorkoutSheet';
 import { SessionStats } from '../history/SessionStats';
@@ -96,6 +98,13 @@ function DetailBody({ data }: { data: FinishedData }) {
   const { detail, recap } = data;
   const { view, figures, cardFigures, workoutName } = detail;
   const { session } = view;
+  // Read once at mount (the key remounts on another session): the marker lives in this entry's
+  // history.state, so Back from Exercise history returns here with it set again.
+  const [justFinished] = useState(() => recapAfterFinish());
+  // The just-finished recap never opens the History list or /session: Done, the back arrow and
+  // Delete all go to Train (D-13, A8).
+  const toTrain = () => navigate('/', { replace: true });
+  const afterDelete = () => navigate(justFinished ? '/' : '/history', { replace: true });
   const [announcement, setAnnouncement] = useState('');
   const [editing, setEditing] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -167,12 +176,14 @@ function DetailBody({ data }: { data: FinishedData }) {
       }
       // Deleted, or already gone: either way there is nothing left to show here.
       setDeleteOpen(false);
-      navigate('/history', { replace: true });
+      afterDelete();
     } finally {
       deleting.current = false;
     }
   }
 
+  // Edit mode hides the footer: only the header Done (Done editing) is on screen then.
+  const showFooter = justFinished && !editing;
   const totalSets = view.cards.reduce((sum, card) => sum + card.sets.length, 0);
   // The card as the live query has it now: the sheet's own snapshot is taken when it opens.
   const liveCard =
@@ -192,7 +203,7 @@ function DetailBody({ data }: { data: FinishedData }) {
             flexShrink="0"
             color="fg"
             aria-label={historyCopy.detail.back}
-            onClick={editing ? leaveEditMode : leave}
+            onClick={editing ? leaveEditMode : justFinished ? toTrain : leave}
           >
             <BackIcon />
           </IconButton>
@@ -329,7 +340,7 @@ function DetailBody({ data }: { data: FinishedData }) {
         overflowY="auto"
         px="4"
         pt="2"
-        pb={`calc(${insetBottom} + 16px)`}
+        pb={showFooter ? '4' : `calc(${insetBottom} + 16px)`}
         gap="4"
       >
         {editing ? (
@@ -357,7 +368,7 @@ function DetailBody({ data }: { data: FinishedData }) {
                   sessionExerciseIds={view.cards.map((entry) => entry.sessionExercise.exerciseId)}
                   sessionSetCount={totalSets}
                   onAnnounce={setAnnouncement}
-                  onSessionDeleted={() => navigate('/history', { replace: true })}
+                  onSessionDeleted={afterDelete}
                   menuLeading={
                     <Menu.Item
                       value="exercise-history"
@@ -382,6 +393,8 @@ function DetailBody({ data }: { data: FinishedData }) {
         )}
       </Stack>
 
+      {showFooter ? <RecapDoneFooter onDone={toTrain} /> : null}
+
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
       {target === null ? null : (
         <EditSetSheet
@@ -392,7 +405,7 @@ function DetailBody({ data }: { data: FinishedData }) {
           sessionSetCount={totalSets}
           onClose={() => setSheetOpen(false)}
           onDone={(text, sessionDeleted) => {
-            if (sessionDeleted) navigate('/history', { replace: true });
+            if (sessionDeleted) afterDelete();
             else setAnnouncement(text);
           }}
         />
