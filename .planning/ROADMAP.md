@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema (completed 2026-12-09)
 - [x] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills (completed 2026-12-09)
-- [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, a count-up rest timer, screen kept awake
+- [x] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, a count-up rest timer, screen kept awake (completed 2026-12-09)
 - [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
 - [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
 - [x] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History (completed 2026-12-09)
@@ -118,7 +118,7 @@ Plans:
   3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (current bodyweight + added load) × reps in every volume figure; bodyweight is one value edited in Settings, so changing it restates past bodyweight sets (changed 2026-12-06, quick 261206-ogd).
   4. Logging a set starts a rest timer that counts up from 0:00 and shows the correct elapsed time after the app is backgrounded or reopened. There is no rest-end alert (changed 2026-12-05, quick 261205-d6m).
   5. The screen stays awake during an active session, and a setting turns this off.
-**Plans:** 11/11 plans executed
+**Plans:** 11/11 plans complete
 
 Plans:
 **Wave 1**
@@ -262,7 +262,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Installable Shell & Data Safety | 15/15 | Complete    | 2026-12-09 |
 | 2. Improvised Workout Logging | 12/12 | Complete    | 2026-12-09 |
-| 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
+| 3. Volume to Beat & Rest Timer | 11/11 | Complete    | 2026-12-09 |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
 | 6. Workout Recap | 9/9 | Complete    | 2026-12-09 |
