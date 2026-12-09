@@ -12,6 +12,9 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 ### Validated
 
+- ✓ Local-first: all data on the device, fully usable offline in the gym (cold start offline) — Phase 1
+- ✓ Export and import all data as versioned JSON, validated and applied in one transaction, plus an automatic rolling backup on Android — Phase 1
+- ✓ A single web codebase, packaged as a signed, sideloaded Android APK with Capacitor (the device of record) and also installable as a PWA — Phase 1
 - ✓ Workout recap: Finish opens a recap of the session (figures, comparison with the last same-label session, per-exercise figures with record tags, hard sets per muscle group, average RIR), and opening a past session from History shows the same recap — Phase 6
 
 ### Active
@@ -51,9 +54,6 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 - [ ] Attendance: sessions per week, weeks at target, longest gap, a training-day calendar for the last 12 weeks, and the current week against a configurable weekly target.
 
 **Platform & data**
-- [ ] Local-first: all data on the device, fully usable offline in the gym.
-- [ ] Export and import all data (JSON/CSV) for backup.
-- [ ] A single web codebase, packaged as a signed, sideloaded Android APK with Capacitor (the device of record) and also installable as a PWA.
 
 ### Out of Scope
 
@@ -91,8 +91,8 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Single user, local-first, no backend | Personal tool, used offline in the gym | — Pending |
-| One web codebase, Capacitor-wrapped APK (Jellybeam = release-hygiene reference only, since it is native Kotlin/Rust) | One codebase to maintain | — Pending |
+| Single user, local-first, no backend | Personal tool, used offline in the gym | ✓ Good — Phase 1 |
+| One web codebase, Capacitor-wrapped APK (Jellybeam = release-hygiene reference only, since it is native Kotlin/Rust) | One codebase to maintain | ✓ Good — Phase 1 |
 | Android app is the device of record | PWA and APK storage are separate silos | — Pending |
 | Prescriptive = last time + volume to beat (no auto-progression) | Keep v1 simple, user drives decisions | — Pending |
 | Session label chosen at start, even when improvising | Gives improvised sessions a baseline for the volume comparison | — Pending |
@@ -128,4 +128,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 6*
+*Last updated: 2026-12-09 after Phase 1 re-verification*

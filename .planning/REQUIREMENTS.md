@@ -64,12 +64,12 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Data & Platform
 
-- [ ] **DATA-01**: All data is stored locally on the device, and the app works fully offline, including a cold start in airplane mode
-- [ ] **DATA-02**: User can export all data to a versioned JSON file (on Android via the file system / share sheet)
-- [ ] **DATA-03**: User can import a JSON export, replacing current data. The file is validated first, applied in one transaction, and older format versions are migrated.
-- [ ] **DATA-04**: On Android, the app automatically writes a rolling backup file to device storage
-- [ ] **PLAT-01**: The app ships as a signed Android APK (Capacitor) sideloaded from GitHub Releases. Updates install over the previous version without data loss.
-- [ ] **PLAT-02**: The same codebase is installable as a PWA from the browser
+- [x] **DATA-01**: All data is stored locally on the device, and the app works fully offline, including a cold start in airplane mode
+- [x] **DATA-02**: User can export all data to a versioned JSON file (on Android via the file system / share sheet)
+- [x] **DATA-03**: User can import a JSON export, replacing current data. The file is validated first, applied in one transaction, and older format versions are migrated.
+- [x] **DATA-04**: On Android, the app automatically writes a rolling backup file to device storage
+- [x] **PLAT-01**: The app ships as a signed Android APK (Capacitor) sideloaded from GitHub Releases. Updates install over the previous version without data loss.
+- [x] **PLAT-02**: The same codebase is installable as a PWA from the browser
 - [x] **PLAT-03**: On Android, the back button closes sheets first and never silently exits an active session, and the layout respects safe areas and the on-screen keyboard
 - [x] **PLAT-04**: UI copy contains no motivational content: no streaks, badges, praise, exclamation marks or emoji
 
@@ -162,12 +162,12 @@ Which phases cover which requirements. Updated during roadmap creation.
 | STAT-06 | Phase 5 | Complete |
 | STAT-07 | Phase 5 | Complete |
 | STAT-08 | Phase 5 | Complete |
-| DATA-01 | Phase 1 | Pending |
-| DATA-02 | Phase 1 | Pending |
-| DATA-03 | Phase 1 | Pending |
-| DATA-04 | Phase 1 | Pending |
-| PLAT-01 | Phase 1 | Pending |
-| PLAT-02 | Phase 1 | Pending |
+| DATA-01 | Phase 1 | Complete |
+| DATA-02 | Phase 1 | Complete |
+| DATA-03 | Phase 1 | Complete |
+| DATA-04 | Phase 1 | Complete |
+| PLAT-01 | Phase 1 | Complete |
+| PLAT-02 | Phase 1 | Complete |
 | PLAT-03 | Phase 2 | Complete |
 | PLAT-04 | Phase 1 | Complete |
 

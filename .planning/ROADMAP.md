@@ -12,7 +12,7 @@ Five vertical slices, each usable on the Android phone (the device of record). P
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema
+- [x] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema (completed 2026-12-09)
 - [ ] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills
 - [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, an auto rest timer with a locked-screen alert, screen kept awake
 - [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. User exports all data to a versioned JSON file through the Android share sheet or file system, imports it into a clean install and gets the same data back. A malformed or newer-format file is rejected and the current data is left untouched.
   4. On Android, a rolling backup file is written to device storage automatically after data changes, and it can be imported like a manual export.
   5. No UI copy contains exclamation marks, emoji, praise, or streak or badge language, and a copy check fails the build if any is added.
-**Plans:** 14/15 plans executed
+**Plans:** 15/15 plans complete
 
 Plans:
 **Wave 1**
@@ -62,7 +62,7 @@ Plans:
 - [x] 01-14-PLAN.md — Rolling backup scheduler, import trigger, snapshot to the backup folder (W6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 01-15-PLAN.md — PWA e2e, Pages-only workflow (D-17), release APKs 0.2.x, RELEASING.md, publish (W7)
+- [x] 01-15-PLAN.md — PWA e2e, Pages-only workflow (D-17), release APKs 0.2.x, RELEASING.md, publish (W7)
 **UI hint**: yes
 **Notes**: Pin `server.androidScheme: 'https'` and `appId` in the first commit, with a guard test. Create the release keystore before the first install and keep it outside the repo (no 1Password; see Phase 1 CONTEXT D-14). Schema v1 fixes: ULID keys, integer units (centi-kg, half-RIR), frozen `localDate` + timezone, set `kind`, `labelKey`, `baseSlots`, `loadType` (including assisted), `archivedAt`, dataset `sourceId`/`datasetVersion`, export `formatVersion`. No "prefilled RIR" flag (the RIR on the wheel is the recorded RIR).
 **Spikes**: On a physical phone, early: IndexedDB survives install-over-update; `persist()` behaviour in the WebView; export via Filesystem + Share (not Blob download); a local notification fires with the screen locked (de-risks LOG-06); Capacitor 9 plugin compatibility (fallback 8.x).
@@ -260,7 +260,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Installable Shell & Data Safety | 14/15 | In Progress | - |
+| 1. Installable Shell & Data Safety | 15/15 | Complete    | 2026-12-09 |
 | 2. Improvised Workout Logging | 12/12 | In Progress | - |
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |

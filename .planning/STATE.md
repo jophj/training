@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 1
-current_phase_name: Installable Shell & Data Safety
+current_phase: 02
+current_phase_name: Improvised Workout Logging
 status: verifying
-stopped_at: Phase 06 complete, ready to verify Phase 1
-last_updated: "2026-12-09T17:55:11.194Z"
+stopped_at: Phase 01 complete, ready to verify Phase 02
+last_updated: "2026-12-09T18:14:46.518Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 06 complete, transitioned to Phase 1
-state_head: 2d7353fd96ad1044af81a925311a25248b27cf09
+last_activity_desc: Phase 01 complete, transitioned to Phase 02
+state_head: 74d1fe10ef621f84ff306fe061f62486fed37232
 progress:
   total_phases: 6
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 68
   completed_plans: 68
-  percent: 17
+  percent: 33
 ---
 
 # Project State
@@ -23,21 +23,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** Logging a set mid-workout is fast and one-handed, and the app always shows what you did last time and how much volume is left to match or beat it.
-**Current focus:** Deferred human verification of Phases 1–5 (Phase 6 complete)
+**Current focus:** Deferred verification of Phases 2–5 (Phases 1 and 6 complete)
 
 ## Current Position
 
-Phase: 1 — Installable Shell & Data Safety
-Plan: 15
+Phase: 02 — Improvised Workout Logging
+Plan: 12
 Status: Phase complete — ready for verification
-Last activity: 2026-12-09 — Phase 06 complete, transitioned to Phase 1
+Last activity: 2026-12-09 — Phase 01 complete, transitioned to Phase 02
 
-Progress: [██░░░░░░░░] 17%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 9
+- Total plans completed: 24
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -46,6 +46,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 06 | 9 | - | - |
+| 01 | 15 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -74,8 +75,8 @@ None yet.
 - [Phase 1]: Capacitor 9.0.0 is days old. Fall back to 8.x if needed plugins (local-notifications, keep-awake, filesystem, share) are not compatible.
 - [Phase 2]: The wheel picker is the highest UX risk. Spike on a physical phone before building the live-workout screen.
 - [Phase 3]: Android 14+ exact-alarm rules may affect rest-end notification timing.
-- [Phase 1]: Plans 01-13 and 01-14 still reference the removed global CSS classes; revise them with the Chakra mapping in quick task 261204-skj SUMMARY before running.
 - [Phase 6]: Open review findings: WR-01 (comparison link aria-label hides the deltas from TalkBack) and WR-02 (Best e1RM tag ignores imported sessions with a non-calendar localDate); UI review also flags a mid-date wrap at 360px. See 06-REVIEW-DISPOSITION.md and 06-UI-REVIEW.md.
+- [Phase 1]: Open review findings (01-REVIEW-DISPOSITION.md): WR-01 same-day backup truncated before write (a killed write loses that day's backup), WR-04 import accepts several active sessions; security T-01-39 (import race with a second tab) and T-01-33 need re-acceptance or a fix (01-SECURITY.md).
 
 ### Quick Tasks Completed
 
@@ -112,14 +113,13 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-12-09
-Stopped at: Phase 6 complete (UAT 5/5, verification passed); next is deferred verification of Phases 1–5
+Stopped at: Phase 1 re-verified and complete (UAT 8/8 from 2026-12-07); next is deferred verification of Phase 2
 Resume file: None
 
 ## Deferred Verification
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| 01 | verification_deferred_human | /gsd-verify-work 01 |
 | 02 | verification_deferred_human (02-12 haptics installed 2026-12-05) | /gsd-verify-work 02 |
 | 03 | verification_deferred_human (03-11 installed 2026-12-05; rest alert since replaced by count-up timer, quick 261205-d6m) | /gsd-verify-work 03 |
 | 04 | verification_deferred_human | /gsd-verify-work 04 |
