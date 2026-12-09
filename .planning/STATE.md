@@ -1,43 +1,43 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 06
-current_phase_name: Workout Recap
-status: executing
-stopped_at: Phase 6 UI-SPEC approved
-last_updated: "2026-12-09T15:54:38.130Z"
+current_phase: 1
+current_phase_name: Installable Shell & Data Safety
+status: verifying
+stopped_at: Phase 06 complete, ready to verify Phase 1
+last_updated: "2026-12-09T17:55:11.194Z"
 last_activity: 2026-12-09
-last_activity_desc: Phase 06 execution started
-state_head: 6101bd2a4fa01ae722774deb375e13f7cca54ae5
+last_activity_desc: Phase 06 complete, transitioned to Phase 1
+state_head: 2d7353fd96ad1044af81a925311a25248b27cf09
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 68
-  completed_plans: 59
-  percent: 0
+  completed_plans: 68
+  percent: 17
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-04)
+See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** Logging a set mid-workout is fast and one-handed, and the app always shows what you did last time and how much volume is left to match or beat it.
-**Current focus:** Phase 06 — Workout Recap
+**Current focus:** Deferred human verification of Phases 1–5 (Phase 6 complete)
 
 ## Current Position
 
-Phase: 06 (Workout Recap) — EXECUTING
-Plan: 1 of 9
-Status: Executing Phase 06
-Last activity: 2026-12-09 — Phase 06 execution started
+Phase: 1 — Installable Shell & Data Safety
+Plan: 15
+Status: Phase complete — ready for verification
+Last activity: 2026-12-09 — Phase 06 complete, transitioned to Phase 1
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0
+- Total plans completed: 9
 - Average duration: -
 - Total execution time: 0.0 hours
 
@@ -45,7 +45,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 06 | 9 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -63,6 +63,7 @@ Recent decisions affecting current work:
 - [Roadmap]: 5 coarse vertical-MVP phases. Every phase ships to the Android phone (device of record).
 - [Roadmap]: Signed APK, export/import round trip and rolling backup land in Phase 1, before any real data. `androidScheme`/`appId` pinned in the first commit; release keystore kept outside the repo, never in 1Password (Phase 1 D-14).
 - [Roadmap]: In-session reorder (SESS-09) is grouped with saved workouts (Phase 4), per-exercise history (HIST-03) with stats (Phase 5), and back button/safe areas (PLAT-03) with the live workout (Phase 2).
+- [Phase 6]: Recap is as-of its session (baselines and record tags only from earlier sessions); Finish and History share one recap screen; just-finished marker lives in history.state.
 
 ### Pending Todos
 
@@ -74,6 +75,7 @@ None yet.
 - [Phase 2]: The wheel picker is the highest UX risk. Spike on a physical phone before building the live-workout screen.
 - [Phase 3]: Android 14+ exact-alarm rules may affect rest-end notification timing.
 - [Phase 1]: Plans 01-13 and 01-14 still reference the removed global CSS classes; revise them with the Chakra mapping in quick task 261204-skj SUMMARY before running.
+- [Phase 6]: Open review findings: WR-01 (comparison link aria-label hides the deltas from TalkBack) and WR-02 (Best e1RM tag ignores imported sessions with a non-calendar localDate); UI review also flags a mid-date wrap at 360px. See 06-REVIEW-DISPOSITION.md and 06-UI-REVIEW.md.
 
 ### Quick Tasks Completed
 
@@ -109,9 +111,9 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-09T11:55:26.399Z
-Stopped at: Phase 6 UI-SPEC approved
-Resume file: .planning/phases/06-workout-recap/06-UI-SPEC.md
+Last session: 2026-12-09
+Stopped at: Phase 6 complete (UAT 5/5, verification passed); next is deferred verification of Phases 1–5
+Resume file: None
 
 ## Deferred Verification
 

@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, an auto rest timer with a locked-screen alert, screen kept awake
 - [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
 - [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
-- [ ] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History
+- [x] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History (completed 2026-12-09)
 
 ## Phase Details
 
@@ -228,7 +228,7 @@ Plans:
   1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
   2. Selecting a session in History shows the same recap component, built from the same data.
   3. The recap is neutral and technical (no motivational copy).
-**Plans:** 9/9 plans executed
+**Plans:** 9/9 plans complete
 
 Plans:
 **Wave 1**
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
-| 6. Workout Recap | 9/9 | In Progress | - |
+| 6. Workout Recap | 9/9 | Complete    | 2026-12-09 |
 
 ## Backlog
 

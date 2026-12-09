@@ -12,7 +12,7 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Workout recap: Finish opens a recap of the session (figures, comparison with the last same-label session, per-exercise figures with record tags, hard sets per muscle group, average RIR), and opening a past session from History shows the same recap — Phase 6
 
 ### Active
 
@@ -107,6 +107,8 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 | e1RM: Epley on reps + RIR, sets above 10 effective reps excluded | Epley unreliable at high reps | — Pending |
 | Attendance target counts sessions (not distinct days) | User's choice | — Pending |
 | Swap only before sets are logged; otherwise add a new exercise | Keeps logged history attached to the right exercise | — Pending |
+| Recap is "as of" its session: baselines and record tags use only earlier sessions | A past recap never changes when later sessions are logged | ✓ Good — Phase 6 |
+| Finish and History open the same recap screen; editing a past session sits behind "Edit session" | One screen and one loader for both entry points | ✓ Good — Phase 6 |
 
 ## Evolution
 
@@ -126,4 +128,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-04 after requirements definition*
+*Last updated: 2026-12-09 after Phase 6*
