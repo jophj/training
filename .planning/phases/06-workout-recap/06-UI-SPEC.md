@@ -34,7 +34,7 @@ Theme additions this phase: none. Every surface uses existing semantic tokens (`
 
 Enumerated by `node -p "Object.keys(require('@chakra-ui/react')).length"` — 1097 runtime exports (components, compound parts, hooks and utilities) — @chakra-ui/react@3.38.0 — 2026-12-09.
 Version resolved by `node -p "require('@chakra-ui/react/package.json').version"` (installed package, not the caret range). Parts used below were checked present by `node -e` property lookups on the same package on 2026-12-09: `Menu`, `Menu.Item`, `Drawer`, `Stack`, `HStack`, `Grid`, `Text`, `Heading`, `IconButton`, `Button`, `VisuallyHidden`, `Separator`, `Box`, `Flex` each `true`.
-Filesystem cross-check: the library is consumed from `node_modules` (no `components.json`, no local primitives directory). Project-owned components: `ls src/ui/components/*.tsx | grep -v test | wc -l` gives 12 (AppColumn, BottomNav, ConfirmDialog, CreateExerciseSheet, ExerciseSearch, icons, ScreenHeader, SectionCard, SettingsRow, TabLayout, UpdatePrompt, Wheel). Phase 4 and 5 components that this phase reuses by name live in `src/ui/history/`, `src/ui/session/` and `src/ui/stats/`.
+Filesystem cross-check: the library is consumed from `node_modules` (no `components.json`, no local primitives directory). Project-owned components: `ls src/ui/components/*.tsx | grep -v test | wc -l` gives 12 (AppColumn, BottomNav, ConfirmDialog, CreateExerciseSheet, ExerciseSearch, icons, ScreenHeader, SectionCard, SettingsRow, TabLayout, UpdatePrompt, Wheel) — repo commit 235eebb (`git rev-parse --short HEAD`) — 2026-12-09. Phase 4 and 5 components that this phase reuses by name live in `src/ui/history/`, `src/ui/session/` and `src/ui/stats/`.
 
 This table is a non-exhaustive list of known-good components, never a closed allowlist. The executor may use anything the package exports. All Chakra imports are from `@chakra-ui/react`.
 
@@ -73,7 +73,7 @@ Exceptions (each a multiple of 4 or a 1px hairline):
 - The recap is a full-screen route and uses `px="4"` (16px), like `/session` and the Phase 4 routes. It is not inside `TabLayout`.
 - Footer Done button is 56px (`size="2xl"`, Phase 2 primary-button rule).
 - Recap set rows are min-height 40px (non-interactive, as on the Phase 5 exercise page). Edit mode keeps the Phase 4 48px button rows.
-- Record tag: 1px `border.emphasized` outline, radius 8, `px="2"` (8px), no vertical padding beyond the 13px line (about 21px high). It is a text label, not a control, so it has no 48px target.
+- Record tag: 1px `border.emphasized` outline, radius 8, `px="2"` (8px), `py="0"`, `minH="24px"`, text vertically centred (`display="inline-flex"`, `alignItems="center"`); the 13px Label line (line-height 1.5) is unchanged and sits inside the 24px box. It is a text label, not a control, so it has no 48px target.
 - Muscle bars 8px high, fully rounded, as Phase 5.
 - Footer top hairline 1px `border`.
 
@@ -157,7 +157,7 @@ Neutral and technical (PLAT-04, SC-3): no exclamation marks, emoji, praise, `PR`
 
 | Element | Copy |
 |---------|------|
-| Primary CTA (phase) | `Done` (footer of the just-finished recap; leaves to Train). In edit mode `Done` in the header (accessible name `Done editing`) returns to the recap |
+| Primary CTA (phase) | `Done` (footer of the just-finished recap; leaves to Train). In edit mode `Done` in the header (accessible name `Done editing`) returns to the recap. Accepted exception to the verb-plus-noun CTA rule: the label is a single word because CONTEXT D-13 locks it as `Done`; it is not renamed |
 | Header | Title `{label}` (`Untitled`-style fallback from `sessionCopy.displayLabel`, unchanged); meta `{date} · {HH:mm}`; back accessible name `Back` (existing `historyCopy.detail.back`); menu accessible name `Session menu` |
 | Session menu (recap) | `Edit session`, `Rename label`, `Save as workout`, separator, `Delete session` (danger). In edit mode the same menu without `Edit session` |
 | Comparison line | `{volumeDelta} · {setsDelta} · {minutesDelta} vs {label} · {date}` (`+430 kg · +2 sets · −4 min vs Pull · Tue 1 Dec`). Link accessible name `Open the {label} session of {date}`; the visible line is its description. A delta that cannot be computed reads `—` (`— · +2 sets · −4 min vs Pull · Tue 1 Dec`) |
@@ -239,7 +239,7 @@ All blocks are `Card.Root as="section"` on `bg.panel`, radius 16 (`borderRadius=
 |-------|----------|
 | Header link | `chakra(RouterLink)` to `exerciseHistoryPath(exerciseId)` (push; Back returns to the recap, same entry and flag), `HStack gap="2" align="center"`, min-height 48, radius 8, focus ring, press `bg.muted`: name (Heading 20/600, up to 2 lines then ellipsis, `flex=1`) + `ChevronRightIcon` 24 `fg.subtle`. A missing exercise row renders the same text without a link or chevron |
 | Set grid | `HistorySetGridHeader` (SET, KG, REPS, RIR, `aria-hidden`), then every set of the exercise in logged order as `RecapSetRow`: `Grid` with `HISTORY_SET_ROW_COLUMNS`, `columnGap="2"`, min-height 40, `role="group"` with the set accessible name, children `aria-hidden`. SET cell: number (Body 16/400 `fg.muted`) with `W` / `D` (Label 600 `fg.muted`) under it for warm-up and drop sets (Phase 3/4). KG, REPS, RIR: Body 16/600 Space Grotesk `fg`. Not interactive (editing lives in edit mode) |
-| Record tags | A second line inside the same set row grid, spanning columns 2-4 (`gridColumn="2 / -1"`), `HStack gap="1" flexWrap="wrap"`, `pb="1"`, rendered only for the set that holds a record. Each tag is a `RecordTag`: Label 13/400 `fg.muted`, 1px `border.emphasized` outline, radius 8, `px="2"`. Order: `Best e1RM`, then `Heaviest set`. A set can hold both. Warm-up sets never carry a tag. At 360px both tags need about 172px of the 260px available |
+| Record tags | A second line inside the same set row grid, spanning columns 2-4 (`gridColumn="2 / -1"`), `HStack gap="1" flexWrap="wrap"`, `pb="1"`, rendered only for the set that holds a record. Each tag is a `RecordTag`: Label 13/400 `fg.muted`, 1px `border.emphasized` outline, radius 8, `px="2"`, `py="0"`, `minH="24px"`, text centred. Order: `Best e1RM`, then `Heaviest set`. A set can hold both. Warm-up sets never carry a tag. At 360px both tags need about 172px of the 260px available |
 | Figures | `Grid templateColumns="repeat(2, minmax(0, 1fr))" columnGap="2"`, `pt="2"`, 1px `border` top hairline. Each cell `Stack gap="1"`, `role="group"` with its accessible text: row 1 `HStack align="baseline" gap="2" flexWrap="wrap"`: value (Heading 20/600 Space Grotesk `fg`) and delta (Label 600 `fg`, no colour for any sign); row 2 the caption (Label `fg.muted`). Cell 1 working volume (whole kg, caption `kg volume`), cell 2 top-set e1RM (one decimal, caption `kg top-set e1RM`). Cell width at 360px is 144px; `12,345` (about 72px) + `+1,240` (about 44px) + 8px gap fits on one line, otherwise the delta wraps under the value |
 | Baseline line | Label `fg.muted`: `vs {date}` (D-07 baseline session of this exercise), or `First time` when none. With `First time` no delta is rendered and no record tag exists on any set (D-09) |
 
@@ -271,7 +271,7 @@ None added. Entering and leaving edit mode swaps content instantly; no count-up,
 
 ## UI Considerations
 
-Applicable state considerations resolved: 22 covered, 3 backstop, 3 unresolved.
+Applicable state considerations resolved: 24 covered, 3 backstop, 3 unresolved.
 
 | Category | Element(s) | Status | Resolution / Reason |
 |----------|------------|--------|---------------------|
