@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema (completed 2026-12-09)
 - [x] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills (completed 2026-12-09)
 - [x] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, a count-up rest timer, screen kept awake (completed 2026-12-09)
-- [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
+- [x] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions (completed 2026-12-09)
 - [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
 - [x] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History (completed 2026-12-09)
 
@@ -160,7 +160,7 @@ Plans:
   2. The start screen lists saved workouts with exercise count, last date and last volume, plus a summary of the last session (volume, sets, duration). Starting from a saved workout loads its exercises in the saved order, and the user can reorder exercises during the session.
   3. When finishing a session started from a saved workout that was changed, user gets one toggle per change to update the saved workout. All toggles default to keeping the workout as it is, and only the toggled changes are applied.
   4. User browses past sessions (date, label, volume, sets, duration), opens one, and edits or deletes its sets and exercises or deletes the whole session. "Last time", prefill and the volume baseline reflect the change immediately.
-**Plans:** 11/11 plans executed
+**Plans:** 11/11 plans complete
 
 Plans:
 **Wave 1**
@@ -263,7 +263,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Installable Shell & Data Safety | 15/15 | Complete    | 2026-12-09 |
 | 2. Improvised Workout Logging | 12/12 | Complete    | 2026-12-09 |
 | 3. Volume to Beat & Rest Timer | 11/11 | Complete    | 2026-12-09 |
-| 4. Saved Workouts & History | 11/11 | In Progress | - |
+| 4. Saved Workouts & History | 11/11 | Complete    | 2026-12-09 |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
 | 6. Workout Recap | 9/9 | Complete    | 2026-12-09 |
 
