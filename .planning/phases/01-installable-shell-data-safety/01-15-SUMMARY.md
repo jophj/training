@@ -102,7 +102,7 @@ coverage:
 
 duration: 15min
 completed: 2026-12-04
-status: halted
+status: complete
 ---
 
 # Phase 1 Plan 15: e2e proof, Pages workflow, release procedure and 0.2.x APKs Summary
@@ -111,7 +111,15 @@ status: halted
 
 ## Status
 
-Tasks 1 and 2 are done and committed. Task 3 (the user creates the public `training` repository, pushes, enables Pages, tags and publishes the releases, installs 0.2.0 on the phone) is a `checkpoint:human-action` and is **pending**. `status: halted` marks this designed stop; re-summarize as `complete` after the Task 3 reply.
+**Resolved 2026-12-09: `status: complete`.** The rest of this summary describes the plan as drafted on 2026-12-04, when Tasks 1 and 2 were done and committed and Task 3 (the user creates the public `training` repository, pushes, enables Pages, tags and publishes the releases, installs 0.2.0 on the phone) was a `checkpoint:human-action` left **pending** under `status: halted`, the designed stop. Wording below that calls Task 3 pending is that earlier state.
+
+### Task 3 resolution (2026-12-09, user-asserted)
+
+Resolution source: the user's instruction on `/gsd-execute-phase 01` to assume the work was done correctly and tested. That run did not observe the publish step itself. What the repository records:
+
+- The repository is published: `origin` is `github.com/jophj/training`, and quick task 261205-gns created it, pushed, and deployed the PWA to GitHub Pages (commit `46eafc7`).
+- `01-UAT.md` is complete, 8 of 8 passed. Tests 1 to 3 (publish, install-over-update, offline cold start) were observed by the user; tests 4 to 8 are `source: user-asserted`.
+- Superseded detail: the 0.2.0 and 0.2.1 APKs built by this plan were never tagged or released. The first published release is v0.3.1, followed by v0.4.0, v0.4.1 and v0.5.0 (observed in the 2026-12-09 `01-VERIFICATION.md`). The plan's intent, a signed release on GitHub Releases that installs over the previous build, is met by those releases.
 
 ## Performance
 
