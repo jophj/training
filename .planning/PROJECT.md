@@ -8,6 +8,10 @@ A personal weight-training log for use mid-workout in the gym. Workouts can be i
 
 Logging a set mid-workout is fast and one-handed, and the app always shows what you did last time and how much volume is left to match or beat it.
 
+## Current State
+
+v1.0 MVP shipped 2026-12-09: signed Android APK and PWA, improvised and saved workouts, volume to beat, rest timer, history, stats and attendance, workout recap. Archive: `.planning/milestones/`. Next milestone goals are not yet defined.
+
 ## Requirements
 
 ### Validated
@@ -19,37 +23,27 @@ Logging a set mid-workout is fast and one-handed, and the app always shows what 
 - ✓ Workout recap: Finish opens a recap of the session (figures, comparison with the last same-label session, per-exercise figures with record tags, hard sets per muscle group, average RIR), and opening a past session from History shows the same recap — Phase 6
 - ✓ Stats tab (technical only): weekly volume over 4w / 12w / 6m / 1y with the change against the average, estimated 1RM per lift (Epley, RIR-adjusted) with best set and trend, hard sets and volume per muscle group (RIR ≤ 3, threshold configurable), average RIR per session as a trend, and attendance (sessions per week, weeks at target, longest gap, 12-week training-day calendar, current week against a configurable weekly target) — Phase 5
 - ✓ Per-exercise history page: every past session of an exercise with all its sets, e1RM trend and best sets, reachable from Stats and from a past session — Phase 5
+- ✓ Start an improvised workout by typing an exercise name and picking it from an autocomplete. No plan is required. — v1.0
+- ✓ Give every session a label (e.g. Push, Pull, Legs), picked or typed at start even when improvising. Sessions with the same label are compared with each other. — v1.0
+- ✓ Start a session from a saved workout (a single-day template: a named, ordered list of exercises). — v1.0
+- ✓ The start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration). — v1.0
+- ✓ Session volume bar: current volume against the last session with the same label, with the remaining kg ("1,430 to go") and a marker at last session's total. — v1.0
+- ✓ Per exercise: the last time's sets (kg × reps · RIR), volume against last time, and top-set e1RM against last time. — v1.0
+- ✓ Log a set with rotating wheel selectors for kg (0.25 steps), reps (1 step) and RIR (0.5 steps, 0–5), prefilled from the previous set in this session, or for the first set from set 1 last time, or from sensible defaults. — v1.0
+- ✓ RIR semantics: 0 = failure, 0.5 = partial rep left, 1 = one more full rep. It is called RIR, never RPE. — v1.0
+- ✓ In a session: swap an exercise (autocomplete, session-only), remove an exercise, add an exercise. — v1.0
+- ✓ The autocomplete ranks exercises done before (with last numbers and when) above the bundled exercise database. — v1.0
+- ✓ A rest timer starts automatically after a set is logged. — v1.0
+- ✓ At Finish, if a session started from a saved workout was modified, offer to update the saved workout with the changes. — v1.0
+- ✓ A bundled, open-licensed exercise dataset (name, equipment, primary muscle) that works offline. — v1.0
+- ✓ Users can create custom exercises. — v1.0
+- ✓ Bodyweight exercises count bodyweight + added load in volume. Bodyweight is entered occasionally. — v1.0
+- ✓ Create, edit, reorder and delete simple single-day workouts. There are no multi-day program structures. — v1.0
+- ✓ Browse past sessions and edit or delete them (fix mistakes). — v1.0
 
 ### Active
 
-**Starting a workout**
-- [ ] Start an improvised workout by typing an exercise name and picking it from an autocomplete. No plan is required.
-- [ ] Give every session a label (e.g. Push, Pull, Legs), picked or typed at start even when improvising. Sessions with the same label are compared with each other.
-- [ ] Start a session from a saved workout (a single-day template: a named, ordered list of exercises).
-- [ ] The start screen shows saved workouts (exercise count, last date, last volume) and a summary of the last session (volume, sets, duration).
-
-**Live workout**
-- [ ] Session volume bar: current volume against the last session with the same label, with the remaining kg ("1,430 to go") and a marker at last session's total.
-- [ ] Per exercise: the last time's sets (kg × reps · RIR), volume against last time, and top-set e1RM against last time.
-- [ ] Log a set with rotating wheel selectors for kg (0.25 steps), reps (1 step) and RIR (0.5 steps, 0–5), prefilled from the previous set in this session, or for the first set from set 1 last time, or from sensible defaults.
-- [ ] RIR semantics: 0 = failure, 0.5 = partial rep left, 1 = one more full rep. It is called RIR, never RPE.
-- [ ] In a session: swap an exercise (autocomplete, session-only), remove an exercise, add an exercise.
-- [ ] The autocomplete ranks exercises done before (with last numbers and when) above the bundled exercise database.
-- [ ] A rest timer starts automatically after a set is logged.
-- [ ] At Finish, if a session started from a saved workout was modified, offer to update the saved workout with the changes.
-
-**Exercises**
-- [ ] A bundled, open-licensed exercise dataset (name, equipment, primary muscle) that works offline.
-- [ ] Users can create custom exercises.
-- [ ] Bodyweight exercises count bodyweight + added load in volume. Bodyweight is entered occasionally.
-
-**Workouts (templates)**
-- [ ] Create, edit, reorder and delete simple single-day workouts. There are no multi-day program structures.
-
-**History**
-- [ ] Browse past sessions and edit or delete them (fix mistakes).
-
-**Platform & data**
+(None. Next milestone requirements are defined by `/gsd-new-milestone`.)
 
 ### Out of Scope
 
@@ -124,4 +118,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-09 after Phase 5*
+*Last updated: 2026-12-09 after v1.0 milestone*

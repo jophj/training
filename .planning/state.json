@@ -6,33 +6,38 @@
     {
       "number": "1",
       "name": "Installable Shell & Data Safety",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "2",
       "name": "Improvised Workout Logging",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "3",
       "name": "Volume to Beat & Rest Timer",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "4",
       "name": "Saved Workouts & History",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "5",
       "name": "Stats & Attendance",
-      "status": "pending"
+      "status": "complete"
+    },
+    {
+      "number": "6",
+      "name": "Workout Recap",
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 5 of 5 · 0% · executing"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-05T03:02:43.713Z"
+  "updated_at": "2026-12-09T22:39:42.213Z"
 }
