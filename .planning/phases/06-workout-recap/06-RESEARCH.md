@@ -418,19 +418,25 @@ Not a rename/refactor/migration phase. Omitted. (No stored data, schema, service
 | A7 | Dexie `between()` defaults are includeLower `true` / includeUpper `false`; the plan passes both explicitly so it does not matter. | Pattern 3 | None if both are passed. |
 | A8 | Deleting a session from the just-finished recap should go to Train (`/`), not `/history`. | Pitfall 9 | Only where the user lands after Delete. |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All four questions are resolved. The answers come from the approved `06-UI-SPEC.md` ("Assumptions decided autonomously" and the layout tables) and are carried into the phase plans as cited below.
 
 1. **Tie rule for record tags (A1) and "nothing earlier to beat" (A2).**
    - What we know: D-08 text is ambiguous; Phase 5 tie rules favour the earlier holder; D-09 exists to stop "everything is a best".
    - What's unclear: whether a repeat of the same top set should re-tag.
    - Recommendation: strict improvement + require a non-null earlier best; make it one predicate in `exerciseAsOf.ts`; the required "a tie" table test then documents it. Planner may ask the user in one line, otherwise proceed with this.
+   - **RESOLVED:** strict improvement over a non-null earlier best; a tie keeps the earlier holder's tag and an exercise whose earlier sessions had no eligible set gets no tag. Decided in 06-UI-SPEC "Assumptions decided autonomously" #16. Implemented as the single predicate `improves` in `src/domain/recap/exerciseAsOf.ts` and table-tested (tie, warm-up-only earlier sessions, first time) in 06-04 Task 2.
 
 2. **Exercise baseline when the previous session has the exercise as warm-ups only (A4).**
    - Recommendation: follow `lastTimeFor` (counts), show '—' deltas. Alternative (skip to older) is a one-line change but breaks parity with the live card.
+   - **RESOLVED:** follow `lastTimeFor`: a warm-up-only earlier session is the exercise baseline and its deltas read '—'. Decided in 06-04 Task 1 (the earlier views keep warm-up-only sessions, parity with `lastTimeFor`) and in 06-UI-SPEC "RecapExerciseCard" ("A baseline whose figures are zero or null renders the delta as —"); table-tested in 06-04 Task 3 (warm-up-only baseline row and the `lastTimeFor` parity row). The session-level baseline still skips warm-up-only sessions (D-06, 06-03 Task 2).
 
 3. **Edge UX the CONTEXT leaves to discretion:** unlabeled-session comparison line (omit), Delete from the just-finished variant (go to Train), whether the header back arrow in edit mode exits edit mode first (recommend yes, same as Android Back). These belong to the UI-SPEC pass; the technical hooks are `afterDelete()` and `onBack()` in `SessionDetail`.
+   - **RESOLVED:** all three follow the recommendation. Unlabeled session: no comparison line and no first-session line (06-UI-SPEC Assumption #14 and the Copywriting row "Unlabeled session"; 06-03 Task 1 returns `{ kind: 'none' }`). Delete from the just-finished variant goes to Train (06-UI-SPEC Assumption #11 and the Variants table; 06-02 Task 1, tested in 06-02 Task 3). The header back arrow in edit mode leaves edit mode first, like Android Back (06-UI-SPEC Assumption #10 and the "Android back" table; 06-01 Task 2).
 
 4. **Optional "best session volume for this label" tag.** Needs a label-wide `[labelKey+startedAt]` read bounded by this session plus a max; cheap (reuse `findBaselineBefore`'s candidates and `summarizeSessions`-style figures). Only add if the UI-SPEC includes it.
+   - **RESOLVED:** not included. 06-UI-SPEC Assumption #5 leaves it out (an extra label-wide read and a second tag style; the exercise page already shows "Best session volume"). No plan implements it.
 
 ## Environment Availability
 
