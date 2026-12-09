@@ -228,15 +228,18 @@ Plans:
   1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
   2. Selecting a session in History shows the same recap component, built from the same data.
   3. The recap is neutral and technical (no motivational copy).
-**Plans:** 6 plans
+**Plans:** 9 plans
 
 Plans:
 - [ ] 06-01-PLAN.md — Wave 1: History opens the read-only recap (figures, exercises, set rows, history links); editing behind "Edit session"; recap copy catalog
 - [ ] 06-02-PLAN.md — Wave 2: Finish lands on the just-finished recap; Done, back arrow and Android Back go to Train; discard unchanged
-- [ ] 06-03-PLAN.md — Wave 2: Session comparison line as of that session, average RIR, bodyweight note
+- [ ] 06-03-PLAN.md — Wave 2: Session comparison line as of that session
 - [ ] 06-05-PLAN.md — Wave 2: Hard sets per muscle group card (shared Phase 5 bar row)
-- [ ] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline, record tags
-- [ ] 06-06-PLAN.md — Wave 4: Playwright recap spec with 360px backstops, existing specs migrated, screenshots, phone checklist
+- [ ] 06-04-PLAN.md — Wave 3: Exercise figures against the as-of exercise baseline
+- [ ] 06-07-PLAN.md — Wave 4: Record tags as of the session (Best e1RM, Heaviest set)
+- [ ] 06-08-PLAN.md — Wave 4: Average RIR row with the baseline's value, bodyweight note
+- [ ] 06-06-PLAN.md — Wave 5: Playwright recap spec with 360px backstops, existing specs migrated
+- [ ] 06-09-PLAN.md — Wave 6: Full unit and e2e gate, README screenshots, phone checklist
 **UI hint**: yes
 
 ## Progress
