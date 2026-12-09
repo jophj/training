@@ -3,6 +3,7 @@ import type { ExerciseHistoryInput } from '../../db/exerciseHistoryRepo';
 import type { Bodyweight, LoadType, Session } from '../../db/schema';
 import type { SessionCard, SessionView } from '../../db/sessionRepo';
 import { loadTypeLookup, type SessionFigures, sessionFigures } from '../history/figures';
+import { meanRirTenths } from '../stats/avgRir';
 import { wholeKg } from '../stats/volume';
 import { type ExerciseAsOf, exerciseAsOf } from './exerciseAsOf';
 
@@ -48,6 +49,10 @@ export type SessionRecap = {
   hardSetMaxRirHalves: number;
   /** The comparison with the session before this one, as of this session (D-06). */
   comparison: RecapComparison;
+  /** The session's mean RIR in tenths (Phase 5 rule), or null without a countable set (D-01). */
+  meanRirTenths: number | null;
+  /** The baseline session's mean RIR in tenths; null without a baseline or a countable set. */
+  baselineMeanRirTenths: number | null;
 };
 
 export type SessionRecapInput = {
@@ -90,9 +95,10 @@ export function buildSessionRecap(input: SessionRecapInput): SessionRecap {
   const { view, bodyweights, hardSetMaxRirHalves, histories } = input;
   const { session, cards } = view;
   const loadTypeOf = loadTypeLookup(cards.map((card) => card.exercise));
+  const allSets = cards.flatMap((card) => card.sets);
   const figures = sessionFigures({
     session,
-    sets: cards.flatMap((card) => card.sets),
+    sets: allSets,
     loadTypeOf,
     bodyweights,
   });
@@ -118,5 +124,7 @@ export function buildSessionRecap(input: SessionRecapInput): SessionRecap {
     exercises,
     hardSetMaxRirHalves,
     comparison: compare(session, figures, input),
+    meanRirTenths: meanRirTenths(allSets),
+    baselineMeanRirTenths: input.baseline === null ? null : meanRirTenths(input.baseline.sets),
   };
 }

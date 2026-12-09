@@ -1,4 +1,4 @@
-import type { Session } from '../../db/schema';
+import type { Session, SetEntry } from '../../db/schema';
 import { divRound } from './rounding';
 import { isCountableSet, type StatsBase } from './statsBase';
 import { dayNumber } from './weeks';
@@ -21,24 +21,45 @@ export type AvgRir = {
 
 type SessionMean = { point: AvgRirPoint; sumHalves: number; count: number };
 
+/** The half-RIR sum and the count over the countable sets: integers, so the mean rounds once. */
+function countableRirSums(sets: readonly Pick<SetEntry, 'kind' | 'reps' | 'rirHalves'>[]): {
+  sumHalves: number;
+  count: number;
+} {
+  let sumHalves = 0;
+  let count = 0;
+  for (const entry of sets) {
+    if (!isCountableSet(entry)) continue;
+    sumHalves += entry.rirHalves;
+    count += 1;
+  }
+  return { sumHalves, count };
+}
+
+/**
+ * One session's mean RIR in exact tenths, rounded half up once; null when it has no countable set
+ * (D-01). The one per-session mean shared by the Stats card and the recap.
+ */
+export function meanRirTenths(
+  sets: readonly Pick<SetEntry, 'kind' | 'reps' | 'rirHalves'>[],
+): number | null {
+  const { sumHalves, count } = countableRirSums(sets);
+  if (count === 0) return null;
+  // Mean RIR in tenths: (sum / 2 / count) * 10, rounded half up once.
+  return divRound(10 * sumHalves, 2 * count);
+}
+
 function sessionMeans(base: StatsBase, weeks: readonly string[]): SessionMean[] {
   const inWindow = new Set(weeks);
   const means: SessionMean[] = [];
   for (const facts of base.sessions) {
     if (!inWindow.has(facts.week)) continue;
-    let sumHalves = 0;
-    let count = 0;
-    for (const entry of facts.sets) {
-      if (!isCountableSet(entry)) continue;
-      sumHalves += entry.rirHalves;
-      count += 1;
-    }
+    const { sumHalves, count } = countableRirSums(facts.sets);
     if (count === 0) continue;
     means.push({
       point: {
         session: facts.session,
         day: dayNumber(facts.date),
-        // Mean RIR in tenths: (sum / 2 / count) * 10, rounded half up once.
         tenths: divRound(10 * sumHalves, 2 * count),
       },
       sumHalves,

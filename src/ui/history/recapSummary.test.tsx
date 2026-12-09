@@ -53,31 +53,43 @@ function sessionOf(id: string, startedAt: number, minutes: number, patch: Partia
   return session;
 }
 
-async function seedSets(sessionId: string, startedAt: number, count: number) {
+/** Seeds one set per entry of `rirHalves` (each a normal 8 x 80 kg set), or `{ kind }` patches. */
+async function seedRirSets(
+  sessionId: string,
+  startedAt: number,
+  rows: readonly (number | { rirHalves: number; kind: SetEntry['kind'] })[],
+  exercise: Exercise = BENCH,
+  weightCentikg = 8000,
+) {
   await db.sessionExercises.put({
-    id: `${sessionId}-${BENCH.id}`,
+    id: `${sessionId}-${exercise.id}`,
     sessionId,
-    exerciseId: BENCH.id,
+    exerciseId: exercise.id,
     order: 0,
     slotId: null,
     swappedFromExerciseId: null,
   });
-  const sets: SetEntry[] = [];
-  for (let index = 0; index < count; index += 1) {
-    sets.push({
-      id: `${sessionId}-s${index}`,
-      sessionId,
-      sessionExerciseId: `${sessionId}-${BENCH.id}`,
-      exerciseId: BENCH.id,
-      index,
-      kind: 'normal',
-      weightCentikg: 8000,
-      reps: 8,
-      rirHalves: 2,
-      loggedAt: startedAt + (index + 1) * MINUTE,
-    });
-  }
+  const sets: SetEntry[] = rows.map((row, index) => ({
+    id: `${sessionId}-s${index}`,
+    sessionId,
+    sessionExerciseId: `${sessionId}-${exercise.id}`,
+    exerciseId: exercise.id,
+    index,
+    kind: typeof row === 'number' ? 'normal' : row.kind,
+    weightCentikg,
+    reps: 8,
+    rirHalves: typeof row === 'number' ? row : row.rirHalves,
+    loggedAt: startedAt + (index + 1) * MINUTE,
+  }));
   await db.sets.bulkPut(sets);
+}
+
+async function seedSets(sessionId: string, startedAt: number, count: number) {
+  await seedRirSets(
+    sessionId,
+    startedAt,
+    Array.from({ length: count }, () => 2),
+  );
 }
 
 async function clearTables() {
@@ -174,5 +186,40 @@ describe('Recap comparison line (06-03)', () => {
     expect(await screen.findByRole('group', { name: 'Volume 640 kg' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /^Open the .* session of/ })).toBeNull();
     expect(screen.queryByText(/^First .* session$/)).toBeNull();
+  });
+});
+
+describe('Recap average RIR row (06-08)', () => {
+  beforeEach(async () => {
+    requestBackup.mockReset();
+    requestBackup.mockResolvedValue(undefined);
+    await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
+    await db.exercises.put(BENCH);
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    window.location.hash = '#/';
+    await clearTables();
+  });
+
+  it("shows the session's mean RIR next to the baseline session's", async () => {
+    await db.sessions.bulkPut([sessionOf('A', START_A, 20), sessionOf('B', START_B, 35)]);
+    // A: RIR 2 and 1.5 (halves 4 and 3) is 1.75, shown 1.8. B: RIR 1 and 2 is 1.5.
+    await seedRirSets('A', START_A, [4, 3]);
+    await seedRirSets('B', START_B, [2, 4]);
+    window.location.hash = '#/history/B';
+    render(<App />);
+
+    const row = await screen.findByRole('group', { name: 'Average RIR 1.5, was 1.8' });
+    expect(row.textContent).toContain('1.5');
+    expect(row.textContent).toContain('was 1.8');
+
+    cleanup();
+    window.location.hash = '#/history/A';
+    render(<App />);
+
+    expect(await screen.findByRole('group', { name: 'Average RIR 1.8' })).toBeTruthy();
   });
 });
