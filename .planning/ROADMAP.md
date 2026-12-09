@@ -145,10 +145,10 @@ Plans:
 - [x] 03-11-PLAN.md — Native install (blocking-human legitimacy check): local-notifications 9.0.0 and keep-awake 8.0.1 exact pins, manifest exact-alarm permissions, silent sound, status icon, APK permission allowlist (W6)
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
-- With the screen locked, the phone vibrates and shows a 'Rest over' notification when the rest ends, and tapping it opens the live session (LOG-06)
+- The rest timer counts up from 0:00 after each logged set and shows the correct elapsed time after the app is backgrounded (LOG-05); there is no rest-end alert (LOG-06 dropped)
 
 **UI hint**: yes
-**Spikes**: Android 14+ exact-alarm policy and a contextual POST_NOTIFICATIONS request for the rest alert (cancel the alert when the next set is logged early). Confirm keep-awake works with the Capacitor version chosen in Phase 1.
+**Spikes**: Confirm keep-awake works with the Capacitor version chosen in Phase 1. (The exact-alarm and POST_NOTIFICATIONS spike for the rest alert no longer applies; LOG-06 was dropped.)
 
 ### Phase 4: Saved Workouts & History
 **Goal**: User can train from simple single-day saved workouts, keep them matched to what they actually did, and browse and correct past sessions
