@@ -2,7 +2,7 @@
 
 ## Overview
 
-Five vertical slices, each usable on the Android phone (the device of record). Phase 1 puts a signed, offline, data-safe app on the phone and fixes the decisions that are expensive to change once real data exists: storage schema, app identity, signing key and export format. Phase 2 makes the app usable in the gym for improvised workouts: find an exercise, log sets with the wheels, never lose a set. Phase 3 completes the core value on the live screen: what you did last time, the volume left to beat, and a rest timer that reaches a locked phone. Phase 4 adds single-day saved workouts and history editing. Phase 5 adds the technical stats and attendance views over the data collected by then. Design reference for every UI phase: `specs/app.html` (Start, Live workout, Log a set, Swap exercise, Stats).
+Five vertical slices, each usable on the Android phone (the device of record). Phase 1 puts a signed, offline, data-safe app on the phone and fixes the decisions that are expensive to change once real data exists: storage schema, app identity, signing key and export format. Phase 2 makes the app usable in the gym for improvised workouts: find an exercise, log sets with the wheels, never lose a set. Phase 3 completes the core value on the live screen: what you did last time, the volume left to beat, and a count-up rest timer between sets. Phase 4 adds single-day saved workouts and history editing. Phase 5 adds the technical stats and attendance views over the data collected by then. Design reference for every UI phase: `specs/app.html` (Start, Live workout, Log a set, Swap exercise, Stats).
 
 ## Phases
 
@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Installable Shell & Data Safety** - Signed APK and PWA that cold-start offline, with export, import and rolling backup over a fixed schema (completed 2026-12-09)
 - [x] **Phase 2: Improvised Workout Logging** - Start a labelled session, find exercises offline, log sets with thumb wheels, survive app kills (completed 2026-12-09)
-- [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, an auto rest timer with a locked-screen alert, screen kept awake
+- [ ] **Phase 3: Volume to Beat & Rest Timer** - Last time's sets, volume and e1RM per exercise, the session volume bar, a count-up rest timer, screen kept awake
 - [ ] **Phase 4: Saved Workouts & History** - Single-day saved workouts, start from one, update it at Finish, browse and fix past sessions
 - [ ] **Phase 5: Stats & Attendance** - Weekly volume, e1RM, hard sets, RIR trend, attendance and per-exercise history
 - [x] **Phase 6: Workout Recap** - A recap of the session shown at Finish and when opening a past session from History (completed 2026-12-09)
@@ -108,15 +108,15 @@ Plans:
 **Spikes**: Wheel picker first, on a physical Android phone, before the live-workout screen is built: flick-then-tap, scroll-snap and scroll-end behaviour in the WebView, minimum WebView version. Verify the free-exercise-db licence at the pinned commit and add THIRD_PARTY_NOTICES before the dataset enters the repo.
 
 ### Phase 3: Volume to Beat & Rest Timer
-**Goal**: The live screen shows what to beat (last time's sets, per-exercise volume and e1RM, and session volume against the last session with the same label) and keeps time between sets, with a rest alert that reaches a locked phone
+**Goal**: The live screen shows what to beat (last time's sets, per-exercise volume and e1RM, and session volume against the last session with the same label) and keeps time between sets with a count-up rest timer
 **Mode:** mvp
 **Depends on**: Phase 2
-**Requirements**: SESS-05, SESS-11, LOG-04, LOG-05, LOG-06, EXER-04
+**Requirements**: SESS-05, SESS-11, LOG-04, LOG-05, LOG-06 (dropped 2026-12-05, quick 261205-d6m), EXER-04
 **Success Criteria** (what must be TRUE):
   1. During a session, a volume bar shows current volume against the last finished session with the same label, with the kg remaining (e.g. "1,430 to go") and a marker at last session's total. The first session of a label shows a clear no-baseline state.
   2. Each exercise card shows last time's sets (kg × reps · RIR, with date), this exercise's volume against last time and its top-set e1RM against last time. Warm-up sets count toward none of these.
-  3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (bodyweight on or before the session date + added load) × reps in every volume figure.
-  4. Logging a set starts a rest timer that shows the correct remaining time after the app is backgrounded or reopened. On Android, the phone notifies and vibrates when rest ends, even with the screen locked.
+  3. User marks an exercise as bodyweight and enters their bodyweight occasionally. A bodyweight set counts as (current bodyweight + added load) × reps in every volume figure; bodyweight is one value edited in Settings, so changing it restates past bodyweight sets (changed 2026-12-06, quick 261206-ogd).
+  4. Logging a set starts a rest timer that counts up from 0:00 and shows the correct elapsed time after the app is backgrounded or reopened. There is no rest-end alert (changed 2026-12-05, quick 261205-d6m).
   5. The screen stays awake during an active session, and a setting turns this off.
 **Plans:** 11/11 plans executed
 

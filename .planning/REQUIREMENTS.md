@@ -37,7 +37,7 @@ Requirements for initial release. Each maps to roadmap phases.
 - [x] **EXER-01**: The app bundles an open-licensed exercise dataset (strength exercises from free-exercise-db: name, equipment, primary muscle) that works offline
 - [x] **EXER-02**: The autocomplete matches by prefix and fuzzily, and ranks exercises done before (with last numbers and when) above dataset results
 - [x] **EXER-03**: User can create a custom exercise (name, equipment, primary muscle, load type) from the autocomplete when nothing matches
-- [x] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight occasionally. A bodyweight set's volume = (bodyweight on or before the session date + added load) × reps.
+- [x] **EXER-04**: User can mark an exercise as bodyweight and enter their bodyweight in Settings (one value). A bodyweight set's volume = (current bodyweight + added load) × reps; changing the value restates past bodyweight sets (changed 2026-12-06, quick 261206-ogd).
 
 ### Workouts
 
