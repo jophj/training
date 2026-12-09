@@ -1,5 +1,5 @@
 import { buildSessionRecap, type SessionRecap } from '../domain/recap/sessionRecap';
-import { loadBodyweights } from './comparisonRepo';
+import { findBaselineBefore, loadBodyweights } from './comparisonRepo';
 import { loadSessionDetail, type SessionDetailData } from './historyRepo';
 import type { TrainingDb } from './schema';
 import { loadStatsSettings } from './settingsRepo';
@@ -31,8 +31,9 @@ export async function loadSessionRecap(
   if (detail.view.session.status !== 'finished') return { detail, recap: null };
   const bodyweights = await loadBodyweights(database);
   const { hardSetMaxRirHalves } = await loadStatsSettings(database);
+  const baseline = await findBaselineBefore(database, detail.view.session);
   return {
     detail,
-    recap: buildSessionRecap({ view: detail.view, bodyweights, hardSetMaxRirHalves }),
+    recap: buildSessionRecap({ view: detail.view, bodyweights, hardSetMaxRirHalves, baseline }),
   };
 }
