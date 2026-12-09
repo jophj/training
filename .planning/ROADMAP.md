@@ -228,11 +228,11 @@ Plans:
   1. Finishing a workout opens a recap of that session instead of dropping straight back to Start.
   2. Selecting a session in History shows the same recap component, built from the same data.
   3. The recap is neutral and technical (no motivational copy).
-**Plans:** 9 plans
+**Plans:** 1/9 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 06-01-PLAN.md — Wave 1: History opens the read-only recap (figures, exercises, set rows, history links); editing behind "Edit session"; recap copy catalog
+- [x] 06-01-PLAN.md — Wave 1: History opens the read-only recap (figures, exercises, set rows, history links); editing behind "Edit session"; recap copy catalog
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 06-02-PLAN.md — Wave 2: Finish lands on the just-finished recap; Done, back arrow and Android Back go to Train; discard unchanged
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 3. Volume to Beat & Rest Timer | 11/11 | In Progress | - |
 | 4. Saved Workouts & History | 11/11 | In Progress | - |
 | 5. Stats & Attendance | 10/10 | In Progress | - |
-| 6. Workout Recap | 0/0 | Not started | - |
+| 6. Workout Recap | 1/9 | In Progress | - |
 
 ## Backlog
 
