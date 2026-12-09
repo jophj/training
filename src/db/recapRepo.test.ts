@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { lastTimeFor } from './comparisonRepo';
 import { loadSessionRecap } from './recapRepo';
 import {
   createDb,
@@ -196,6 +197,80 @@ describe('loadSessionRecap', () => {
     expect((await loadSessionRecap(database, 'C'))?.recap?.comparison).toMatchObject({
       kind: 'baseline',
       baselineId: 'B',
+    });
+  });
+  describe('exercise baselines (06-04)', () => {
+    it('takes the baseline from another label (D-07)', async () => {
+      const database = freshDb();
+      await database.sessions.bulkPut([
+        session('A', { startedAt: 1_000_000, label: 'Pull', labelKey: 'pull' }),
+        session('B', { startedAt: 2_000_000 }),
+      ]);
+      await seed(database, ['A', 'B']);
+      await database.sets.bulkPut([set('A'), set('B')]);
+
+      const data = await loadSessionRecap(database, 'B');
+
+      expect(data?.recap?.exercises[0]?.asOf.baseline?.session.id).toBe('A');
+    });
+
+    it('never takes a later session as the baseline, before or after it exists', async () => {
+      const database = freshDb();
+      await database.sessions.bulkPut([
+        session('A', { startedAt: 1_000_000 }),
+        session('B', { startedAt: 2_000_000 }),
+      ]);
+      await seed(database, ['A', 'B']);
+      await database.sets.bulkPut([set('A'), set('B')]);
+
+      const before = await loadSessionRecap(database, 'B');
+      await database.sessions.put(session('C', { startedAt: 3_000_000 }));
+      await database.sessionExercises.put(card('C', 0, 'bench'));
+      await database.sets.put(set('C'));
+      const after = await loadSessionRecap(database, 'B');
+
+      expect(before?.recap?.exercises[0]?.asOf.baseline?.session.id).toBe('A');
+      expect(after?.recap?.exercises[0]?.asOf).toEqual(before?.recap?.exercises[0]?.asOf);
+      expect(
+        (await loadSessionRecap(database, 'A'))?.recap?.exercises[0]?.asOf.baseline,
+      ).toBeNull();
+    });
+
+    it('ignores the sets of an active session', async () => {
+      const database = freshDb();
+      await database.sessions.bulkPut([
+        session('live', { startedAt: 1_000_000, status: 'active', endedAt: null }),
+        session('B', { startedAt: 2_000_000 }),
+      ]);
+      await seed(database, ['live', 'B']);
+      await database.sets.bulkPut([set('live'), set('B')]);
+
+      const data = await loadSessionRecap(database, 'B');
+
+      expect(data?.recap?.exercises[0]?.asOf.baseline).toBeNull();
+    });
+
+    it("names the session lastTimeFor names for the newest session's exercises", async () => {
+      const database = freshDb();
+      await database.exercises.put({ ...BENCH, id: 'row', name: 'Row', nameKey: 'row' });
+      await database.sessions.bulkPut([
+        session('A', { startedAt: 1_000_000, label: 'Pull', labelKey: 'pull' }),
+        session('B', { startedAt: 2_000_000 }),
+        session('N', { startedAt: 3_000_000 }),
+      ]);
+      await seed(database, ['A', 'B', 'N']);
+      await database.sessionExercises.bulkPut([card('B', 1, 'row'), card('N', 1, 'row')]);
+      await database.sets.bulkPut([set('A'), set('B'), set('B', 'row'), set('N'), set('N', 'row')]);
+
+      const data = await loadSessionRecap(database, 'N');
+
+      const exercises = data?.recap?.exercises ?? [];
+      expect(exercises).toHaveLength(2);
+      for (const exercise of exercises) {
+        const exerciseId = exercise.card.sessionExercise.exerciseId;
+        const last = await lastTimeFor(database, exerciseId, 'N');
+        expect(exercise.asOf.baseline?.session.id).toBe(last?.session.id);
+      }
     });
   });
 });

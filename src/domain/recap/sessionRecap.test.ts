@@ -107,12 +107,33 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.figures).toEqual(
       sessionFigures({ session: current, sets, loadTypeOf: () => 'external', bodyweights: [] }),
     );
     expect(recap.hardSetMaxRirHalves).toBe(6);
+  });
+
+  it('gives each exercise its as-of figures and baseline from the histories', () => {
+    const bench = exercise('bench');
+    const earlier = session('old', { startedAt: Date.UTC(2026, 11, 1, 18, 0) });
+    const current = session('cur');
+    const recap = buildSessionRecap({
+      view: view(current, [card('cur', 0, bench, [set('cur', 'bench', 8_500, 8)])]),
+      bodyweights: [],
+      hardSetMaxRirHalves: 6,
+      baseline: null,
+      histories: new Map([
+        ['bench', { sessions: [{ session: earlier, sets: [set('old', 'bench', 8_000, 8)] }] }],
+      ]),
+    });
+
+    const asOf = recap.exercises[0]?.asOf;
+    expect(asOf?.figures.volumeCentikg).toBe(68_000);
+    expect(asOf?.baseline?.session.id).toBe('old');
+    expect(asOf?.baseline?.figures.volumeCentikg).toBe(64_000);
   });
 
   it('leaves a card without sets out and keeps the session card order', () => {
@@ -129,6 +150,7 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.exercises.map((entry) => entry.card.sessionExercise.exerciseId)).toEqual([
@@ -144,6 +166,7 @@ describe('buildSessionRecap', () => {
       bodyweights: [],
       hardSetMaxRirHalves: 6,
       baseline: null,
+      histories: new Map(),
     });
 
     expect(recap.exercises[0]?.loadType).toBe('external');
@@ -161,6 +184,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, bench, currentSets)]),
         bodyweights: [],
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, baseSets),
       });
 
@@ -179,6 +203,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, bench, [set('cur', 'bench', 8_000, 8)])]),
         bodyweights: [],
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, [
           set('base', 'bench', 8_000, 8),
           set('base', 'bench', 8_000, 8),
@@ -212,6 +237,7 @@ describe('buildSessionRecap', () => {
         view: view(current, [card('cur', 0, pullUp, [set('cur', 'pullup', 0, 10)])]),
         bodyweights,
         hardSetMaxRirHalves: 6,
+        histories: new Map(),
         baseline: baselineOf(base, [set('base', 'pullup', 0, 10)], [pullUp]),
       });
 
@@ -225,6 +251,7 @@ describe('buildSessionRecap', () => {
         bodyweights: [],
         hardSetMaxRirHalves: 6,
         baseline: null,
+        histories: new Map(),
       });
 
       expect(recap.comparison).toEqual({ kind: 'first', label: 'Push' });
@@ -236,6 +263,7 @@ describe('buildSessionRecap', () => {
         bodyweights: [],
         hardSetMaxRirHalves: 6,
         baseline: null,
+        histories: new Map(),
       });
 
       expect(recap.comparison).toEqual({ kind: 'none' });

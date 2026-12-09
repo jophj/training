@@ -1,16 +1,22 @@
 import type { Baseline } from '../../db/comparisonRepo';
+import type { ExerciseHistoryInput } from '../../db/exerciseHistoryRepo';
 import type { Bodyweight, LoadType, Session } from '../../db/schema';
 import type { SessionCard, SessionView } from '../../db/sessionRepo';
 import { loadTypeLookup, type SessionFigures, sessionFigures } from '../history/figures';
 import { wholeKg } from '../stats/volume';
+import { type ExerciseAsOf, exerciseAsOf } from './exerciseAsOf';
 
 // The pure composition of a session recap (06-RESEARCH Pattern 1). Nothing here is stored: the
 // recap is folded from the rows on every read, so an edit shows in it at once (D-08).
 
-/** One exercise of the recap: its card (sets in set order) and how its load counts. */
+/**
+ * One exercise of the recap: its card (sets in set order), how its load counts, and its figures and
+ * baseline as of this session (D-07).
+ */
 export type RecapExercise = {
   card: SessionCard;
   loadType: LoadType;
+  asOf: ExerciseAsOf;
 };
 
 /**
@@ -50,6 +56,8 @@ export type SessionRecapInput = {
   hardSetMaxRirHalves: number;
   /** The newest earlier finished session with the same label (`findBaselineBefore`), or null. */
   baseline: Baseline | null;
+  /** Each exercise's finished sessions by exercise id (`loadExerciseHistory`); missing = none. */
+  histories: ReadonlyMap<string, Pick<ExerciseHistoryInput, 'sessions'>>;
 };
 
 function compare(session: Session, figures: SessionFigures, input: SessionRecapInput) {
@@ -79,7 +87,7 @@ function compare(session: Session, figures: SessionFigures, input: SessionRecapI
 
 /** Folds one finished session's view into the recap. Pure. */
 export function buildSessionRecap(input: SessionRecapInput): SessionRecap {
-  const { view, bodyweights, hardSetMaxRirHalves } = input;
+  const { view, bodyweights, hardSetMaxRirHalves, histories } = input;
   const { session, cards } = view;
   const loadTypeOf = loadTypeLookup(cards.map((card) => card.exercise));
   const figures = sessionFigures({
@@ -90,7 +98,20 @@ export function buildSessionRecap(input: SessionRecapInput): SessionRecap {
   });
   const exercises = cards
     .filter((card) => card.sets.length > 0)
-    .map((card) => ({ card, loadType: card.exercise?.loadType ?? 'external' }));
+    .map((card) => {
+      const loadType = card.exercise?.loadType ?? 'external';
+      return {
+        card,
+        loadType,
+        asOf: exerciseAsOf({
+          session,
+          sets: card.sets,
+          loadType,
+          history: histories.get(card.sessionExercise.exerciseId) ?? { sessions: [] },
+          bodyweights,
+        }),
+      };
+    });
   return {
     session,
     figures,
