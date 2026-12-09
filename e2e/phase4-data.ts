@@ -269,3 +269,49 @@ export function narrowHistoryBackup(): string {
 
   return toJson(dataOf([press, source, target], [workout], [long, active]));
 }
+
+/**
+ * The 360 px fixture of the recap backstops: one exercise (E2E Leg Press, external, quadriceps) and
+ * two finished sessions that share the 40-character label, so the newer one has a baseline.
+ *  - A, Wed 2 Dec 2026 18:00: 11 sets of 95 kg x 10 RIR 2 plus 1 set of 65.5 kg x 10 RIR 0, 60 min.
+ *  - B, Thu 3 Dec 2026 18:00: 11 sets of 100 kg x 10 RIR 2 plus 1 set of 134.5 kg x 10 RIR 0, 60 min.
+ * The recap spec relies on every line of this derivation:
+ *  - Volume (every set is a working set; RIR does not enter volume): A = 11 x 95 x 10 + 65.5 x 10 =
+ *    10,450 + 655 = 11,105 kg; B = 11 x 100 x 10 + 134.5 x 10 = 11,000 + 1,345 = 12,345 kg; B - A =
+ *    1,240. B's exercise card therefore reads '12,345' with '+1,240'.
+ *  - e1RM eligibility (STAT-02, `e1rmEligible`: reps + RIR at most 10): every 95 kg and 100 kg set
+ *    has 10 + 2 = 12 and is not eligible. A's only eligible set is 65.5 kg x 10 RIR 0 (10 + 0 = 10,
+ *    e1RM 87.3); B's only eligible set is 134.5 kg x 10 RIR 0 (e1RM 179.3). A's earlier best is
+ *    non-null and lower, so B's set 12 gets 'Best e1RM' (a strict gain over a non-null earlier best,
+ *    D-08).
+ *  - Heaviest working set: A's heaviest is 95 kg x 10; B's 134.5 kg x 10 is heavier, so the same
+ *    set 12 also gets 'Heaviest set' (D-04). Its row name is
+ *    'Set 12: 134.5 kg x 10, RIR 0, best e1RM, heaviest set'.
+ */
+export function recapNarrowBackup(): string {
+  const press = customExercise(LONG_LEG_PRESS, 'external', 'quadriceps');
+  const sessionOf = (
+    startedAt: string,
+    localDate: string,
+    main: number,
+    last: { kg: number; rir: number },
+  ) =>
+    buildSession({
+      label: LONG_LABEL,
+      startedAt: new Date(startedAt).getTime(),
+      localDate,
+      durationMinutes: 60,
+      blocks: [
+        {
+          exercise: press,
+          sets: [
+            ...Array.from({ length: 11 }, () => ({ kg: main, reps: 10, rir: 2 })),
+            { kg: last.kg, reps: 10, rir: last.rir },
+          ],
+        },
+      ],
+    });
+  const first = sessionOf('2026-12-02T18:00:00Z', '2026-12-02', 95, { kg: 65.5, rir: 0 });
+  const second = sessionOf('2026-12-03T18:00:00Z', '2026-12-03', 100, { kg: 134.5, rir: 0 });
+  return toJson(dataOf([press], [], [first, second]));
+}

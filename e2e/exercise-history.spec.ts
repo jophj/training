@@ -2,7 +2,6 @@ import { expect, type Page, test } from '@playwright/test';
 import { formatTenths } from '../src/domain/stats/e1rm';
 import { e1rmLifts } from '../src/domain/stats/e1rmLifts';
 import { exerciseHistoryCopy } from '../src/ui/copy/exerciseHistory';
-import { historyCopy } from '../src/ui/copy/history';
 import { shellCopy } from '../src/ui/copy/shell';
 import { statsCopy } from '../src/ui/copy/stats';
 import { importBackupFile } from './phase3-data';
@@ -91,7 +90,7 @@ test('from an e1RM row the exercise page opens, and Back returns to Stats (HIST-
   await expect(page.getByRole('region', { name: statsCopy.e1rm.title, exact: true })).toBeVisible();
 });
 
-test('from the History exercise menu the page opens, and a session header opens that session (HIST-03)', async ({
+test("from the recap's exercise link the page opens, and a session header opens that session (HIST-03, D-11)", async ({
   page,
 }) => {
   const data = statsFixture();
@@ -102,8 +101,10 @@ test('from the History exercise menu the page opens, and a session header opens 
   // The newest session is a Pull: E2E Row is its first card, E2E Pull-up its second.
   await page.goto(`./#/history/${newest}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Pull' })).toBeVisible();
-  await page.getByRole('button', { name: historyCopy.detail.cardMenu }).first().tap();
-  await page.getByRole('menuitem', { name: historyCopy.menu.exerciseHistory }).tap();
+  await page
+    .getByRole('link', { name: statsCopy.e1rm.openHistory(ROW_NAME) })
+    .first()
+    .tap();
   await expect(page).toHaveURL(new RegExp(`#/exercises/${ROW_ID}$`));
   await expect(page.getByRole('heading', { level: 1, name: ROW_NAME })).toBeVisible();
   await expect(
@@ -116,8 +117,10 @@ test('from the History exercise menu the page opens, and a session header opens 
   await page.getByRole('button', { name: exerciseHistoryCopy.back }).tap();
   await expect(page).toHaveURL(new RegExp(`#/history/${newest}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Pull' })).toBeVisible();
-  await page.getByRole('button', { name: historyCopy.detail.cardMenu }).first().tap();
-  await page.getByRole('menuitem', { name: historyCopy.menu.exerciseHistory }).tap();
+  await page
+    .getByRole('link', { name: statsCopy.e1rm.openHistory(ROW_NAME) })
+    .first()
+    .tap();
   await expect(page.getByRole('heading', { level: 1, name: ROW_NAME })).toBeVisible();
 
   // The first session header (newest first) opens that session in History.

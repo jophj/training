@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { exercisesCopy } from '../src/ui/copy/exercises';
 import { historyCopy } from '../src/ui/copy/history';
 import { loggingCopy } from '../src/ui/copy/logging';
+import { recapCopy } from '../src/ui/copy/recap';
 import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
 import { workoutsCopy } from '../src/ui/copy/workouts';
@@ -135,8 +136,11 @@ async function turnOn(sheet: Locator, label: string) {
   await expect(switchOf(sheet, label)).toBeChecked();
 }
 
+/** Confirm Finish: the recap of the session opens, and Done returns to Train. */
 async function confirmFinishInSheet(page: Page, sheet: Locator) {
   await sheet.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  await expect(page).toHaveURL(/#\/history\/[^/]+$/);
+  await page.getByRole('button', { name: recapCopy.done, exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
 }
 
@@ -251,6 +255,8 @@ test('edit a workout, delete it with the confirmation; its session stays in Hist
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  await expect(page).toHaveURL(/#\/history\/[^/]+$/);
+  await page.getByRole('button', { name: recapCopy.done, exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
   await expect(page.getByText(/^3 exercises · last /)).toBeVisible();
 
@@ -312,6 +318,8 @@ test('edit a workout, delete it with the confirmation; its session stays in Hist
   await expect(row).toHaveCount(1);
   await row.tap();
   await expect(page.getByRole('heading', { level: 1, name: WORKOUT })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: BENCH })).toBeVisible();
-  await expect(page.getByText(historyCopy.detail.hint)).toBeVisible();
+  // The recap: the exercise card heading is a level 3; the 'Tap a set to edit it.' hint belongs to
+  // edit mode only.
+  await expect(page.getByRole('heading', { level: 3, name: BENCH })).toBeVisible();
+  await expect(page.getByText(historyCopy.detail.hint)).toHaveCount(0);
 });

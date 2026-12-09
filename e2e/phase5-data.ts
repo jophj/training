@@ -20,6 +20,7 @@ import {
   weekStart,
   type YMD,
 } from '../src/domain/stats/weeks';
+import { recapCopy } from '../src/ui/copy/recap';
 import { sessionCopy } from '../src/ui/copy/session';
 import { shellCopy } from '../src/ui/copy/shell';
 
@@ -434,12 +435,17 @@ export function statsBaseOf(data: AllData, range: RangeId): StatsBase {
   return prepareStats(statsInput(data, from), PHASE5_TODAY, range);
 }
 
-/** Finish the open session through the Finish dialog and wait for Train. */
+/**
+ * Finish the open session through the Finish dialog. Finish lands on the just-finished recap of the
+ * session (D-12); Done returns to Train, which this waits for.
+ */
 export async function finishSession(page: Page): Promise<void> {
   await page.getByRole('button', { name: sessionCopy.header.finish }).tap();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: sessionCopy.dialogs.finish.confirm }).tap();
+  await expect(page).toHaveURL(/#\/history\/[^/]+$/);
+  await page.getByRole('button', { name: recapCopy.done, exact: true }).tap();
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
   await expect(page.getByRole('heading', { name: sessionCopy.train.activeHeading })).toHaveCount(0);
 }
