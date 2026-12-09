@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/jop/.local/share/fnm/aliases/default/bin/node\" \"/Users/jop/Documents/Projects/jophj/training/.codex/hooks/gsd-check-update.js\""
+          }
+        ]
+      }
+    ]
+  }
+}

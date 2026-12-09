@@ -68,6 +68,9 @@ export default defineConfig(({ mode }) => {
       include: ['src/**/*.test.{ts,tsx}', 'capacitor.config.test.ts'],
       setupFiles: ['fake-indexeddb/auto'],
       environment: 'node',
+      // Half the CPUs. At full parallelism (12 workers, 135 files) the Testing Library findBy and
+      // waitFor calls (1 s default) time out in a handful of UI tests that pass when run alone.
+      maxWorkers: '50%',
     },
   };
 });
