@@ -339,6 +339,7 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
             label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
             ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
             count={KG_ITEMS}
+            allowMomentum
             initialIndex={initial.kg}
             format={kgFormat}
             valueText={bodyweight ? addedKgValueText : kgValueText}
