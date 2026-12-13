@@ -25,7 +25,7 @@ function onDatabaseReady() {
     // Sample data loads on the dev server and in the demo build. Both flags are build-time
     // constants that are false in the standard and Android builds, so the dynamic import and the
     // module are not emitted there (scripts/check-pages-build.mjs asserts this). seedDevData
-    // skips any non-empty database, so the demo seeds once per browser.
+    // seeds each release's demo database on first use.
     if ((import.meta.env.DEV || __DEMO__) && !location.search.includes('noseed')) {
       const { seedDevData } = await import('./db/devSeed');
       await seedDevData(db);

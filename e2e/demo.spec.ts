@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { DEMO_APP_NAME, pwaManifest } from '../src/pwa/manifest';
 import { shellCopy } from '../src/ui/copy/shell';
@@ -6,7 +7,8 @@ import { shellCopy } from '../src/ui/copy/shell';
 // the two stay apart. Never import a value from src/db/schema.ts here: it reads __DEMO__ at load
 // time, which only exists in Vite builds. Use the literal database names instead.
 const LIVE_DB = 'training';
-const DEMO_DB = 'training-demo';
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const DEMO_DB = `training-demo-${version}`;
 
 async function waitForServiceWorkerControl(page: Page) {
   await page.evaluate(async () => {
@@ -52,13 +54,32 @@ test('the demo stays apart from the live app on the shared origin', async ({ pag
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
   await waitForServiceWorkerControl(page);
 
-  // T-mh4-02 navigation hijack: the live worker must not answer /training/demo/ with the live app.
+  // Simulate a returning visitor whose earlier demo database is still present.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('training-demo');
+        request.onerror = () => reject(request.error);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore('templates').add({ name: 'Old demo workout' }, 'old');
+        };
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+      }),
+  );
+
+  // Pages serves the demo at both paths. Vite preview serves the app shell at the slashless
+  // path, so check that this response comes from the network and verify the demo at its base.
+  const slashless = await page.goto('/training/demo?visit=returning');
+  expect(slashless?.fromServiceWorker()).toBe(false);
   await page.goto('/training/demo/');
   await expect(page).toHaveTitle(DEMO_APP_NAME);
   await expect(page.getByRole('heading', { level: 1, name: shellCopy.train.title })).toBeVisible();
   await expect(page.getByText(shellCopy.demo.label, { exact: true }).first()).toBeVisible();
 
-  // The demo seeds its sample data into an empty database.
+  // The demo seeds the current release even when an older demo database exists.
   await page.goto('/training/demo/#/workouts');
   await expect(page.getByText('Push').first()).toBeVisible({ timeout: 30_000 });
 
@@ -80,7 +101,9 @@ test('the demo stays apart from the live app on the shared origin', async ({ pag
   // the live database.
   const names = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
   expect(names).toContain(LIVE_DB);
+  expect(names).toContain('training-demo');
   expect(names).toContain(DEMO_DB);
+  expect(await countStore(page, 'training-demo', 'templates')).toBe(1);
   expect(await countStore(page, LIVE_DB, 'templates')).toBe(0);
 });
 

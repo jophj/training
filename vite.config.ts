@@ -15,8 +15,8 @@ export default defineConfig(({ mode }) => {
   const demo = mode === 'demo';
   const pwaBase = process.env.PWA_BASE ?? '/training/';
   // Anchored at the start; pwaBase is escaped so its dots and slashes match literally.
-  const escapedDemoPath = `${pwaBase}demo/`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const demoPathPattern = new RegExp(`^${escapedDemoPath}`);
+  const escapedDemoPath = `${pwaBase}demo`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const demoPathPattern = new RegExp(`^${escapedDemoPath}(?:[/?]|$)`);
   return {
     // Android build serves from the app's own origin root. The PWA is a GitHub Pages
     // project site under /training/ (D-15); hash routing, so no SPA fallback is needed.

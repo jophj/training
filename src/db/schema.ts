@@ -6,9 +6,8 @@ import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 // stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
 export const DB_NAME = 'training';
 
-// The demo build (/training/demo/) shares the github.io origin, and so the IndexedDB namespace,
-// with the live app. Its own database name keeps sample data out of the live database.
-export const DEMO_DB_NAME = 'training-demo';
+// Each demo release starts with fresh samples in its own IndexedDB database.
+const DEMO_DB_NAME = `training-demo-${__APP_VERSION__}`;
 
 export type LoadType = 'external' | 'bodyweight' | 'assisted';
 export type SetKind = 'normal' | 'warmup' | 'drop';

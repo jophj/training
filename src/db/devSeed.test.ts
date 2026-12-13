@@ -32,6 +32,17 @@ describe('seedDevData', () => {
     expect(await db.sets.count()).toBe(sets);
   });
 
+  it('seeds only once when two tabs open an empty release database together', async () => {
+    const otherTab = createDb(db.name);
+    try {
+      const outcomes = await Promise.all([seedDevData(db), seedDevData(otherTab)]);
+      expect(outcomes.map(({ kind }) => kind).sort()).toEqual(['seeded', 'skipped']);
+      expect(await db.templates.count()).toBe(3);
+    } finally {
+      otherTab.close();
+    }
+  });
+
   it('keeps every set inside its session and on the 0.25 kg step', async () => {
     await seedDevData(db, () => Date.UTC(2026, 11, 5, 12));
     for (const set of await db.sets.toArray()) {
