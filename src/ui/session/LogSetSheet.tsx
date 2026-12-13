@@ -13,7 +13,6 @@ import {
 } from '@chakra-ui/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { logSet } from '../../app/commands/logSet';
-import { appRestService } from '../../app/rest/restService';
 import { lastTimeSets } from '../../db/prefillRepo';
 import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
@@ -307,7 +306,6 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
       if (outcome.kind === 'logged') {
         hapticLogged();
         onLogged(outcome.set);
-        void appRestService.start(outcome.set);
         onClose();
       } else if (outcome.kind === 'duplicate') {
         onClose();
