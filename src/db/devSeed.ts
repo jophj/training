@@ -18,7 +18,7 @@ import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
  * and Android builds do not contain it, and scripts/check-pages-build.mjs fails the Pages build if
  * they do. It writes nothing unless the database holds no session, no template and no bodyweight
  * setting yet, so real data is never mixed with sample data. Reset with
- * indexedDB.deleteDatabase('training') on the dev server, or 'training-demo' in the demo.
+ * indexedDB.deleteDatabase('training') on the dev server, or delete the demo release database.
  *
  * The console.error literal near the end of this file is the bundle marker that
  * scripts/check-pages-build.mjs searches for. Keep the two in sync.
@@ -103,6 +103,15 @@ function lastWeekday(from: Date, weekday: number): Date {
 
 export type DevSeedOutcome = { kind: 'seeded'; sessions: number } | { kind: 'skipped' };
 
+async function hasWorkoutData(database: TrainingDb): Promise<boolean> {
+  const [sessions, templates, bodyweight] = await Promise.all([
+    database.sessions.count(),
+    database.templates.count(),
+    database.settings.get(BODYWEIGHT_SETTING_KEY),
+  ]);
+  return sessions > 0 || templates > 0 || bodyweight !== undefined;
+}
+
 /**
  * Seeds eight weeks of a push / pull / legs split, three saved workouts and a bodyweight setting.
  * Needs the bundled exercise catalogue; a lift missing from it is left out. `now` is injectable
@@ -113,12 +122,7 @@ export async function seedDevData(
   now: () => number = Date.now,
 ): Promise<DevSeedOutcome> {
   try {
-    const [sessionCount, templateCount, weightSettingCount] = await Promise.all([
-      database.sessions.count(),
-      database.templates.count(),
-      database.settings.where('key').equals(BODYWEIGHT_SETTING_KEY).count(),
-    ]);
-    if (sessionCount + templateCount + weightSettingCount > 0) return { kind: 'skipped' };
+    if (await hasWorkoutData(database)) return { kind: 'skipped' };
 
     const nowMs = now();
     const today = new Date(nowMs);
@@ -215,7 +219,7 @@ export async function seedDevData(
       }
     }
 
-    await database.transaction(
+    return await database.transaction(
       'rw',
       [
         database.templates,
@@ -224,15 +228,17 @@ export async function seedDevData(
         database.sets,
         database.settings,
       ],
-      async () => {
+      async (): Promise<DevSeedOutcome> => {
+        // Another tab may have populated this release's database while we built the samples.
+        if (await hasWorkoutData(database)) return { kind: 'skipped' };
         await database.templates.bulkAdd(templates);
         await database.sessions.bulkAdd(sessions);
         await database.sessionExercises.bulkAdd(sessionExercises);
         await database.sets.bulkAdd(sets);
         await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: toCentikg(83.4) });
+        return { kind: 'seeded', sessions: sessions.length };
       },
     );
-    return { kind: 'seeded', sessions: sessions.length };
   } catch (error) {
     console.error('dev seed failed', error instanceof Error ? error.name : 'Error');
     return { kind: 'skipped' };

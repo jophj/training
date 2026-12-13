@@ -8,7 +8,8 @@ import { join, resolve, sep } from 'node:path';
 // The console.error literal in src/db/devSeed.ts. It is the only unique marker of the seed code
 // in a bundle and must stay in sync with that file.
 const SEED_MARKER = 'dev seed failed';
-const DEMO_DB_MARKER = 'training-demo';
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const DEMO_DB_MARKER = `training-demo-${version}`;
 
 const root = resolve(import.meta.dirname, '..', 'dist');
 

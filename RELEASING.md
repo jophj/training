@@ -120,10 +120,11 @@ GitHub owner is served from the same `<owner>.github.io` origin, so any page on 
 this PWA's browser storage. Host nothing untrusted under the same account. Moving the PWA to a custom
 domain later gives it a new, empty origin: export from the old address and import at the new one.
 
-The demo at `/training/demo/` shares that origin. It keeps its data in its own IndexedDB database,
-`training-demo`; the live database `training` is never opened by the demo. It has its own service
-worker and manifest scope, `/training/demo/`. The live worker excludes `/training/demo/` from its
-navigation fallback, so it never answers a demo page with the live app.
+The demo shares that origin and uses `training-demo-X.Y.Z` as its IndexedDB database. Each version
+bump gives returning visitors a fresh set of sample workouts dated relative to their first visit
+to that release. Earlier demo data stays in its original database. The live PWA uses `training`.
+The demo has its own service worker and manifest scope at `/training/demo/`. The live worker
+excludes both `/training/demo` and `/training/demo/` from its navigation fallback.
 
 Known limitation: when a live-app update activates in a browser, workbox's outdated-cache cleanup
 also removes the demo's offline cache, because the demo's cache name contains the live scope. The

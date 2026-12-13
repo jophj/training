@@ -58,9 +58,9 @@ npm run test:e2e   # Playwright against a production build (run npm run e2e:inst
 The dev server and the demo build seed sample data into an empty database on first load: eight
 weeks of a push / pull / legs split, three saved workouts and a bodyweight setting
 (`src/db/devSeed.ts`). The standard production and Android builds never contain it, and
-`npm run build:pages` checks that. It never writes into a database that already has sessions,
-workouts. Add `?noseed` to the URL to skip it. To start over, clear the site data
-for `127.0.0.1:5180` in the browser (dev server) or delete the `training-demo` database (demo).
+`npm run build:pages` checks that. Each demo release gets a fresh database and dates the sample
+workouts relative to the day you first open it. Changes you make in the demo stay with that
+release's database. Add `?noseed` to skip sample data.
 
 ### Screenshots
 
