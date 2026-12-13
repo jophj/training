@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-13T15:25:20.624Z"
+last_updated: "2026-12-13T17:12:05.556Z"
 last_activity: 2026-12-13
 last_activity_desc: Completed quick task 261213-mo8 for weight wheel momentum
-state_head: b2ebc1b363b068e96c9fef6ce45b9c24cadfa52e
+state_head: e614dd80430c0467716490ae2107e5aaa000c14a
 progress:
   total_phases: 6
   completed_phases: 6
@@ -102,6 +102,8 @@ None yet.
 | 261207-ec7 | Workout plan import/export + downloadable AI skill | 2026-12-07 | 1d40881 | [261207-ec7-workout-plan-import-export-downloadable-](./quick/261207-ec7-workout-plan-import-export-downloadable-/) |
 | 16 | Count rest from opening the set log only when the set is saved | 2026-12-13 | f8a420c | — |
 | 261213-mo8 | Enable momentum swipes on the weight picker | 2026-12-13 | b2ebc1b | [261213-mo8-enable-momentum-swipes-on-the-weight-pic](./quick/261213-mo8-enable-momentum-swipes-on-the-weight-pic/) |
+| 18 | Show the live workout hard-set count | 2026-12-13 | 206c6c6 | — |
+| 261213-n9g | Show an ongoing Android workout notification with live timers | 2026-12-13 | e614dd8 | [261213-n9g-show-an-ongoing-android-workout-notifica](./quick/261213-n9g-show-an-ongoing-android-workout-notifica/) |
 
 ### Roadmap Evolution
 
