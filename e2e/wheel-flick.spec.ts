@@ -131,7 +131,7 @@ async function center(locator: ReturnType<typeof wheel>) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
 }
 
-type Trial = { key: WheelKey; distance: number; direction: 1 | -1 };
+type Trial = { key: WheelKey; distance: number; direction: 1 | -1; speed?: number };
 
 /** Flicks one wheel through CDP touch input (not awaited) and taps Log while it is in motion. */
 async function flickThenLog(page: Page, trial: Trial) {
@@ -147,7 +147,7 @@ async function flickThenLog(page: Page, trial: Trial) {
       x: target.x,
       y: target.y,
       yDistance: -trial.direction * trial.distance,
-      speed: 1500,
+      speed: trial.speed ?? 1500,
       gestureSourceType: 'touch',
       preventFling: false,
     })
@@ -315,4 +315,41 @@ test('the widest kg value fits the centred row at 360 px (LOG-01)', async ({ pag
   info.annotations.push({ type: 'column-width', description: String(measured.column) });
   info.annotations.push({ type: 'font-size', description: measured.fontSize });
   expect(measured.text).toBeLessThanOrEqual(measured.column);
+});
+
+test('a slow weight drag steps 0.25 kg and fast swipes carry momentum', async ({ page }) => {
+  await openHarness(page);
+  const kg = wheel(page, 'kg');
+  await kg.press('Home');
+  for (let n = 0; n < 4; n += 1) {
+    await kg.press('PageUp');
+  }
+  await expect(kg).toHaveAttribute('aria-valuenow', '10');
+
+  const fine = await flickThenLog(page, {
+    key: 'kg',
+    distance: PITCH * 0.75,
+    direction: 1,
+    speed: 70,
+  });
+  expect(fine.method).toBe('cdp-touch-gesture');
+  expect(fine.rest.kg).toEqual({ index: 41, snapped: true });
+  expect(fine.logged.kg).toBe(41);
+
+  let previous = fine.rest.kg.index;
+  for (const direction of [1, -1] as const) {
+    const { rest, logged, method } = await flickThenLog(page, {
+      key: 'kg',
+      distance: 180,
+      direction,
+      speed: 3000,
+    });
+    const rowsMoved = (rest.kg.index - previous) * direction;
+    test.info().annotations.push({ type: 'weight-swipe-kg', description: String(rowsMoved / 4) });
+    expect(method).toBe('cdp-touch-gesture');
+    expect(rest.kg.snapped).toBe(true);
+    expect(rowsMoved).toBeGreaterThanOrEqual(8);
+    expect(logged.kg).toBe(rest.kg.index);
+    previous = rest.kg.index;
+  }
 });

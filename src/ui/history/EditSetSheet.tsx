@@ -446,6 +446,7 @@ function EditSetBody({
             label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
             ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
             count={KG_ITEMS}
+            allowMomentum
             initialIndex={start.indexes.kg}
             format={kgFormat}
             valueText={bodyweight ? addedKgValueText : kgValueText}

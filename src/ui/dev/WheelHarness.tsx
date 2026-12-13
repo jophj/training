@@ -82,6 +82,7 @@ export function WheelHarness() {
             label={loggingCopy.columns.kg}
             ariaName={loggingCopy.wheelNames.kg}
             count={KG_ITEMS}
+            allowMomentum
             initialIndex={INITIAL.kg}
             format={kgFormat}
             valueText={kgValueText}
