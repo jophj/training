@@ -111,6 +111,9 @@ describe('Finish session (SESS-12)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Push', level: 1 })).toBeTruthy();
     expect(screen.getByText(sessionCopy.header.meta(50, 2))).toBeTruthy();
+    expect(await screen.findByText(sessionCopy.header.hardSets(2))).toBeTruthy();
+    await db.sets.update('set0', { kind: 'warmup' });
+    expect(await screen.findByText(sessionCopy.header.hardSets(1))).toBeTruthy();
     expect(screen.getByRole('button', { name: sessionCopy.header.finish })).toBeTruthy();
   });
 

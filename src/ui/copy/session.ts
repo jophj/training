@@ -31,6 +31,7 @@ export const sessionCopy = {
   },
   header: {
     meta: (minutes: number, sets: number) => `${minutes} min · ${setCountText(sets)}`,
+    hardSets: (count: number) => `${count} hard ${count === 1 ? 'set' : 'sets'}`,
     finish: 'Finish session',
     menu: 'Session menu',
     discard: 'Discard session',

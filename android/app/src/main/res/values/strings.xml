@@ -4,4 +4,7 @@
     <string name="title_activity_main">Training</string>
     <string name="package_name">com.jophj.training</string>
     <string name="custom_url_scheme">com.jophj.training</string>
+    <string name="workout_notification_channel">Active workout</string>
+    <string name="workout_notification_session_clock">Session %s</string>
+    <string name="workout_notification_rest_clock">Rest %s</string>
 </resources>

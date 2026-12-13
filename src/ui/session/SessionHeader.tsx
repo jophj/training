@@ -8,8 +8,15 @@ import { finishSession } from '../../app/commands/finishSession';
 import { appRestService } from '../../app/rest/restService';
 import { db } from '../../db/schema';
 import type { SessionView } from '../../db/sessionRepo';
-import { DEFAULT_SESSION_SETTINGS, loadSessionSettings, saveSetting } from '../../db/settingsRepo';
+import {
+  DEFAULT_SESSION_SETTINGS,
+  HARD_SET_MAX_RIR_HALVES_DEFAULT,
+  loadSessionSettings,
+  readHardSetMaxRirHalves,
+  saveSetting,
+} from '../../db/settingsRepo';
 import { elapsedMinutes, finishEndedAt } from '../../domain/session/lifecycle';
+import { isHardSet } from '../../domain/stats/hardSets';
 import { appliedChangeKeys } from '../../domain/templates/apply';
 import { openFinishedRecap } from '../../platform/inAppHistory';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -42,10 +49,16 @@ export function SessionHeader({ view }: { view: SessionView }) {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(() => new Set());
   const offered = useOfferedChanges(view);
   const { keepAwake } = useLiveQuery(() => loadSessionSettings(db), []) ?? DEFAULT_SESSION_SETTINGS;
+  const hardSetThreshold =
+    useLiveQuery(
+      async () => readHardSetMaxRirHalves((await db.settings.get('hardSetMaxRirHalves'))?.value),
+      [],
+    ) ?? HARD_SET_MAX_RIR_HALVES_DEFAULT;
 
   useBackClose(menuOpen, () => setMenuOpen(false));
 
   const sets = view.cards.flatMap((card) => card.sets);
+  const hardSets = sets.filter((set) => isHardSet(set, hardSetThreshold)).length;
   const { startedAt } = view.session;
   const lastSetAt = finishEndedAt(sets) ?? startedAt;
   const noSets = sets.length === 0;
@@ -128,6 +141,9 @@ export function SessionHeader({ view }: { view: SessionView }) {
           </Heading>
           <Text fontSize="13px" color="fg.muted">
             {sessionCopy.header.meta(elapsedMinutes(startedAt, now), sets.length)}
+          </Text>
+          <Text fontSize="13px" color="fg.muted">
+            {sessionCopy.header.hardSets(hardSets)}
           </Text>
         </Box>
         <Button
