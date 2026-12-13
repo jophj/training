@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 status: Awaiting next milestone
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-09T22:39:42.199Z"
-last_activity: 2026-12-09
-last_activity_desc: Milestone v1.0 completed and archived
-state_head: 354254073752f15ee1ced208d565bb275db6666c
+last_updated: "2026-12-13T15:25:20.624Z"
+last_activity: 2026-12-13
+last_activity_desc: Completed quick task 261213-mo8 for weight wheel momentum
+state_head: b2ebc1b363b068e96c9fef6ce45b9c24cadfa52e
 progress:
   total_phases: 6
   completed_phases: 6
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-09 — Milestone v1.0 completed and archived
+Last activity: 2026-12-13 — Completed quick task 261213-mo8 for weight wheel momentum
 
 ## Performance Metrics
 
@@ -99,6 +99,7 @@ None yet.
 | 261206-ogc | Desktop centered 480px column | 2026-12-06 | 07ee296 | .planning/quick/261206-ogc-desktop-layout-when-the-app-is-opened-on |
 | 261206-ogd | Bodyweight as a single setting | 2026-12-06 | ed03ef3 | .planning/quick/261206-ogd-bodyweight-as-a-single-setting-remove-bo |
 | 261207-ec7 | Workout plan import/export + downloadable AI skill | 2026-12-07 | 1d40881 | [261207-ec7-workout-plan-import-export-downloadable-](./quick/261207-ec7-workout-plan-import-export-downloadable-/) |
+| 261213-mo8 | Enable momentum swipes on the weight picker | 2026-12-13 | b2ebc1b | [261213-mo8-enable-momentum-swipes-on-the-weight-pic](./quick/261213-mo8-enable-momentum-swipes-on-the-weight-pic/) |
 
 ### Roadmap Evolution
 
