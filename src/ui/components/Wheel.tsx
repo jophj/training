@@ -38,6 +38,8 @@ export type WheelProps = {
   ariaName: string;
   count: number;
   initialIndex: number;
+  /** Let native scrolling pass intermediate snap points during a fling. */
+  allowMomentum?: boolean;
   /** Text of the item at an index. */
   format: (index: number) => string;
   /** aria-valuetext at an index ('82.5 kg'). */
@@ -62,6 +64,7 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
     ariaName,
     count,
     initialIndex,
+    allowMomentum = false,
     format,
     valueText,
     numeric = identity,
@@ -375,7 +378,7 @@ const WheelImpl = forwardRef<WheelHandle, WheelProps>(function Wheel(
             alignItems: 'center',
             justifyContent: 'center',
             scrollSnapAlign: 'center',
-            scrollSnapStop: 'always',
+            scrollSnapStop: allowMomentum ? 'normal' : 'always',
             fontSize: '16px',
             fontWeight: 400,
             color: 'var(--chakra-colors-fg-subtle)',
