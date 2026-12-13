@@ -9,10 +9,26 @@ import { sessionCopy } from '../copy/session';
 import { render } from '../test/render';
 
 const clearLegacyRestAlert = vi.hoisted(() => vi.fn());
+const notification = vi.hoisted(() => ({
+  supported: false,
+  update: vi.fn(async () => {}),
+  addListener: vi.fn<
+    (
+      event: 'openWorkout',
+      listener: (event: { sessionId: string }) => void,
+    ) => Promise<{
+      remove: () => Promise<void>;
+    }>
+  >(async () => ({ remove: async () => {} })),
+}));
 
 vi.mock('../../platform/restAlerts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/restAlerts')>()),
   clearLegacyRestAlert,
+}));
+vi.mock('../../platform/workoutNotification', () => ({
+  supportsWorkoutNotification: () => notification.supported,
+  workoutNotification: notification,
 }));
 
 vi.mock('../../app/backup/scheduler', () => ({
@@ -105,11 +121,63 @@ async function settled() {
 }
 
 beforeEach(async () => {
+  notification.supported = false;
+  notification.update.mockClear();
+  notification.addListener.mockClear();
   clearLegacyRestAlert.mockReset();
   clearLegacyRestAlert.mockResolvedValue(undefined);
   window.location.hash = '#/session';
   await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
   await db.exercises.put(PRESS);
+});
+
+describe('workout notification', () => {
+  it('updates both start times and clears the notification when the session ends', async () => {
+    notification.supported = true;
+    const row = await seedRunningRest('previous-session');
+    render(<App />);
+
+    await waitFor(() =>
+      expect(notification.update).toHaveBeenLastCalledWith({
+        sessionId: 'live',
+        label: 'Push',
+        startedAt: row.startedAt - 600_000,
+        restStartedAt: undefined,
+      }),
+    );
+    await waitFor(async () => expect(await restRow()).toBeUndefined());
+    const startedAt = Date.now();
+    await db.meta.put({ key: 'restTimer', value: { ...row, sessionId: 'live', startedAt } });
+    await waitFor(() =>
+      expect(notification.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionId: 'live', restStartedAt: startedAt }),
+      ),
+    );
+
+    await db.sessions.update('live', { status: 'finished', endedAt: Date.now() });
+    await waitFor(() => expect(notification.update).toHaveBeenLastCalledWith({ sessionId: null }));
+  });
+
+  it('opens the matching active session on tap from another screen', async () => {
+    notification.supported = true;
+    await seedRunningRest();
+    render(<App />);
+    await waitFor(() => expect(notification.addListener).toHaveBeenCalled());
+    const listener = notification.addListener.mock.lastCall?.[1];
+    expect(listener).toBeDefined();
+    window.location.hash = '#/settings';
+    await waitFor(() => expect(window.location.hash).toBe('#/settings'));
+    listener?.({ sessionId: 'live' });
+    await waitFor(() => expect(window.location.hash).toBe('#/session'));
+  });
+
+  it('stays dormant on the web', async () => {
+    await seedRunningRest();
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Push' })).toBeTruthy();
+    expect(notification.update).not.toHaveBeenCalled();
+    expect(notification.addListener).not.toHaveBeenCalled();
+  });
 });
 
 afterEach(async () => {
