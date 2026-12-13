@@ -7,7 +7,7 @@ export interface RestServiceDeps {
 
 export interface RestService {
   /** Starts the stopwatch from a logged set, replacing the earlier one. Never rejects. */
-  start(set: SetEntry): Promise<void>;
+  start(set: SetEntry, startedAt?: number): Promise<void>;
   /** Clears the timer (the session ended or another owner took over). Never rejects. */
   clear(): Promise<void>;
   /**
@@ -30,12 +30,12 @@ function reportFailure(error: unknown) {
  * failing database must never get in the way of logging.
  */
 export function createRestService({ database }: RestServiceDeps): RestService {
-  async function start(set: SetEntry): Promise<void> {
+  async function start(set: SetEntry, startedAt = set.loggedAt): Promise<void> {
     try {
       const row: RestTimerRow = {
         sessionId: set.sessionId,
         setId: set.id,
-        startedAt: set.loggedAt,
+        startedAt,
       };
       await database.meta.put({ key: 'restTimer', value: row });
     } catch (error) {

@@ -14,6 +14,7 @@ import {
 import { useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import { setLoadType } from '../../app/commands/setLoadType';
+import { appRestService } from '../../app/rest/restService';
 import type { LoadType, SetEntry } from '../../db/schema';
 import { db } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
@@ -67,7 +68,7 @@ function summaryText(summary: LastTimeSummary, loadType: LoadType): string {
  */
 export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: ExerciseCardProps) {
   const name = cardName(card);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [logOpenedAt, setLogOpenedAt] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // The set being edited stays after the sheet closes, so its text does not vanish mid-exit.
   const [editSet, setEditSet] = useState<SetEntry | null>(null);
@@ -282,7 +283,7 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
         w="full"
         position="sticky"
         bottom={`var(--session-sticky-bottom, calc(${insetBottom} + 16px))`}
-        onClick={() => setSheetOpen(true)}
+        onClick={() => setLogOpenedAt(Date.now())}
       >
         {sessionCopy.card.logSet(nextSetIndex(card.sets) + 1)}
       </Button>
@@ -293,10 +294,11 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
       ) : null}
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
       <LogSetSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        open={logOpenedAt !== null}
+        onClose={() => setLogOpenedAt(null)}
         card={card}
-        onLogged={(entry) =>
+        onLogged={(entry) => {
+          if (logOpenedAt !== null) void appRestService.start(entry, logOpenedAt);
           setAnnouncement(
             loadType === 'bodyweight'
               ? loggingCopy.loggedLoad(
@@ -311,8 +313,8 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
                   entry.reps,
                   formatRir(entry.rirHalves),
                 ),
-          )
-        }
+          );
+        }}
         returnFocusTo={() => logButton.current}
       />
       {editSet !== null ? (

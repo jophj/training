@@ -43,28 +43,30 @@ test('rest stopwatch: start, count up, reload, no end, restart on the next set (
   const timer = region.getByRole('timer');
   await expect(region).toHaveCount(0);
 
-  // Logging a set starts the stopwatch at 0:00, with no button in the bar.
+  // Saving the set starts the stopwatch from when the sheet opened.
   await openLogSheet(page, 1);
+  await page.clock.fastForward('00:15');
+  await expect(region).toHaveCount(0);
   await sheetLogButton(page).tap();
   await expect(region).toBeVisible();
   await expect(region.getByText(restCopy.label, { exact: true })).toBeVisible();
-  await expectElapsed(timer, 0);
+  await expectElapsed(timer, 15);
   await expect(region.getByRole('button')).toHaveCount(0);
 
-  // The browser clock moved 90 s: 1:30.
+  // Another 90 seconds brings the elapsed time to 1:45.
   await page.clock.fastForward('01:30');
-  await expectElapsed(timer, 90);
+  await expectElapsed(timer, 105);
 
   // A reload keeps the elapsed time (it lives in the device-local row, not in a counter).
   await page.reload();
   await expect(page).toHaveURL(/#\/session$/);
   await expect(region).toBeVisible();
-  await expectElapsed(timer, 90, 6);
+  await expectElapsed(timer, 105, 6);
 
   // Ten minutes later it is still there and still counting: no end, no hide.
   await page.clock.fastForward('10:00');
   await expect(region).toBeVisible();
-  await expectElapsed(timer, 690, 6);
+  await expectElapsed(timer, 705, 6);
 
   // The next logged set restarts it at 0:00.
   await openLogSheet(page, 2);
