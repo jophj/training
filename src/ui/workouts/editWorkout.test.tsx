@@ -495,7 +495,7 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
     await searchFor('alpha');
 
     expect(screen.getByRole('heading', { name: 'Add exercise', level: 2 })).toBeTruthy();
-    const row = await screen.findByRole('button', { name: /Alpha Press/ });
+    const row = await screen.findByRole('button', { name: /^Alpha Press/ });
     expect(row.textContent).toContain(workoutsCopy.editor.inWorkout);
     expect(row.textContent).not.toContain('In session');
   });
@@ -503,7 +503,7 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
   it('appends a new pick and focuses its Move up button', async () => {
     await openEditor();
     await searchFor('delta');
-    fireEvent.click(await screen.findByRole('button', { name: /Delta Dip/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Delta Dip/ }));
 
     const up = await screen.findByRole('button', { name: sessionCopy.reorder.moveUp(D.name) });
     await waitFor(() => expect(document.activeElement).toBe(up));
@@ -521,7 +521,7 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
   it('points at the existing row for a pick already listed, until the next edit', async () => {
     await openEditor();
     await searchFor('bravo');
-    fireEvent.click(await screen.findByRole('button', { name: /Bravo Row/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Bravo Row/ }));
 
     await waitFor(() =>
       expect(screen.queryByRole('textbox', { name: sessionCopy.start.exerciseField })).toBeNull(),
@@ -546,7 +546,7 @@ describe("The 'In workout' search mode and the duplicate highlight (TMPL-02, D-0
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await openEditor();
     await searchFor('delta');
-    const pick = await screen.findByRole('button', { name: /Delta Dip/ });
+    const pick = await screen.findByRole('button', { name: /^Delta Dip/ });
     vi.spyOn(db.exercises, 'get').mockRejectedValue(new Error('read failed'));
     fireEvent.click(pick);
 

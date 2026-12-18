@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bundledExerciseId, seedBundledExercises } from '../../app/commands/seedExercises';
 import { startSession } from '../../app/commands/startSession';
@@ -220,10 +220,77 @@ describe('ExerciseSearch with a custom exercise', () => {
     render(<ExerciseSearch onSelect={onSelect} />);
 
     fireEvent.change(await field(), { target: { value: 'landmine' } });
-    fireEvent.click(await screen.findByRole('button', { name: /Landmine Press/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Landmine Press/ }));
 
     expect(screen.getByText(exercisesCopy.search.catalogMissing)).toBeTruthy();
     expect(onSelect).toHaveBeenCalledWith('custom:one');
+  });
+
+  it('edits a custom exercise in Done before without selecting it or changing its sets', async () => {
+    await db.exercises.put(CUSTOM);
+    const logged = setEntry({ id: 'custom-set', exerciseId: CUSTOM.id });
+    await db.sessions.put(finishedSession(logged.sessionId, logged.loggedAt));
+    await db.sets.put(logged);
+    const onSelect = vi.fn();
+    render(<ExerciseSearch onSelect={onSelect} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: exercisesCopy.edit.label(CUSTOM.name) }),
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: exercisesCopy.edit.title }));
+    const name = dialog.getByLabelText(exercisesCopy.create.name);
+    const equipment = dialog.getByLabelText(exercisesCopy.create.equipment);
+    const muscle = dialog.getByLabelText(exercisesCopy.create.muscle);
+    expect((name as HTMLInputElement).value).toBe(CUSTOM.name);
+    expect((equipment as HTMLSelectElement).value).toBe(CUSTOM.equipment);
+    expect((muscle as HTMLSelectElement).value).toBe(CUSTOM.primaryMuscle);
+
+    fireEvent.change(name, { target: { value: '  Cable   Row  ' } });
+    fireEvent.change(equipment, { target: { value: 'cable' } });
+    fireEvent.change(muscle, { target: { value: 'lats' } });
+    act(() => dialog.getByRole('radio', { name: exercisesCopy.create.bodyweight }).click());
+    await dialog.findByText(exercisesCopy.create.bodyweightHelper);
+    fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.edit.submit }));
+
+    const result = await screen.findByRole('button', { name: /^Cable Row.*Cable.*Lats/ });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(await db.exercises.get(CUSTOM.id)).toEqual({
+      ...CUSTOM,
+      name: 'Cable Row',
+      nameKey: 'cable row',
+      equipment: 'cable',
+      primaryMuscle: 'lats',
+      loadType: 'bodyweight',
+    });
+    expect(await db.sets.get(logged.id)).toEqual(logged);
+    expect(await db.exercises.count()).toBe(1);
+
+    fireEvent.click(result);
+    expect(onSelect).toHaveBeenCalledWith(CUSTOM.id);
+  });
+
+  it('keeps the editor open for duplicate names and discards changes on back', async () => {
+    await seedBundledExercises(db);
+    await db.exercises.put(CUSTOM);
+    render(<ExerciseSearch onSelect={() => {}} />);
+
+    fireEvent.change(await field(), { target: { value: 'barbell bench press' } });
+    await screen.findByRole('button', { name: /^Barbell Bench Press/ });
+    expect(screen.queryByRole('button', { name: /^Edit / })).toBeNull();
+
+    fireEvent.change(await field(), { target: { value: 'landmine' } });
+    const edit = exercisesCopy.edit.label(CUSTOM.name);
+    fireEvent.click(await screen.findByRole('button', { name: edit }));
+    const dialog = within(await screen.findByRole('dialog', { name: exercisesCopy.edit.title }));
+    fireEvent.change(dialog.getByLabelText(exercisesCopy.create.name), {
+      target: { value: '  BARBELL bench PRESS  ' },
+    });
+    fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.edit.submit }));
+    expect(await dialog.findByText(exercisesCopy.create.duplicate)).toBeTruthy();
+
+    fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.create.back }));
+    await screen.findByRole('button', { name: edit });
+    expect(await db.exercises.get(CUSTOM.id)).toEqual(CUSTOM);
   });
 });
 

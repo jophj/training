@@ -38,6 +38,7 @@ function bundledDocs(): SearchDoc[] {
     boost: entry.boost,
     equipment: entry.equipment,
     primaryMuscle: entry.primaryMuscle,
+    loadType: entry.equipment === 'body only' ? 'bodyweight' : 'external',
     source: 'bundled' as const,
   }));
 }
@@ -124,6 +125,7 @@ function doc(id: string, name: string, overrides: Partial<SearchDoc> = {}): Sear
     boost: 1,
     equipment: null,
     primaryMuscle: 'chest',
+    loadType: 'external',
     source: 'custom',
     ...overrides,
   };

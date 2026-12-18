@@ -80,6 +80,7 @@ export async function loadSearchDocs(database: TrainingDb): Promise<SearchDoc[]>
       boost: entry?.boost ?? 1,
       equipment: row.equipment,
       primaryMuscle: row.primaryMuscle,
+      loadType: row.loadType,
       source: row.source,
     });
   }

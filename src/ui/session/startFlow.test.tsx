@@ -75,7 +75,7 @@ describe('Improvise start flow (SESS-01)', () => {
         target: { value: 'test pr' },
       },
     );
-    fireEvent.click(await screen.findByRole('button', { name: /Test Press/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Press/ }));
 
     expect(await screen.findByRole('heading', { name: 'Test Press' })).toBeTruthy();
     expect(await db.sessionExercises.count()).toBe(1);

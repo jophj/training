@@ -1,4 +1,4 @@
-import { Box, chakra, Flex, IconButton, Input, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, chakra, Flex, IconButton, Input, Stack, Text } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Fragment, useMemo, useState } from 'react';
 import { loadDoneBefore, loadSearchDocs } from '../../db/exerciseRepo';
@@ -7,6 +7,7 @@ import {
   createExerciseIndex,
   partitionResults,
   type ResultRow,
+  type SearchDoc,
   searchExercises,
 } from '../../domain/exercises/search';
 import { localDaysBetween } from '../../domain/time';
@@ -14,7 +15,7 @@ import { formatKg } from '../../domain/units';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { relativeDay } from '../copy/relative';
 import { sessionCopy } from '../copy/session';
-import { CreateExerciseSheet } from './CreateExerciseSheet';
+import { ExerciseFormSheet } from './ExerciseFormSheet';
 import { CloseIcon, PlusIcon, SearchIcon } from './icons';
 
 export interface ExerciseSearchProps {
@@ -70,58 +71,75 @@ interface ResultButtonProps {
   inSession: boolean;
   tagLabel: string;
   onSelect: (exerciseId: string) => void;
+  onEdit: (exercise: SearchDoc) => void;
 }
 
-function ResultButton({ row, minH, inSession, tagLabel, onSelect }: ResultButtonProps) {
+function ResultButton({ row, minH, inSession, tagLabel, onSelect, onEdit }: ResultButtonProps) {
   const { doc, doneBefore, highlight } = row;
   return (
-    <chakra.button
-      type="button"
-      onClick={() => onSelect(doc.id)}
-      display="flex"
-      alignItems="center"
-      justifyContent="space-between"
-      gap="3"
-      w="full"
-      minH={minH}
-      py="2"
-      textAlign="left"
-      borderBottomWidth="1px"
-      borderColor="border"
-      cursor="pointer"
-      touchAction="manipulation"
-    >
-      <Box minW="0">
-        <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
-          <HighlightedName name={doc.name} ranges={highlight} />
-        </Text>
-        <Text fontSize="13px" color="fg.muted">
-          {exercisesCopy.search.meta(equipmentLabel(doc.equipment), muscleLabel(doc.primaryMuscle))}
-        </Text>
-      </Box>
-      {doneBefore || inSession ? (
-        <Box flexShrink="0" textAlign="right">
-          {doneBefore ? (
-            <>
-              <Text fontFamily="heading" fontSize="16px" fontWeight="semibold">
-                {exercisesCopy.search.topSet(
-                  formatKg(doneBefore.topSet.weightCentikg),
-                  doneBefore.topSet.reps,
-                )}
-              </Text>
-              <Text fontSize="13px" color="fg.muted">
-                {relativeDay(localDaysBetween(doneBefore.lastDoneAt, Date.now()))}
-              </Text>
-            </>
-          ) : null}
-          {inSession ? (
-            <Text fontSize="13px" color="fg.muted">
-              {tagLabel}
-            </Text>
-          ) : null}
+    <Flex align="center" gap="2" borderBottomWidth="1px" borderColor="border">
+      <chakra.button
+        type="button"
+        onClick={() => onSelect(doc.id)}
+        display="flex"
+        alignItems="center"
+        justifyContent="space-between"
+        gap="3"
+        flex="1"
+        minW="0"
+        minH={minH}
+        py="2"
+        textAlign="left"
+        cursor="pointer"
+        touchAction="manipulation"
+      >
+        <Box minW="0">
+          <Text fontSize="16px" fontWeight="semibold" overflowWrap="anywhere" lineClamp="2">
+            <HighlightedName name={doc.name} ranges={highlight} />
+          </Text>
+          <Text fontSize="13px" color="fg.muted">
+            {exercisesCopy.search.meta(
+              equipmentLabel(doc.equipment),
+              muscleLabel(doc.primaryMuscle),
+            )}
+          </Text>
         </Box>
+        {doneBefore || inSession ? (
+          <Box flexShrink="0" textAlign="right">
+            {doneBefore ? (
+              <>
+                <Text fontFamily="heading" fontSize="16px" fontWeight="semibold">
+                  {exercisesCopy.search.topSet(
+                    formatKg(doneBefore.topSet.weightCentikg),
+                    doneBefore.topSet.reps,
+                  )}
+                </Text>
+                <Text fontSize="13px" color="fg.muted">
+                  {relativeDay(localDaysBetween(doneBefore.lastDoneAt, Date.now()))}
+                </Text>
+              </>
+            ) : null}
+            {inSession ? (
+              <Text fontSize="13px" color="fg.muted">
+                {tagLabel}
+              </Text>
+            ) : null}
+          </Box>
+        ) : null}
+      </chakra.button>
+      {doc.source === 'custom' ? (
+        <Button
+          type="button"
+          variant="ghost"
+          h="12"
+          flexShrink="0"
+          aria-label={exercisesCopy.edit.label(doc.name)}
+          onClick={() => onEdit(doc)}
+        >
+          {exercisesCopy.edit.action}
+        </Button>
       ) : null}
-    </chakra.button>
+    </Flex>
   );
 }
 
@@ -145,7 +163,14 @@ export function ExerciseSearch({
   error,
 }: ExerciseSearchProps) {
   const [query, setQuery] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<SearchDoc | null>(null);
+
+  function openEditor(exercise: SearchDoc | null) {
+    setEditing(exercise);
+    setFormOpen(true);
+  }
+
   const docs = useLiveQuery(() => loadSearchDocs(db), [], undefined);
   const doneBefore = useLiveQuery(() => loadDoneBefore(db), [], undefined);
   const exerciseIndex = useMemo(() => (docs ? createExerciseIndex(docs) : undefined), [docs]);
@@ -246,6 +271,7 @@ export function ExerciseSearch({
                     tagLabel={tagLabel}
                     inSession={inSession.has(row.doc.id)}
                     onSelect={onSelect}
+                    onEdit={openEditor}
                   />
                 ))}
               </>
@@ -261,6 +287,7 @@ export function ExerciseSearch({
                     tagLabel={tagLabel}
                     inSession={inSession.has(row.doc.id)}
                     onSelect={onSelect}
+                    onEdit={openEditor}
                   />
                 ))}
               </>
@@ -268,7 +295,7 @@ export function ExerciseSearch({
             {results.showCreate ? (
               <chakra.button
                 type="button"
-                onClick={() => setCreating(true)}
+                onClick={() => openEditor(null)}
                 display="flex"
                 alignItems="center"
                 gap="3"
@@ -297,14 +324,28 @@ export function ExerciseSearch({
         )}
       </Stack>
 
-      <CreateExerciseSheet
-        open={creating}
-        initialName={query.trim()}
-        onClose={() => setCreating(false)}
-        onCreated={(exerciseId) => {
-          setCreating(false);
-          onSelect(exerciseId);
-        }}
+      <ExerciseFormSheet
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        mode={
+          editing
+            ? {
+                kind: 'edit',
+                exercise: editing,
+                onUpdated: (name) => {
+                  if (name !== editing.name) setQuery(name);
+                  setFormOpen(false);
+                },
+              }
+            : {
+                kind: 'create',
+                initialName: query.trim(),
+                onCreated: (exerciseId) => {
+                  setFormOpen(false);
+                  onSelect(exerciseId);
+                },
+              }
+        }
       />
     </Stack>
   );

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadSearchDocs } from '../../db/exerciseRepo';
 import { createDb, type TrainingDb } from '../../db/schema';
 import { createExerciseIndex, searchExercises } from '../../domain/exercises/search';
-import { createExercise } from './createExercise';
+import { createExercise, updateExercise } from './createExercise';
 import { logSet } from './logSet';
 import { bundledExerciseId, seedBundledExercises } from './seedExercises';
 import { startSession } from './startSession';
@@ -207,5 +207,45 @@ describe('custom and bundled exercises share one path (assumption delta)', () =>
     expect(outcomes[0]?.logged).toBe('logged');
     const [customRow, bundledRow] = await database.exercises.bulkGet([customId, bundledId]);
     expect(Object.keys(customRow ?? {}).sort()).toEqual(Object.keys(bundledRow ?? {}).sort());
+  });
+});
+
+describe('updateExercise', () => {
+  it('keeps legacy fields and accepts the exercise’s own normalized name', async () => {
+    const database = await freshDb();
+    const created = await createExercise(database, LANDMINE);
+    if (created.kind !== 'created') throw new Error('setup failed');
+    const id = created.exerciseId;
+    const legacy = { equipment: null, primaryMuscle: 'back', loadType: 'assisted' } as const;
+    await database.exercises.update(id, legacy);
+
+    expect(await updateExercise(database, id, { ...legacy, name: ' LANDMINE  Press ' })).toEqual({
+      kind: 'updated',
+      name: 'LANDMINE Press',
+    });
+    expect(await database.exercises.get(id)).toMatchObject({
+      ...legacy,
+      name: 'LANDMINE Press',
+      nameKey: 'landmine press',
+    });
+  });
+
+  it('rejects edits to bundled, archived or missing exercises', async () => {
+    const database = await freshDb(true);
+    const bundledId = bundledExerciseId('Barbell_Bench_Press_-_Medium_Grip');
+    const bundled = await database.exercises.get(bundledId);
+    const created = await createExercise(database, LANDMINE);
+    if (created.kind !== 'created') throw new Error('setup failed');
+    await database.exercises.update(created.exerciseId, { archivedAt: 1 });
+    const archived = await database.exercises.get(created.exerciseId);
+
+    for (const id of [bundledId, created.exerciseId, 'missing']) {
+      expect((await updateExercise(database, id, { ...LANDMINE, name: 'Renamed' })).kind).toBe(
+        'failed',
+      );
+    }
+    expect(await database.exercises.get(bundledId)).toEqual(bundled);
+    expect(await database.exercises.get(created.exerciseId)).toEqual(archived);
+    expect(await database.exercises.get('missing')).toBeUndefined();
   });
 });
