@@ -76,9 +76,9 @@ describe('Create a saved workout from Train (TMPL-01, SESS-04)', () => {
     fireEvent.change(screen.getByLabelText(workoutsCopy.editor.nameLabel), {
       target: { value: 'Push' },
     });
-    await addExercise('test pr', /Test Press/);
+    await addExercise('test pr', /^Test Press/);
     expect(await screen.findByText('Test Press')).toBeTruthy();
-    await addExercise('test ro', /Test Row/);
+    await addExercise('test ro', /^Test Row/);
     expect(await screen.findByText('Test Row')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: workoutsCopy.editor.save }));
@@ -224,7 +224,7 @@ describe('Edit a saved workout and the list and editor states (TMPL-02, SESS-04)
     await screen.findByRole('heading', { name: workoutsCopy.editor.titleNew, level: 1 });
 
     fireEvent.change(nameField(), { target: { value: 'Push' } });
-    await addExercise('test pr', /Test Press/);
+    await addExercise('test pr', /^Test Press/);
     await screen.findByText('Test Press');
     fireEvent.click(screen.getByRole('button', { name: workoutsCopy.editor.save }));
 

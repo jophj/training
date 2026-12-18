@@ -1,5 +1,6 @@
 import MiniSearch from 'minisearch';
 import type { DoneBefore } from '../../db/exerciseRepo';
+import type { LoadType } from '../../db/schema';
 import { normalizeKey } from '../keys';
 
 /** One searchable exercise: its names, ranking boost and the facts a result row shows. */
@@ -11,6 +12,7 @@ export type SearchDoc = {
   boost: number;
   equipment: string | null;
   primaryMuscle: string;
+  loadType: LoadType;
   source: 'bundled' | 'custom';
 };
 

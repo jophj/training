@@ -88,6 +88,13 @@ export const exercisesCopy = {
     duplicate: 'An exercise with this name already exists.',
     failed: 'Exercise could not be saved. Try again.',
   },
+  edit: {
+    action: 'Edit',
+    label: (name: string) => `Edit ${name}`,
+    title: 'Edit exercise',
+    submit: 'Save changes',
+    assisted: 'Assisted',
+  },
   equipmentLabels,
   muscleLabels,
 } as const;

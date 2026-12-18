@@ -102,7 +102,7 @@ async function chooseRemove() {
 async function pickFromSearch(query: string, name: string) {
   const sheet = await screen.findByRole('dialog');
   fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: query } });
-  fireEvent.click(await within(sheet).findByRole('button', { name: new RegExp(name) }));
+  fireEvent.click(await within(sheet).findByRole('button', { name: new RegExp(`^${name}`) }));
 }
 
 describe('Add exercise mid-session (SESS-06)', () => {
@@ -195,7 +195,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
       `${exercisesCopy.search.swapReplacing} Test Press ${exercisesCopy.search.swapScope}`,
     );
     fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: 'row' } });
-    fireEvent.click(await within(sheet).findByRole('button', { name: /Test Row/ }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Test Row/ }));
 
     expect(await screen.findByRole('heading', { name: 'Test Row' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -214,7 +214,7 @@ describe('Swap and remove mid-session (SESS-07, SESS-08)', () => {
     // The card is gone by the time the user picks: the swap finds no card.
     await db.sessionExercises.delete('se0');
     fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: 'row' } });
-    fireEvent.click(await within(sheet).findByRole('button', { name: /Test Row/ }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Test Row/ }));
 
     expect(await within(sheet).findByText(sessionCopy.card.addFailed)).toBeTruthy();
     expect(await db.sessionExercises.count()).toBe(0);

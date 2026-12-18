@@ -24,13 +24,30 @@ function cleanName(text: string): string {
   return Array.from(tidy).slice(0, EXERCISE_NAME_MAX).join('').trimEnd();
 }
 
-function isValid(name: string, input: CreateExerciseInput): boolean {
+type ExerciseFields = Pick<Exercise, 'name' | 'equipment' | 'primaryMuscle' | 'loadType'>;
+
+type SaveError = Exclude<CreateExerciseOutcome, { kind: 'created' }>;
+
+export type UpdateExerciseOutcome = { kind: 'updated'; name: string } | SaveError;
+
+function isValid(input: ExerciseFields, previous?: Exercise): boolean {
   return (
-    name !== '' &&
-    (EQUIPMENT_VALUES as readonly string[]).includes(input.equipment) &&
-    (MUSCLE_VALUES as readonly string[]).includes(input.primaryMuscle) &&
-    LOAD_TYPES.includes(input.loadType)
+    input.name !== '' &&
+    (input.equipment === previous?.equipment ||
+      (input.equipment !== null &&
+        (EQUIPMENT_VALUES as readonly string[]).includes(input.equipment))) &&
+    (input.primaryMuscle === previous?.primaryMuscle ||
+      (MUSCLE_VALUES as readonly string[]).includes(input.primaryMuscle)) &&
+    (input.loadType === previous?.loadType || LOAD_TYPES.includes(input.loadType))
   );
+}
+
+function findDuplicate(database: TrainingDb, nameKey: string) {
+  return database.exercises
+    .where('nameKey')
+    .equals(nameKey)
+    .filter((row) => row.archivedAt === null)
+    .first();
 }
 
 /**
@@ -44,17 +61,13 @@ export async function createExercise(
   input: CreateExerciseInput,
 ): Promise<CreateExerciseOutcome> {
   const name = cleanName(input.name);
-  if (!isValid(name, input)) {
+  if (!isValid({ ...input, name })) {
     return { kind: 'invalid' };
   }
   const nameKey = normalizeKey(name);
 
   async function write(): Promise<CreateExerciseOutcome> {
-    const existing = await database.exercises
-      .where('nameKey')
-      .equals(nameKey)
-      .filter((row) => row.archivedAt === null)
-      .first();
+    const existing = await findDuplicate(database, nameKey);
     if (existing) {
       return { kind: 'duplicate', existingId: existing.id };
     }
@@ -79,6 +92,39 @@ export async function createExercise(
   } catch (error) {
     // Only the error name is logged: never an exercise name.
     console.warn('Exercise could not be created:', error instanceof Error ? error.name : 'Error');
+    return { kind: 'failed' };
+  }
+}
+
+/** Updates the catalog row in place, keeping workout and history references by ID intact. */
+export async function updateExercise(
+  database: TrainingDb,
+  exerciseId: string,
+  input: ExerciseFields,
+): Promise<UpdateExerciseOutcome> {
+  try {
+    return await database.transaction('rw', database.exercises, async () => {
+      const current = await database.exercises.get(exerciseId);
+      if (current?.source !== 'custom' || current.archivedAt !== null) return { kind: 'failed' };
+      const name = input.name === current.name ? current.name : cleanName(input.name);
+      const nameKey = input.name === current.name ? current.nameKey : normalizeKey(name);
+      const fields = { ...input, name };
+      if (!isValid(fields, current)) return { kind: 'invalid' };
+      if (nameKey !== current.nameKey) {
+        const existing = await findDuplicate(database, nameKey);
+        if (existing) return { kind: 'duplicate', existingId: existing.id };
+      }
+      await database.exercises.update(exerciseId, {
+        name,
+        nameKey,
+        equipment: fields.equipment,
+        primaryMuscle: fields.primaryMuscle,
+        loadType: fields.loadType,
+      });
+      return { kind: 'updated', name };
+    });
+  } catch (error) {
+    console.warn('Exercise could not be updated:', error instanceof Error ? error.name : 'Error');
     return { kind: 'failed' };
   }
 }
