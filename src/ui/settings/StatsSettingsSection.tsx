@@ -11,7 +11,7 @@ type OpenSheet = 'target' | 'threshold' | null;
 
 /**
  * The Settings "Stats" card: the weekly session target and the hard-set RIR threshold, each a value
- * button that opens its stepper sheet. Values come from the live Settings store, so a saved change
+ * button that opens its stepper sheet. Values come from the live Settings read, so a saved change
  * shows at once. A save is announced politely and focus returns to the button that opened the
  * sheet.
  */

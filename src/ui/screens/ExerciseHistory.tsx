@@ -1,9 +1,7 @@
 import { Box, Button, Flex, Heading, HStack, IconButton, Stack, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'wouter';
-import { type ExerciseHistoryInput, loadExerciseHistory } from '../../db/exerciseHistoryRepo';
-import { db } from '../../db/schema';
+import type { ExerciseHistoryInput } from '../../db/exerciseHistoryRepo';
 import { exerciseBests, exerciseSessions, exerciseTrend } from '../../domain/stats/exerciseHistory';
 import { groupOf } from '../../domain/stats/muscleGroups';
 import { BackIcon } from '../components/icons';
@@ -13,6 +11,8 @@ import { equipmentLabel } from '../copy/exercises';
 import { historyCopy } from '../copy/history';
 import { muscleGroupLabel } from '../copy/muscleGroups';
 import { sessionCopy } from '../copy/session';
+import { FAILED, LOADING, type Query, useLiveData } from '../data/liveData';
+import { exerciseHistoryQuery } from '../data/queries';
 import { useLeave } from '../hooks/useTrackedHashLocation';
 import { BestSetsCard } from '../stats/BestSetsCard';
 import { ExerciseSessionCard } from '../stats/ExerciseSessionCard';
@@ -20,14 +20,14 @@ import { ExerciseTrendCard } from '../stats/ExerciseTrendCard';
 import { exerciseIdFromParam } from '../stats/routes';
 import { insetBottom, insetTop } from '../theme/insets';
 
-const LOADING = 'loading' as const;
-const FAILED = 'error' as const;
-
 /** Sessions shown at first, and added per tap on 'Show more sessions' (D-20). */
 const PAGE_SIZE = 20;
 
 /** What a link with no usable id reads as: no row and no sets, so the not-found state. */
-const NO_HISTORY: ExerciseHistoryInput = { exercise: undefined, sessions: [], bodyweights: [] };
+const NO_HISTORY_QUERY: Query<ExerciseHistoryInput> = {
+  key: 'exercise',
+  read: async () => ({ exercise: undefined, sessions: [], bodyweights: [] }),
+};
 
 /** The full-screen frame: Back and the title block fixed on top, the body scrolling below. */
 function Frame({ title, meta, children }: { title?: string; meta?: string; children?: ReactNode }) {
@@ -178,19 +178,8 @@ function HistoryBody({ input }: { input: ExerciseHistoryInput }) {
 export function ExerciseHistory() {
   const { exerciseId: raw } = useParams<{ exerciseId: string }>();
   const exerciseId = exerciseIdFromParam(raw);
-  // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
-  // error boundary.
-  const history = useLiveQuery(
-    async () => {
-      if (exerciseId === null) return NO_HISTORY;
-      try {
-        return await loadExerciseHistory(db, exerciseId);
-      } catch {
-        return FAILED;
-      }
-    },
-    [exerciseId],
-    LOADING,
+  const history = useLiveData(
+    exerciseId === null ? NO_HISTORY_QUERY : exerciseHistoryQuery(exerciseId),
   );
 
   if (history === LOADING) return <Frame />;

@@ -7,9 +7,10 @@ import { BODYWEIGHT_SETTING_KEY } from '../../db/settingsRepo';
 import { App } from '../App';
 import { bodyweightCopy } from '../copy/bodyweight';
 import { settingsCopy } from '../copy/settings';
+import { LOADING, peek } from '../data/liveData';
 import { Settings } from '../screens/Settings';
-import { render } from '../test/render';
-import { getSettingsData } from './settingsData';
+import { render, renderNext } from '../test/render';
+import { settingsQuery } from './settingsData';
 
 function keepAwakeSwitch() {
   return screen.queryByRole('checkbox', {
@@ -35,10 +36,10 @@ describe('Settings first paint', () => {
 
   it('shows the stored values on the first render while the app is running', async () => {
     render(<App />);
-    await waitFor(() => expect(getSettingsData()).toBeDefined());
+    await waitFor(() => expect(peek(settingsQuery)).not.toBe(LOADING));
 
     // No waiting from here on: this is the first render of the screen.
-    render(<Settings />);
+    renderNext(<Settings />);
     expect(keepAwakeSwitch()?.checked).toBe(false);
     expect((screen.getByLabelText(bodyweightCopy.field) as HTMLInputElement).value).toBe('81.5');
     expect(screen.getByText(settingsCopy.stats.targetValue(5))).toBeTruthy();
@@ -56,15 +57,14 @@ describe('Settings first paint', () => {
 
   it('follows a change made while Settings is closed', async () => {
     render(<App />);
-    await waitFor(() => expect(getSettingsData()?.session.keepAwake).toBe(false));
+    await waitFor(() =>
+      expect(peek(settingsQuery)).toMatchObject({ session: { keepAwake: false } }),
+    );
     await db.settings.put({ key: 'keepAwake', value: true });
-    await waitFor(() => expect(getSettingsData()?.session.keepAwake).toBe(true));
-  });
-
-  it('drops the values when nothing uses them any more', async () => {
-    const { unmount } = render(<App />);
-    await waitFor(() => expect(getSettingsData()).toBeDefined());
-    unmount();
-    expect(getSettingsData()).toBeUndefined();
+    // Never the old answer, not even right after the write.
+    expect(peek(settingsQuery)).toBe(LOADING);
+    await waitFor(() =>
+      expect(peek(settingsQuery)).toMatchObject({ session: { keepAwake: true } }),
+    );
   });
 });

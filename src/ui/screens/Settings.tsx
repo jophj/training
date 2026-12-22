@@ -5,12 +5,13 @@ import { ChevronRightIcon } from '../components/icons';
 import { SectionCard } from '../components/SectionCard';
 import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
 import { BackupSection } from '../settings/BackupSection';
 import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { StatsSettingsSection } from '../settings/StatsSettingsSection';
-import { type SettingsData, useSettingsData } from '../settings/settingsData';
+import { type SettingsData, settingsQuery } from '../settings/settingsData';
 import { insetTop } from '../theme/insets';
 
 function persistedLabel(persisted: boolean | null): string {
@@ -21,12 +22,13 @@ function persistedLabel(persisted: boolean | null): string {
 }
 
 /**
- * Every value comes from the live store that App keeps ready, so the first paint already shows the
- * stored state. Only a cold open of this route has nothing yet: it shows the header alone, never a
- * default that would then change.
+ * Every value comes from one live read that is normally preloaded, so the first paint already shows
+ * the stored state. Without an answer yet it shows the header alone, never a default that would
+ * then change.
  */
 export function Settings() {
-  const data = useSettingsData();
+  const data = useLiveData(settingsQuery);
+  if (data === FAILED) throw new Error('The settings could not be read.');
 
   return (
     <Stack as="main" gap="6" px="5" pt={insetTop} pb="5" minH="100dvh">
@@ -69,7 +71,7 @@ export function Settings() {
         <Box boxSize="12" aria-hidden="true" />
       </Flex>
 
-      {data === undefined ? null : <SettingsSections data={data} />}
+      {data === LOADING ? null : <SettingsSections data={data} />}
     </Stack>
   );
 }

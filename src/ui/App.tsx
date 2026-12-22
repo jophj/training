@@ -4,6 +4,7 @@ import { Route, Router, Switch, useLocation } from 'wouter';
 import { installBackButton } from '../platform/backButton';
 import { recapAfterFinish } from '../platform/inAppHistory';
 import { TabLayout } from './components/TabLayout';
+import { ScreenPreloader } from './data/ScreenPreloader';
 import { useTrackedHashLocation } from './hooks/useTrackedHashLocation';
 import { CustomExercises } from './screens/CustomExercises';
 import { ExerciseHistory } from './screens/ExerciseHistory';
@@ -16,7 +17,6 @@ import { WorkoutEditor } from './screens/WorkoutEditor';
 import { Workouts } from './screens/Workouts';
 import { ResumeGate } from './session/ResumeGate';
 import { SessionRuntime } from './session/SessionRuntime';
-import { SettingsDataKeeper } from './settings/settingsData';
 
 // Registers the service worker and shows the update prompt. Gated at build time
 // (__PWA_ENABLED__ is false in android mode) and at run time (never inside the native app),
@@ -63,7 +63,7 @@ export function App() {
       <BackButtonBridge />
       <ResumeGate />
       <SessionRuntime />
-      <SettingsDataKeeper />
+      <ScreenPreloader />
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route path="/settings/exercises" component={CustomExercises} />

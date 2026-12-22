@@ -1,22 +1,20 @@
 import { Button, chakra, Flex, Heading, Stack, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useId, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'wouter';
 import { startFromTemplate } from '../../app/commands/startFromTemplate';
 import { db } from '../../db/schema';
-import { listSavedWorkouts, type SavedWorkoutRow } from '../../db/templateRepo';
+import type { SavedWorkoutRow } from '../../db/templateRepo';
 import { wholeKg } from '../../domain/stats/volume';
 import { PlusIcon } from '../components/icons';
 import { sessionCopy } from '../copy/session';
 import { formatSessionDate, formatVolumeKg } from '../copy/volume';
 import { workoutsCopy } from '../copy/workouts';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { activeSessionQuery, savedWorkoutsQuery } from '../data/queries';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
 const RowLink = chakra(RouterLink);
 const NewLink = chakra(RouterLink);
-
-const LOADING = 'loading' as const;
-const FAILED = 'error' as const;
 
 type RowProps = {
   row: SavedWorkoutRow;
@@ -89,20 +87,10 @@ function SavedWorkoutRowView({ row, onStart, starting }: RowProps) {
  */
 export function SavedWorkoutList() {
   const [, navigate] = useLocation();
-  // The session row alone is enough here: the pill only needs to know whether one is active.
-  // 'loading' hides the pills until the first read answers, so a started session never gets a
-  // second Start offered.
-  const active = useLiveQuery(
-    async () => {
-      try {
-        return (await db.sessions.where('status').equals('active').first()) ?? null;
-      } catch {
-        return FAILED;
-      }
-    },
-    [],
-    LOADING,
-  );
+  // LOADING hides the pills until the first read answers, so a started session never gets a second
+  // Start offered.
+  const active = useLiveData(activeSessionQuery);
+  const rows = useLiveData(savedWorkoutsQuery);
   const [starting, setStarting] = useState(false);
   const [startFailed, setStartFailed] = useState(false);
   // The ref closes the gap between a tap and the next render (single-flight).
@@ -127,20 +115,6 @@ export function SavedWorkoutList() {
       setStarting(false);
     }
   }
-
-  // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
-  // error boundary. The sentinel keeps the failure local to this block.
-  const rows = useLiveQuery(
-    async () => {
-      try {
-        return await listSavedWorkouts(db);
-      } catch {
-        return FAILED;
-      }
-    },
-    [],
-    LOADING,
-  );
 
   return (
     <Stack gap="3">

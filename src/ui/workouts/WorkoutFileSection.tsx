@@ -1,5 +1,4 @@
 import { Button, Stack, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import { exportWorkouts, importWorkouts } from '../../app/commands/workoutFile';
@@ -13,9 +12,8 @@ import { buildWorkoutSkill, WORKOUT_SKILL_FILE_NAME } from '../../domain/workout
 import { saveExport } from '../../platform/fileExport';
 import { SectionCard } from '../components/SectionCard';
 import { workoutsCopy } from '../copy/workouts';
-
-const LOADING = 'loading' as const;
-const FAILED = 'error' as const;
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { savedWorkoutsQuery } from '../data/queries';
 
 type Status = { kind: 'idle' } | { kind: 'line'; text: string; newExercises: string[] };
 
@@ -38,18 +36,7 @@ export function WorkoutFileSection() {
   // The ref closes the gap between a tap and the disabled state reaching the DOM (single-flight).
   const running = useRef(false);
 
-  // The querier catches: useLiveQuery would rethrow a failed read from render.
-  const count = useLiveQuery(
-    async () => {
-      try {
-        return await db.templates.count();
-      } catch {
-        return FAILED;
-      }
-    },
-    [],
-    LOADING,
-  );
+  const saved = useLiveData(savedWorkoutsQuery);
 
   async function onExport() {
     if (running.current) return;
@@ -153,7 +140,7 @@ export function WorkoutFileSection() {
         <Button
           variant="subtle"
           colorPalette="gray"
-          disabled={busy !== null || count === LOADING || count === FAILED || count === 0}
+          disabled={busy !== null || saved === LOADING || saved === FAILED || saved.length === 0}
           aria-busy={busy === 'export'}
           onClick={onExport}
         >
