@@ -5,6 +5,7 @@ import { installBackButton } from '../platform/backButton';
 import { recapAfterFinish } from '../platform/inAppHistory';
 import { TabLayout } from './components/TabLayout';
 import { useTrackedHashLocation } from './hooks/useTrackedHashLocation';
+import { CustomExercises } from './screens/CustomExercises';
 import { ExerciseHistory } from './screens/ExerciseHistory';
 import { Session } from './screens/Session';
 import { SessionDetail } from './screens/SessionDetail';
@@ -63,6 +64,7 @@ export function App() {
       <SessionRuntime />
       <Switch>
         <Route path="/settings" component={Settings} />
+        <Route path="/settings/exercises" component={CustomExercises} />
         <Route path="/session" component={Session} />
         <Route path="/workouts/new" component={WorkoutEditor} />
         <Route path="/workouts/:templateId" component={WorkoutEditor} />

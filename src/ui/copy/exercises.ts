@@ -73,6 +73,13 @@ export const exercisesCopy = {
     swapReplacing: 'Replacing',
     swapScope: 'in this session only',
   },
+  list: {
+    title: 'Custom exercises',
+    back: 'Back',
+    emptyHeading: 'No custom exercises.',
+    emptyBody: 'To create one, type a new name when adding an exercise to a session or workout.',
+    error: 'Custom exercises could not be loaded.',
+  },
   create: {
     title: 'New exercise',
     name: 'Name',
@@ -87,6 +94,14 @@ export const exercisesCopy = {
     nameRequired: 'Enter a name.',
     duplicate: 'An exercise with this name already exists.',
     failed: 'Exercise could not be saved. Try again.',
+  },
+  edit: {
+    action: 'Edit',
+    label: (name: string) => `Edit ${name}`,
+    title: 'Edit exercise',
+    submit: 'Save changes',
+    back: 'Back to list',
+    assisted: 'Assisted',
   },
   equipmentLabels,
   muscleLabels,

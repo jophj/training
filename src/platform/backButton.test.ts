@@ -30,6 +30,10 @@ describe('backFallback', () => {
     expect(backFallback('/exercises/bundled%3ABench')).toBe('/stats');
   });
 
+  it('maps the custom exercises list to settings', () => {
+    expect(backFallback('/settings/exercises')).toBe('/settings');
+  });
+
   it('has no fallback for the tab roots, the live session or settings', () => {
     for (const path of ['/workouts', '/history', '/', '/session', '/settings', '/stats']) {
       expect(backFallback(path)).toBeNull();
@@ -45,6 +49,8 @@ describe('backFallback', () => {
       '/exercises',
       '/exercises/',
       '/exercises/a/b',
+      '/settings/',
+      '/settings/a/b',
       '',
     ]) {
       expect(backFallback(path)).toBeNull();
@@ -111,6 +117,12 @@ describe('dispatchBack', () => {
     expect(dispatchBack({ path: '/history/abc', canGoBack: true })).toBe('history-back');
     expect(dispatchBack({ path: '/workouts/new', canGoBack: true })).toBe('history-back');
     expect(dispatchBack({ path: '/exercises/abc', canGoBack: true })).toBe('history-back');
+  });
+
+  it('returns from the custom exercises list by history, else by its fallback', () => {
+    const path = '/settings/exercises';
+    expect(dispatchBack({ path, canGoBack: false })).toBe('replace-fallback');
+    expect(dispatchBack({ path, canGoBack: true })).toBe('history-back');
   });
 
   it('still minimises on a root route with no history, and on /session', () => {

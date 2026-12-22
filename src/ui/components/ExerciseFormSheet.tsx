@@ -12,8 +12,9 @@ import {
   Text,
 } from '@chakra-ui/react';
 import { useRef, useState } from 'react';
-import { createExercise } from '../../app/commands/createExercise';
-import { db } from '../../db/schema';
+import { requestBackup } from '../../app/backup/scheduler';
+import { createExercise, updateExercise } from '../../app/commands/createExercise';
+import { db, type Exercise } from '../../db/schema';
 import { EQUIPMENT_VALUES, MUSCLE_VALUES } from '../../domain/exercises/types';
 import { EXERCISE_NAME_MAX } from '../../domain/keys';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
@@ -21,30 +22,27 @@ import { useBackClose } from '../hooks/useBackClose';
 import { insetBottom } from '../theme/insets';
 
 const LOAD_TYPES = ['external', 'bodyweight'] as const;
-type LoadType = (typeof LOAD_TYPES)[number];
+type EditableExercise = Pick<Exercise, 'id' | 'name' | 'equipment' | 'primaryMuscle' | 'loadType'>;
 type FormError = 'nameRequired' | 'duplicate' | 'failed' | null;
 
-export interface CreateExerciseSheetProps {
+type FormMode =
+  | { kind: 'create'; initialName: string; onCreated: (exerciseId: string) => void }
+  | { kind: 'edit'; exercise: EditableExercise; onUpdated: (name: string) => void };
+
+interface ExerciseFormSheetProps {
   open: boolean;
-  /** The text typed in the search; prefills the name (cut to 60 characters). */
-  initialName: string;
-  /** Back, the backdrop and Android Back: closes only this sheet. */
   onClose: () => void;
-  /** The new exercise's id; the caller selects it. */
-  onCreated: (exerciseId: string) => void;
+  mode: FormMode;
+  /** Label of the button that leaves the form; names where it returns to. */
+  backLabel?: string;
 }
 
-/**
- * The New exercise sheet nested in the search: name, equipment, primary muscle and load type.
- * Create exercise writes one custom row and hands its id to `onCreated`; nothing is written when
- * the sheet is closed.
- */
-export function CreateExerciseSheet({
+export function ExerciseFormSheet({
   open,
-  initialName,
   onClose,
-  onCreated,
-}: CreateExerciseSheetProps) {
+  mode,
+  backLabel = exercisesCopy.create.back,
+}: ExerciseFormSheetProps) {
   useBackClose(open, onClose);
 
   return (
@@ -62,7 +60,11 @@ export function CreateExerciseSheet({
         <Drawer.Backdrop bg="blackAlpha.600" />
         <Drawer.Positioner>
           <Drawer.Content bg="bg.panel" h="auto" borderTopRadius="24px">
-            <CreateForm initialName={initialName} onCreated={onCreated} />
+            <ExerciseForm
+              key={mode.kind === 'edit' ? mode.exercise.id : 'create'}
+              mode={mode}
+              backLabel={backLabel}
+            />
           </Drawer.Content>
         </Drawer.Positioner>
       </Portal>
@@ -70,25 +72,27 @@ export function CreateExerciseSheet({
   );
 }
 
-function CreateForm({
-  initialName,
-  onCreated,
-}: Pick<CreateExerciseSheetProps, 'initialName' | 'onCreated'>) {
+function ExerciseForm({ mode, backLabel }: { mode: FormMode; backLabel: string }) {
+  const exercise = mode.kind === 'edit' ? mode.exercise : undefined;
   const [name, setName] = useState(() =>
-    Array.from(initialName).slice(0, EXERCISE_NAME_MAX).join(''),
+    mode.kind === 'edit'
+      ? mode.exercise.name
+      : Array.from(mode.initialName).slice(0, EXERCISE_NAME_MAX).join(''),
   );
-  const [equipment, setEquipment] = useState<string>('barbell');
-  const [muscle, setMuscle] = useState<string>('chest');
-  const [loadType, setLoadType] = useState<LoadType>('external');
-  // Until the user picks a load type, it follows the equipment.
-  const [loadTouched, setLoadTouched] = useState(false);
+  const [equipment, setEquipment] = useState<string | null>(
+    exercise ? exercise.equipment : 'barbell',
+  );
+  const [muscle, setMuscle] = useState<string>(exercise?.primaryMuscle ?? 'chest');
+  const [loadType, setLoadType] = useState<Exercise['loadType']>(exercise?.loadType ?? 'external');
+  // Follow equipment for new exercises until the user picks a load type.
+  const [loadTouched, setLoadTouched] = useState(exercise !== undefined);
   const [error, setError] = useState<FormError>(null);
   const [busy, setBusy] = useState(false);
   // The ref closes the gap between a tap and the next render (single-flight).
   const saving = useRef(false);
 
   function onEquipment(value: string) {
-    setEquipment(value);
+    setEquipment(value === '' ? null : value);
     if (!loadTouched) setLoadType(value === 'body only' ? 'bodyweight' : 'external');
   }
 
@@ -98,14 +102,20 @@ function CreateForm({
     setBusy(true);
     setError(null);
     try {
-      const outcome = await createExercise(db, {
-        name,
-        equipment,
-        primaryMuscle: muscle,
-        loadType,
-      });
-      if (outcome.kind === 'created') {
-        onCreated(outcome.exerciseId);
+      const fields = { name, equipment, primaryMuscle: muscle, loadType };
+      const outcome =
+        mode.kind === 'edit'
+          ? await updateExercise(db, mode.exercise.id, fields)
+          : equipment !== null && loadType !== 'assisted'
+            ? await createExercise(db, { ...fields, equipment, loadType })
+            : ({ kind: 'invalid' } as const);
+      if (mode.kind === 'edit' && outcome.kind === 'updated') {
+        void requestBackup('exercise-change');
+        mode.onUpdated(outcome.name);
+        return;
+      }
+      if (mode.kind === 'create' && outcome.kind === 'created') {
+        mode.onCreated(outcome.exerciseId);
         return;
       }
       if (outcome.kind === 'duplicate') setError('duplicate');
@@ -124,6 +134,12 @@ function CreateForm({
         ? exercisesCopy.create.duplicate
         : null;
 
+  const legacyEquipment =
+    exercise && !EQUIPMENT_VALUES.some((value) => value === exercise.equipment);
+  const legacyMuscle = exercise && !MUSCLE_VALUES.some((value) => value === exercise.primaryMuscle);
+  const loadTypes =
+    exercise?.loadType === 'assisted' ? ([...LOAD_TYPES, 'assisted'] as const) : LOAD_TYPES;
+
   return (
     <Drawer.Body
       display="flex"
@@ -135,7 +151,7 @@ function CreateForm({
     >
       <Drawer.Title asChild>
         <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-          {exercisesCopy.create.title}
+          {exercise ? exercisesCopy.edit.title : exercisesCopy.create.title}
         </Heading>
       </Drawer.Title>
 
@@ -166,13 +182,16 @@ function CreateForm({
         </Field.Label>
         <NativeSelect.Root>
           <NativeSelect.Field
-            value={equipment}
+            value={equipment ?? ''}
             onChange={(event) => onEquipment(event.currentTarget.value)}
             h="14"
             fontSize="16px"
             borderRadius="2xl"
             bg="bg"
           >
+            {legacyEquipment ? (
+              <option value={exercise.equipment ?? ''}>{equipmentLabel(exercise.equipment)}</option>
+            ) : null}
             {EQUIPMENT_VALUES.map((value) => (
               <option key={value} value={value}>
                 {equipmentLabel(value)}
@@ -196,6 +215,9 @@ function CreateForm({
             borderRadius="2xl"
             bg="bg"
           >
+            {legacyMuscle ? (
+              <option value={exercise.primaryMuscle}>{muscleLabel(exercise.primaryMuscle)}</option>
+            ) : null}
             {MUSCLE_VALUES.map((value) => (
               <option key={value} value={value}>
                 {muscleLabel(value)}
@@ -215,7 +237,7 @@ function CreateForm({
           onValueChange={(details) => {
             if (!details.value) return;
             setLoadTouched(true);
-            setLoadType(details.value as LoadType);
+            setLoadType(details.value as Exercise['loadType']);
           }}
           aria-label={exercisesCopy.create.loadType}
           display="flex"
@@ -223,10 +245,10 @@ function CreateForm({
           size="lg"
         >
           <SegmentGroup.Indicator />
-          {LOAD_TYPES.map((value) => (
+          {loadTypes.map((value) => (
             <SegmentGroup.Item key={value} value={value} flex="1" h="12" cursor="pointer">
               <SegmentGroup.ItemText fontSize="16px">
-                {exercisesCopy.create[value]}
+                {value === 'assisted' ? exercisesCopy.edit.assisted : exercisesCopy.create[value]}
               </SegmentGroup.ItemText>
               <SegmentGroup.ItemHiddenInput />
             </SegmentGroup.Item>
@@ -248,7 +270,7 @@ function CreateForm({
       <Flex gap="2">
         <Drawer.CloseTrigger asChild position="static">
           <Button type="button" variant="outline" h="14" px="6">
-            {exercisesCopy.create.back}
+            {backLabel}
           </Button>
         </Drawer.CloseTrigger>
         <Button
@@ -260,7 +282,7 @@ function CreateForm({
           disabled={busy}
           onClick={() => void submit()}
         >
-          {exercisesCopy.create.submit}
+          {exercise ? exercisesCopy.edit.submit : exercisesCopy.create.submit}
         </Button>
       </Flex>
     </Drawer.Body>

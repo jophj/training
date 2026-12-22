@@ -48,7 +48,7 @@ describe('Train gear to Settings, end to end', () => {
     );
     expect(rowValue(settingsCopy.data.sessions)).toBe('0');
     expect(rowValue(settingsCopy.data.sets)).toBe('0');
-    expect(rowValue(settingsCopy.data.exercises)).toBe('0');
+    expect(rowValue(settingsCopy.exercises.customRow)).toBe('0');
     await waitFor(() => expect(rowValue(settingsCopy.about.version)).not.toBe(''));
   });
 });

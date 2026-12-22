@@ -6,7 +6,8 @@ import { flushBackup } from './flush';
  * Why a rolling backup was requested (D-03). 'folder-chosen' and 'import' come from Settings;
  * 'session-finished' from finishing a session; 'history-edit' from editing or deleting finished
  * history; 'settings-change' from a stored setting (bodyweight included); 'workout-change' from
- * creating, editing, deleting or saving a workout. Only 'folder-chosen' writes at once.
+ * creating, editing, deleting or saving a workout; 'exercise-change' from editing a custom
+ * exercise. Only 'folder-chosen' writes at once.
  */
 export type BackupReason =
   | 'folder-chosen'
@@ -14,7 +15,8 @@ export type BackupReason =
   | 'session-finished'
   | 'history-edit'
   | 'settings-change'
-  | 'workout-change';
+  | 'workout-change'
+  | 'exercise-change';
 
 /** Default quiet period between the last data change and the write (D-03). */
 export const BACKUP_DEBOUNCE_MS = 3000;

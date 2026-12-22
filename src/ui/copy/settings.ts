@@ -41,6 +41,11 @@ export const settingsCopy = {
       saved: (rirText: string) => `Hard-set threshold set to RIR ${rirText}.`,
     },
   },
+  exercises: {
+    heading: 'Exercises',
+    customRow: 'Custom exercises',
+    customName: (n: number) => `Open custom exercises, now ${n}`,
+  },
   about: {
     heading: 'About',
     version: 'Version',
@@ -59,7 +64,6 @@ export const settingsCopy = {
     heading: 'Data',
     sessions: 'Sessions',
     sets: 'Sets',
-    exercises: 'Custom exercises',
     firstOpened: 'First opened',
   },
 } as const;

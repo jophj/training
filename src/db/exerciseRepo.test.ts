@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { seedBundledExercises } from '../app/commands/seedExercises';
 import { normalizeKey } from '../domain/keys';
-import { loadDoneBefore, loadSearchDocs } from './exerciseRepo';
+import { loadCustomExercises, loadDoneBefore, loadSearchDocs } from './exerciseRepo';
 import {
   createDb,
   type Exercise,
@@ -181,5 +181,22 @@ describe('loadDoneBefore', () => {
     const database = await freshDb();
 
     expect((await loadDoneBefore(database)).size).toBe(0);
+  });
+});
+
+describe('loadCustomExercises', () => {
+  it('returns only non-archived custom rows, ordered by name ignoring case', async () => {
+    const database = await freshDb();
+    await database.exercises.bulkPut([
+      exercise('z', 'Zercher Squat'),
+      exercise('c', 'Cable Row'),
+      exercise('b', 'bent row'),
+      exercise('a', 'Archived Curl', { archivedAt: 1000 }),
+      exercise('bundled:x', 'Barbell Bench Press', { source: 'bundled', sourceId: 'x' }),
+    ]);
+
+    const rows = await loadCustomExercises(database);
+
+    expect(rows.map((row) => row.name)).toEqual(['bent row', 'Cable Row', 'Zercher Squat']);
   });
 });

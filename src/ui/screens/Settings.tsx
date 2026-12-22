@@ -1,10 +1,13 @@
-import { Box, DataList, Flex, Heading, Link, Stack } from '@chakra-ui/react';
+import { Box, Button, DataList, Flex, Heading, Link, Stack } from '@chakra-ui/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+import { Link as RouterLink } from 'wouter';
+import { loadCustomExercises } from '../../db/exerciseRepo';
 import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
 import { type AppInfo, getAppInfo } from '../../platform/appInfo';
 import { getStorageStatus, type StorageStatus } from '../../platform/storage';
+import { ChevronRightIcon } from '../components/icons';
 import { SectionCard } from '../components/SectionCard';
 import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
@@ -41,9 +44,8 @@ export function Settings() {
 
   const sessions = useLiveQuery(() => db.sessions.count(), []) ?? 0;
   const sets = useLiveQuery(() => db.sets.count(), []) ?? 0;
-  // Custom exercises only: the bundled catalogue would otherwise read as 739.
-  const exercises =
-    useLiveQuery(() => db.exercises.where('source').equals('custom').count(), []) ?? 0;
+  // The same read as the list behind the link, so the count and the rows cannot disagree.
+  const exercises = useLiveQuery(async () => (await loadCustomExercises(db)).length, []) ?? 0;
   const firstLaunch = useLiveQuery(() => db.meta.get('firstLaunchAt'), []);
   const firstLaunchAt = typeof firstLaunch?.value === 'number' ? firstLaunch.value : null;
 
@@ -94,6 +96,30 @@ export function Settings() {
 
       <StatsSettingsSection />
 
+      <SectionCard heading={settingsCopy.exercises.heading}>
+        <DataList.Root orientation="horizontal">
+          <SettingsRow label={settingsCopy.exercises.customRow}>
+            <Button
+              asChild
+              colorPalette="gray"
+              variant="subtle"
+              minH="12"
+              px="4"
+              fontSize="16px"
+              fontWeight="semibold"
+            >
+              <RouterLink
+                href="/settings/exercises"
+                aria-label={settingsCopy.exercises.customName(exercises)}
+              >
+                {exercises}
+                <ChevronRightIcon />
+              </RouterLink>
+            </Button>
+          </SettingsRow>
+        </DataList.Root>
+      </SectionCard>
+
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">
           <SettingsRow label={settingsCopy.about.version}>{appInfo?.version ?? ''}</SettingsRow>
@@ -116,7 +142,6 @@ export function Settings() {
         <DataList.Root orientation="horizontal">
           <SettingsRow label={settingsCopy.data.sessions}>{sessions}</SettingsRow>
           <SettingsRow label={settingsCopy.data.sets}>{sets}</SettingsRow>
-          <SettingsRow label={settingsCopy.data.exercises}>{exercises}</SettingsRow>
           <SettingsRow label={settingsCopy.data.firstOpened}>
             {firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}
           </SettingsRow>

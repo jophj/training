@@ -351,7 +351,7 @@ describe('History detail structure edits (HIST-02, TMPL-03)', () => {
 
   async function pickInSheet(sheet: HTMLElement, query: string, name: string) {
     fireEvent.change(within(sheet).getByRole('textbox'), { target: { value: query } });
-    fireEvent.click(await within(sheet).findByRole('button', { name: new RegExp(name) }));
+    fireEvent.click(await within(sheet).findByRole('button', { name: new RegExp(`^${name}`) }));
   }
 
   async function openDelete(position = 0) {
