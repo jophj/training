@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-18T15:30:10.358Z"
-last_activity: 2026-12-18
-last_activity_desc: "Completed quick task 261218-mtf: Edit custom exercises"
-state_head: 692c06822b0ea9c7f66cf855557e86c3d080bf93
+last_updated: "2026-12-22T10:16:42.651Z"
+last_activity: 2026-12-22
+last_activity_desc: "Completed quick task 261222-fed: Custom exercises list screen with editing"
+state_head: 5625facb9cf278da34ecf03fc6163ae5f1f2bd56
 progress:
   total_phases: 6
   completed_phases: 6
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-18 — Completed quick task 261218-mtf: Edit custom exercises
+Last activity: 2026-12-22 — Completed quick task 261222-fed: Custom exercises list screen with editing
 
 ## Performance Metrics
 
@@ -105,6 +105,7 @@ None yet.
 | 18 | Show the live workout hard-set count | 2026-12-13 | 206c6c6 | — |
 | 261213-n9g | Show an ongoing Android workout notification with live timers | 2026-12-13 | e614dd8 | [261213-n9g-show-an-ongoing-android-workout-notifica](./quick/261213-n9g-show-an-ongoing-android-workout-notifica/) |
 | 261218-mtf | Edit custom exercises | 2026-12-18 | 692c068 | [261218-mtf-edit-custom-exercises](./quick/261218-mtf-edit-custom-exercises/) |
+| 261222-fed | Custom exercises list screen with editing | 2026-12-22 | 5625fac | [261222-fed-add-a-dedicated-custom-exercises-list-ui](./quick/261222-fed-add-a-dedicated-custom-exercises-list-ui/) |
 
 ### Roadmap Evolution
 
