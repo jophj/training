@@ -1,23 +1,17 @@
 import { Button, chakra, HStack, Stack, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link as RouterLink } from 'wouter';
-import { type HistorySummary, loadHistoryPage } from '../../db/historyRepo';
-import { db } from '../../db/schema';
+import type { HistorySummary } from '../../db/historyRepo';
 import { wholeKg } from '../../domain/stats/volume';
 import { ChevronRightIcon } from '../components/icons';
 import { historyCopy } from '../copy/history';
 import { sessionCopy } from '../copy/session';
 import { formatSessionDate, formatVolumeKg } from '../copy/volume';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { HISTORY_PAGE_SIZE, historyQuery } from '../data/queries';
 
 // The wouter link keeps hash routing; chakra() lets it take style props.
 const RowLink = chakra(RouterLink);
-
-const LOADING = 'loading' as const;
-const FAILED = 'error' as const;
-
-/** Rows added by the first read and by each Show more tap (D-25). */
-const PAGE_SIZE = 30;
 
 function HistoryRow({ summary }: { summary: HistorySummary }) {
   const { session, figures } = summary;
@@ -64,22 +58,10 @@ function HistoryRow({ summary }: { summary: HistorySummary }) {
  * changes the rows at once (D-24).
  */
 export function HistoryList() {
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(HISTORY_PAGE_SIZE);
   // A deps change keeps the previous page until the next one answers, so Show more stays mounted
   // (and focused) while the next 30 rows load.
-  // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
-  // error boundary. The sentinel keeps the failure local to this block.
-  const page = useLiveQuery(
-    async () => {
-      try {
-        return await loadHistoryPage(db, limit);
-      } catch {
-        return FAILED;
-      }
-    },
-    [limit],
-    LOADING,
-  );
+  const page = useLiveData(historyQuery(limit));
 
   if (page === LOADING) {
     return null;
@@ -117,7 +99,7 @@ export function HistoryList() {
           w="full"
           fontSize="16px"
           fontWeight="semibold"
-          onClick={() => setLimit(limit + PAGE_SIZE)}
+          onClick={() => setLimit(limit + HISTORY_PAGE_SIZE)}
         >
           {historyCopy.list.showMore}
         </Button>

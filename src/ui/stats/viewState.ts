@@ -36,6 +36,11 @@ export function useStatsView(): StatsView {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
+/** The range chosen now, for reading the figures before Stats opens. */
+export function readStatsRange(): RangeId {
+  return view.range;
+}
+
 export function setStatsRange(range: RangeId): void {
   if (view.range === range) return;
   view = { ...view, range };

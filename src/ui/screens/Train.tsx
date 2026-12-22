@@ -1,21 +1,20 @@
 import { Box, Button, Link, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { startSession } from '../../app/commands/startSession';
 import { db } from '../../db/schema';
-import { loadActiveSessionView, type SessionView } from '../../db/sessionRepo';
+import type { SessionView } from '../../db/sessionRepo';
 import { elapsedMinutes } from '../../domain/session/lifecycle';
 import { PlusIcon } from '../components/icons';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { SectionCard } from '../components/SectionCard';
 import { sessionCopy } from '../copy/session';
 import { shellCopy } from '../copy/shell';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { activeSessionQuery, lastSessionQuery, savedWorkoutsQuery } from '../data/queries';
 import { LastSessionCard } from '../history/LastSessionCard';
 import { useNow } from '../hooks/useNow';
 import { SavedWorkoutList } from '../workouts/SavedWorkoutList';
-
-const LOADING = 'loading' as const;
 
 function ImproviseBlock() {
   const [, navigate] = useLocation();
@@ -95,8 +94,12 @@ function ActiveSessionCard({ view }: { view: SessionView }) {
 
 export function Train() {
   // The whole view (not just the session row) so the card's set count follows each logged set.
-  // LOADING while the first read resolves: neither the Improvise block nor the card shows.
-  const active = useLiveQuery(() => loadActiveSessionView(db), [], LOADING);
+  const active = useLiveData(activeSessionQuery);
+  // The list and the card below read these themselves; here they only tell when the screen can
+  // appear in one go instead of block by block.
+  const saved = useLiveData(savedWorkoutsQuery);
+  const last = useLiveData(lastSessionQuery);
+  const ready = active !== LOADING && saved !== LOADING && last !== LOADING;
 
   return (
     <>
@@ -131,10 +134,14 @@ export function Train() {
           </Link>
         }
       />
-      {active === null ? <ImproviseBlock /> : null}
-      {active !== null && active !== LOADING ? <ActiveSessionCard view={active} /> : null}
-      <SavedWorkoutList />
-      <LastSessionCard />
+      {ready ? (
+        <>
+          {active === null ? <ImproviseBlock /> : null}
+          {active !== null && active !== FAILED ? <ActiveSessionCard view={active} /> : null}
+          <SavedWorkoutList />
+          <LastSessionCard />
+        </>
+      ) : null}
     </>
   );
 }

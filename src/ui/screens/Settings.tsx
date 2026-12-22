@@ -1,21 +1,17 @@
 import { Box, Button, DataList, Flex, Heading, Link, Stack } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'wouter';
-import { loadCustomExercises } from '../../db/exerciseRepo';
-import { db } from '../../db/schema';
 import { formatDateTime } from '../../domain/time';
-import { type AppInfo, getAppInfo } from '../../platform/appInfo';
-import { getStorageStatus, type StorageStatus } from '../../platform/storage';
 import { ChevronRightIcon } from '../components/icons';
 import { SectionCard } from '../components/SectionCard';
 import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
 import { BackupSection } from '../settings/BackupSection';
 import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { StatsSettingsSection } from '../settings/StatsSettingsSection';
+import { type SettingsData, settingsQuery } from '../settings/settingsData';
 import { insetTop } from '../theme/insets';
 
 function persistedLabel(persisted: boolean | null): string {
@@ -25,29 +21,14 @@ function persistedLabel(persisted: boolean | null): string {
   return persisted ? settingsCopy.storage.yes : settingsCopy.storage.no;
 }
 
+/**
+ * Every value comes from one live read that is normally preloaded, so the first paint already shows
+ * the stored state. Without an answer yet it shows the header alone, never a default that would
+ * then change.
+ */
 export function Settings() {
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
-  const [storage, setStorage] = useState<StorageStatus | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    getAppInfo().then((info) => {
-      if (active) setAppInfo(info);
-    });
-    getStorageStatus().then((status) => {
-      if (active) setStorage(status);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const sessions = useLiveQuery(() => db.sessions.count(), []) ?? 0;
-  const sets = useLiveQuery(() => db.sets.count(), []) ?? 0;
-  // The same read as the list behind the link, so the count and the rows cannot disagree.
-  const exercises = useLiveQuery(async () => (await loadCustomExercises(db)).length, []) ?? 0;
-  const firstLaunch = useLiveQuery(() => db.meta.get('firstLaunchAt'), []);
-  const firstLaunchAt = typeof firstLaunch?.value === 'number' ? firstLaunch.value : null;
+  const data = useLiveData(settingsQuery);
+  if (data === FAILED) throw new Error('The settings could not be read.');
 
   return (
     <Stack as="main" gap="6" px="5" pt={insetTop} pb="5" minH="100dvh">
@@ -90,11 +71,19 @@ export function Settings() {
         <Box boxSize="12" aria-hidden="true" />
       </Flex>
 
-      <SessionSettingsSection />
+      {data === LOADING ? null : <SettingsSections data={data} />}
+    </Stack>
+  );
+}
 
-      <BodyweightSection />
+function SettingsSections({ data }: { data: SettingsData }) {
+  return (
+    <>
+      <SessionSettingsSection settings={data.session} />
 
-      <StatsSettingsSection />
+      <BodyweightSection stored={data.bodyweightCentikg} />
+
+      <StatsSettingsSection settings={data.stats} />
 
       <SectionCard heading={settingsCopy.exercises.heading}>
         <DataList.Root orientation="horizontal">
@@ -110,9 +99,9 @@ export function Settings() {
             >
               <RouterLink
                 href="/settings/exercises"
-                aria-label={settingsCopy.exercises.customName(exercises)}
+                aria-label={settingsCopy.exercises.customName(data.customExercises)}
               >
-                {exercises}
+                {data.customExercises}
                 <ChevronRightIcon />
               </RouterLink>
             </Button>
@@ -122,28 +111,32 @@ export function Settings() {
 
       <SectionCard heading={settingsCopy.about.heading}>
         <DataList.Root orientation="horizontal">
-          <SettingsRow label={settingsCopy.about.version}>{appInfo?.version ?? ''}</SettingsRow>
-          <SettingsRow label={settingsCopy.about.build}>{appInfo?.build ?? ''}</SettingsRow>
+          <SettingsRow label={settingsCopy.about.version}>
+            {data.appInfo?.version ?? ''}
+          </SettingsRow>
+          <SettingsRow label={settingsCopy.about.build}>{data.appInfo?.build ?? ''}</SettingsRow>
         </DataList.Root>
       </SectionCard>
 
       <SectionCard heading={settingsCopy.storage.heading}>
         <DataList.Root orientation="horizontal">
           <SettingsRow label={settingsCopy.storage.persistent}>
-            {persistedLabel(storage?.persisted ?? null)}
+            {persistedLabel(data.storage.persisted)}
           </SettingsRow>
           <SettingsRow label={settingsCopy.storage.usage}>
-            {storage?.usageBytes == null ? '' : settingsCopy.storage.usageMb(storage.usageBytes)}
+            {data.storage.usageBytes === null
+              ? ''
+              : settingsCopy.storage.usageMb(data.storage.usageBytes)}
           </SettingsRow>
         </DataList.Root>
       </SectionCard>
 
       <SectionCard heading={settingsCopy.data.heading}>
         <DataList.Root orientation="horizontal">
-          <SettingsRow label={settingsCopy.data.sessions}>{sessions}</SettingsRow>
-          <SettingsRow label={settingsCopy.data.sets}>{sets}</SettingsRow>
+          <SettingsRow label={settingsCopy.data.sessions}>{data.sessions}</SettingsRow>
+          <SettingsRow label={settingsCopy.data.sets}>{data.sets}</SettingsRow>
           <SettingsRow label={settingsCopy.data.firstOpened}>
-            {firstLaunchAt === null ? '' : formatDateTime(firstLaunchAt)}
+            {data.firstLaunchAt === null ? '' : formatDateTime(data.firstLaunchAt)}
           </SettingsRow>
         </DataList.Root>
       </SectionCard>
@@ -151,6 +144,6 @@ export function Settings() {
       <DataSection />
 
       <BackupSection />
-    </Stack>
+    </>
   );
 }

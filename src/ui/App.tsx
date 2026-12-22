@@ -4,6 +4,7 @@ import { Route, Router, Switch, useLocation } from 'wouter';
 import { installBackButton } from '../platform/backButton';
 import { recapAfterFinish } from '../platform/inAppHistory';
 import { TabLayout } from './components/TabLayout';
+import { ScreenPreloader } from './data/ScreenPreloader';
 import { useTrackedHashLocation } from './hooks/useTrackedHashLocation';
 import { CustomExercises } from './screens/CustomExercises';
 import { ExerciseHistory } from './screens/ExerciseHistory';
@@ -62,6 +63,7 @@ export function App() {
       <BackButtonBridge />
       <ResumeGate />
       <SessionRuntime />
+      <ScreenPreloader />
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route path="/settings/exercises" component={CustomExercises} />
