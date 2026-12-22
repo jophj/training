@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-22T10:32:55.416Z"
+last_updated: "2026-12-22T12:17:30.934Z"
 last_activity: 2026-12-22
-last_activity_desc: "Completed quick task 261222-fvz: Settings screen shows correct stored state on first paint"
-state_head: 888bac7f01ccc11800ccf226c84f4a9a9566660c
+last_activity_desc: "Completed quick task 261222-ib6: Preload screen data so each screen renders complete at once"
+state_head: 35e8bb1524023a37261c31e2f2fe5f94115c1ad0
 current_phase: 05
 progress:
   total_phases: 6
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-22 — Completed quick task 261222-fvz: Settings screen shows correct stored state on first paint
+Last activity: 2026-12-22 — Completed quick task 261222-ib6: Preload screen data so each screen renders complete at once
 
 ## Performance Metrics
 
@@ -107,6 +107,7 @@ None yet.
 | 261218-mtf | Edit custom exercises | 2026-12-18 | 692c068 | [261218-mtf-edit-custom-exercises](./quick/261218-mtf-edit-custom-exercises/) |
 | 261222-fed | Custom exercises list screen with editing | 2026-12-22 | 5625fac | [261222-fed-add-a-dedicated-custom-exercises-list-ui](./quick/261222-fed-add-a-dedicated-custom-exercises-list-ui/) |
 | 261222-fvz | Settings screen shows correct stored state on first paint | 2026-12-22 | 888bac7 | [261222-fvz-settings-screen-shows-correct-stored-sta](./quick/261222-fvz-settings-screen-shows-correct-stored-sta/) |
+| 261222-ib6 | Preload screen data so each screen renders complete at once | 2026-12-22 | 35e8bb1 | [261222-ib6-preload-screen-data-so-each-screen-rende](./quick/261222-ib6-preload-screen-data-so-each-screen-rende/) |
 
 ### Roadmap Evolution
 
