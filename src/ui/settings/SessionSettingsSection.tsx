@@ -15,7 +15,7 @@ async function change(key: SessionSettingKey, value: boolean) {
 
 /**
  * The Settings "Session" card: one switch, keep the screen on during a session (default on). The
- * value comes from the live Settings store, so the session menu's own Keep screen on item and this switch
+ * value comes from the live Settings read, so the session menu's own Keep screen on item and this switch
  * always agree. On the web without the Screen Wake Lock API a helper line says so; the native app
  * always supports it.
  */

@@ -10,12 +10,11 @@ import {
   Text,
   VisuallyHidden,
 } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState } from 'react';
 import { Redirect, useLocation, useParams } from 'wouter';
 import { requestBackup } from '../../app/backup/scheduler';
 import { deleteSession } from '../../app/commands/historyEdit';
-import { loadSessionRecap, type SessionRecapData } from '../../db/recapRepo';
+import type { SessionRecapData } from '../../db/recapRepo';
 import { db, type SetEntry } from '../../db/schema';
 import type { SessionCard } from '../../db/sessionRepo';
 import { recapAfterFinish } from '../../platform/inAppHistory';
@@ -25,6 +24,8 @@ import { formatStartTime, historyCopy } from '../copy/history';
 import { recapCopy } from '../copy/recap';
 import { sessionCopy } from '../copy/session';
 import { formatSessionDate } from '../copy/volume';
+import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { sessionRecapQuery } from '../data/queries';
 import { EditSetSheet } from '../history/EditSetSheet';
 import { HistoryExerciseCard } from '../history/HistoryExerciseCard';
 import { Recap } from '../history/Recap';
@@ -36,9 +37,6 @@ import { useBackClose } from '../hooks/useBackClose';
 import { useLeave } from '../hooks/useTrackedHashLocation';
 import { exerciseHistoryPath } from '../stats/routes';
 import { insetBottom, insetTop } from '../theme/insets';
-
-const LOADING = 'loading' as const;
-const FAILED = 'error' as const;
 
 /** A neutral screen for a session that was deleted or never existed. */
 function MissingSession() {
@@ -444,19 +442,7 @@ function DetailBody({ data }: { data: FinishedData }) {
  */
 export function SessionDetail() {
   const { sessionId } = useParams<{ sessionId: string }>();
-  // The querier catches: useLiveQuery would rethrow a failed read from render, and the app has no
-  // error boundary.
-  const data = useLiveQuery(
-    async () => {
-      try {
-        return await loadSessionRecap(db, sessionId ?? '');
-      } catch {
-        return FAILED;
-      }
-    },
-    [sessionId],
-    LOADING,
-  );
+  const data = useLiveData(sessionRecapQuery(sessionId ?? ''));
 
   if (data === LOADING) return null;
   if (data === FAILED) return <RecapFailed />;
