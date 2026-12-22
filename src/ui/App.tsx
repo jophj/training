@@ -16,6 +16,7 @@ import { WorkoutEditor } from './screens/WorkoutEditor';
 import { Workouts } from './screens/Workouts';
 import { ResumeGate } from './session/ResumeGate';
 import { SessionRuntime } from './session/SessionRuntime';
+import { SettingsDataKeeper } from './settings/settingsData';
 
 // Registers the service worker and shows the update prompt. Gated at build time
 // (__PWA_ENABLED__ is false in android mode) and at run time (never inside the native app),
@@ -62,6 +63,7 @@ export function App() {
       <BackButtonBridge />
       <ResumeGate />
       <SessionRuntime />
+      <SettingsDataKeeper />
       <Switch>
         <Route path="/settings" component={Settings} />
         <Route path="/settings/exercises" component={CustomExercises} />

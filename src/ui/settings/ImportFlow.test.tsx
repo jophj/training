@@ -40,8 +40,9 @@ const sampleText = readFileSync(resolve(process.cwd(), 'fixtures/export-v1-sampl
 const sample = JSON.parse(sampleText) as { sessions: { startedAt: number }[] };
 const lastStartedAt = Math.max(...sample.sessions.map((session) => session.startedAt));
 
-function chooseFile(text: string, name = 'backup.json') {
-  const input = screen.getByTestId('import-file-input');
+async function chooseFile(text: string, name = 'backup.json') {
+  // Settings shows its sections once the stored values are read.
+  const input = await screen.findByTestId('import-file-input');
   const file = new File([text], name, { type: 'application/json' });
   fireEvent.change(input, { target: { files: [file] } });
 }
@@ -87,7 +88,7 @@ describe('Settings Data section: Import', () => {
 
   it('shows the neutral summary, changes nothing until Confirm, then replaces the data', async () => {
     render(<Settings />);
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
 
     const expectedSummary = dataCopy.import.fileSummary(2, formatDate(lastStartedAt), 0);
     expect(expectedSummary).toBe(
@@ -114,7 +115,7 @@ describe('Settings Data section: Import', () => {
 
   it('Keep current data leaves the data untouched and clears the summary', async () => {
     render(<Settings />);
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
     await screen.findByRole('button', { name: dataCopy.import.confirm });
 
     fireEvent.click(screen.getByRole('button', { name: dataCopy.import.keep }));
@@ -128,7 +129,7 @@ describe('Settings Data section: Import', () => {
 
   it('refuses a file of another app with the neutral line and changes nothing', async () => {
     render(<Settings />);
-    chooseFile(sampleText.replace('"app": "training"', '"app": "other"'));
+    await chooseFile(sampleText.replace('"app": "training"', '"app": "other"'));
 
     await waitFor(() =>
       expect(screen.getByTestId('import-status').textContent).toBe(
@@ -144,7 +145,7 @@ describe('Settings Data section: Import', () => {
   it('stops with the neutral line when the snapshot cannot be written', async () => {
     writePreImportSnapshot.mockRejectedValue(new Error('disk full'));
     render(<Settings />);
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
     fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
 
     await waitFor(() =>
@@ -199,7 +200,7 @@ describe('Settings Data section: Import and the bundled catalogue (EXER-01)', ()
       return actual.seedBundledExercises(database);
     });
     render(<Settings />);
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
     fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
 
     // The data is replaced, the seed is waiting: no done line yet, no bundled rows yet.
@@ -217,7 +218,7 @@ describe('Settings Data section: Import and the bundled catalogue (EXER-01)', ()
 
   it('does not reseed after a rejected file', async () => {
     render(<Settings />);
-    chooseFile(sampleText.replace('"app": "training"', '"app": "other"'));
+    await chooseFile(sampleText.replace('"app": "training"', '"app": "other"'));
 
     await waitFor(() =>
       expect(screen.getByTestId('import-status').textContent).toBe(
@@ -230,7 +231,7 @@ describe('Settings Data section: Import and the bundled catalogue (EXER-01)', ()
   it('does not reseed after a failed import', async () => {
     writePreImportSnapshot.mockRejectedValue(new Error('disk full'));
     render(<Settings />);
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
     fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
 
     await waitFor(() =>
@@ -248,7 +249,7 @@ describe('Settings Data section: Import and the bundled catalogue (EXER-01)', ()
     await expect.poll(() => screen.queryAllByText('Custom exercises').length).toBe(1);
     expect(settingsCount('Custom exercises')).toBe('0');
 
-    chooseFile(sampleText);
+    await chooseFile(sampleText);
     fireEvent.click(await screen.findByRole('button', { name: dataCopy.import.confirm }));
 
     await waitFor(() => expect(settingsCount('Custom exercises')).toBe('1'));

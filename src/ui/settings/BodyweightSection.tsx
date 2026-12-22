@@ -1,10 +1,8 @@
 import { Button, Field, Flex, Input, Text } from '@chakra-ui/react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { requestBackup } from '../../app/backup/scheduler';
 import { parseBodyweightInput, saveBodyweight } from '../../app/commands/bodyweight';
 import { db } from '../../db/schema';
-import { loadBodyweightCentikg } from '../../db/settingsRepo';
 import { formatKg } from '../../domain/units';
 import { SectionCard } from '../components/SectionCard';
 import { bodyweightCopy } from '../copy/bodyweight';
@@ -17,16 +15,27 @@ type FormError = 'invalid' | 'failed' | null;
  * field shows the stored value. The value is the bodyweight of every session in the bodyweight-load
  * figures. A write failure keeps the typed text.
  */
-export function BodyweightSection() {
-  const stored = useLiveQuery(() => loadBodyweightCentikg(db), []);
+export function BodyweightSection({ stored }: { stored: number | null }) {
+  // The live value may arrive while a save is still awaited, so the save reads it through a ref.
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
   // null means untouched: the field then shows the stored value.
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<FormError>(null);
   const [busy, setBusy] = useState(false);
   // The ref closes the gap between a tap and the next render (single-flight).
   const saving = useRef(false);
+  // A saved value that `stored` does not show yet. The typed text stays until it does, so the field
+  // never shows the old value again in between.
+  const awaited = useRef<number | null>(null);
 
-  const shown = text ?? (stored === undefined || stored === null ? '' : formatKg(stored));
+  useEffect(() => {
+    if (awaited.current === null || awaited.current !== stored) return;
+    awaited.current = null;
+    setText(null);
+  }, [stored]);
+
+  const shown = text ?? (stored === null ? '' : formatKg(stored));
 
   async function submit() {
     if (saving.current) return;
@@ -42,7 +51,12 @@ export function BodyweightSection() {
       const outcome = await saveBodyweight(db, weight);
       if (outcome.kind === 'saved') {
         void requestBackup('settings-change');
-        setText(null);
+        if (weight === storedRef.current) {
+          setText(null);
+        } else {
+          awaited.current = weight;
+          setText(formatKg(weight));
+        }
         return;
       }
       setError(outcome.kind === 'invalid' ? 'invalid' : 'failed');
@@ -65,6 +79,7 @@ export function BodyweightSection() {
             inputMode="decimal"
             autoComplete="off"
             onChange={(event) => {
+              awaited.current = null;
               setText(event.currentTarget.value);
               setError(null);
             }}
