@@ -26,7 +26,7 @@ async function openSettings(page: Page) {
 async function expectCounts(page: Page, sessions: number, sets: number, exercises: number) {
   await expect(rowValue(page, settingsCopy.data.sessions)).toHaveText(String(sessions));
   await expect(rowValue(page, settingsCopy.data.sets)).toHaveText(String(sets));
-  await expect(rowValue(page, settingsCopy.data.exercises)).toHaveText(String(exercises));
+  await expect(rowValue(page, settingsCopy.exercises.customRow)).toHaveText(String(exercises));
 }
 
 /** Picks a file through the Import data button and the browser file chooser. */

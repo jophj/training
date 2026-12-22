@@ -1,6 +1,6 @@
 import { BUNDLED_EXERCISES } from '../domain/exercises/bundled.generated';
 import type { SearchDoc } from '../domain/exercises/search';
-import type { Session, SetEntry, TrainingDb } from './schema';
+import type { Exercise, Session, SetEntry, TrainingDb } from './schema';
 
 /** The newest finished session's top set for an exercise, and when it was done. */
 export type DoneBefore = { lastDoneAt: number; topSet: { weightCentikg: number; reps: number } };
@@ -55,6 +55,12 @@ export async function loadDoneBefore(database: TrainingDb): Promise<Map<string, 
     });
   }
   return result;
+}
+
+/** Every non-archived custom exercise, ordered by name ignoring case. */
+export async function loadCustomExercises(database: TrainingDb): Promise<Exercise[]> {
+  const rows = await database.exercises.where('source').equals('custom').toArray();
+  return rows.filter((row) => row.archivedAt === null).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const bundledBySourceId = new Map(BUNDLED_EXERCISES.map((entry) => [entry.id, entry]));

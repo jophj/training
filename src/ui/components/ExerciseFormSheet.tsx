@@ -12,6 +12,7 @@ import {
   Text,
 } from '@chakra-ui/react';
 import { useRef, useState } from 'react';
+import { requestBackup } from '../../app/backup/scheduler';
 import { createExercise, updateExercise } from '../../app/commands/createExercise';
 import { db, type Exercise } from '../../db/schema';
 import { EQUIPMENT_VALUES, MUSCLE_VALUES } from '../../domain/exercises/types';
@@ -32,9 +33,16 @@ interface ExerciseFormSheetProps {
   open: boolean;
   onClose: () => void;
   mode: FormMode;
+  /** Label of the button that leaves the form; names where it returns to. */
+  backLabel?: string;
 }
 
-export function ExerciseFormSheet({ open, onClose, mode }: ExerciseFormSheetProps) {
+export function ExerciseFormSheet({
+  open,
+  onClose,
+  mode,
+  backLabel = exercisesCopy.create.back,
+}: ExerciseFormSheetProps) {
   useBackClose(open, onClose);
 
   return (
@@ -52,7 +60,11 @@ export function ExerciseFormSheet({ open, onClose, mode }: ExerciseFormSheetProp
         <Drawer.Backdrop bg="blackAlpha.600" />
         <Drawer.Positioner>
           <Drawer.Content bg="bg.panel" h="auto" borderTopRadius="24px">
-            <ExerciseForm key={mode.kind === 'edit' ? mode.exercise.id : 'create'} mode={mode} />
+            <ExerciseForm
+              key={mode.kind === 'edit' ? mode.exercise.id : 'create'}
+              mode={mode}
+              backLabel={backLabel}
+            />
           </Drawer.Content>
         </Drawer.Positioner>
       </Portal>
@@ -60,7 +72,7 @@ export function ExerciseFormSheet({ open, onClose, mode }: ExerciseFormSheetProp
   );
 }
 
-function ExerciseForm({ mode }: { mode: FormMode }) {
+function ExerciseForm({ mode, backLabel }: { mode: FormMode; backLabel: string }) {
   const exercise = mode.kind === 'edit' ? mode.exercise : undefined;
   const [name, setName] = useState(() =>
     mode.kind === 'edit'
@@ -98,6 +110,7 @@ function ExerciseForm({ mode }: { mode: FormMode }) {
             ? await createExercise(db, { ...fields, equipment, loadType })
             : ({ kind: 'invalid' } as const);
       if (mode.kind === 'edit' && outcome.kind === 'updated') {
+        void requestBackup('exercise-change');
         mode.onUpdated(outcome.name);
         return;
       }
@@ -257,7 +270,7 @@ function ExerciseForm({ mode }: { mode: FormMode }) {
       <Flex gap="2">
         <Drawer.CloseTrigger asChild position="static">
           <Button type="button" variant="outline" h="14" px="6">
-            {exercisesCopy.create.back}
+            {backLabel}
           </Button>
         </Drawer.CloseTrigger>
         <Button
