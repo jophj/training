@@ -158,6 +158,7 @@ export function CustomExercises() {
         <ExerciseFormSheet
           open={editOpen}
           onClose={() => setEditOpen(false)}
+          backLabel={exercisesCopy.edit.back}
           mode={{ kind: 'edit', exercise: editing, onUpdated: () => setEditOpen(false) }}
         />
       )}

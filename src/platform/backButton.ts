@@ -36,13 +36,14 @@ export function pushBackHandler(close: () => void): () => void {
  * Where Back lands from a full-screen route when history has nowhere to go (D-06): a fixed prefix
  * table, never an arbitrary path. The history detail returns to the history list, the workout
  * editor routes to the saved list, an exercise's history page returns to Stats (its other entry
- * point is the History detail, which Back reaches through history). Every other path has no
- * fallback.
+ * point is the History detail, which Back reaches through history), a screen under Settings
+ * returns to Settings. Every other path has no fallback.
  */
 export function backFallback(path: string): string | null {
   if (/^\/history\/[^/]+$/.test(path)) return '/history';
   if (/^\/workouts\/[^/]+$/.test(path)) return '/workouts';
   if (/^\/exercises\/[^/]+$/.test(path)) return '/stats';
+  if (/^\/settings\/[^/]+$/.test(path)) return '/settings';
   return null;
 }
 

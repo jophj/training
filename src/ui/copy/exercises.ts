@@ -100,6 +100,7 @@ export const exercisesCopy = {
     label: (name: string) => `Edit ${name}`,
     title: 'Edit exercise',
     submit: 'Save changes',
+    back: 'Back to list',
     assisted: 'Assisted',
   },
   equipmentLabels,

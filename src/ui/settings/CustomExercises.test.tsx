@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bootDatabase } from '../../db/boot';
 import { db, type Exercise } from '../../db/schema';
 import { normalizeKey } from '../../domain/keys';
+import { dispatchBack } from '../../platform/backButton';
+import { stateForNavigation } from '../../platform/inAppHistory';
 import { App } from '../App';
 import { exercisesCopy } from '../copy/exercises';
 import { settingsCopy } from '../copy/settings';
@@ -19,6 +21,13 @@ vi.mock('../../db/exerciseRepo', async (importOriginal) => {
       loader.override ? loader.override() : actual.loadCustomExercises(...args),
   };
 });
+
+const requestBackup = vi.fn();
+vi.mock('../../app/backup/scheduler', () => ({
+  requestBackup: (...args: unknown[]) => requestBackup(...args),
+  flushBackupNow: vi.fn(async () => {}),
+  reconcileBackup: vi.fn(async () => {}),
+}));
 
 const copy = exercisesCopy.list;
 
@@ -72,6 +81,9 @@ function rename(dialog: ReturnType<typeof within>, name: string) {
 
 describe('Custom exercises screen', () => {
   beforeEach(async () => {
+    requestBackup.mockReset();
+    requestBackup.mockResolvedValue(undefined);
+    window.history.replaceState(null, '');
     await bootDatabase(db, () => new Date(2026, 11, 4, 18, 42).getTime());
     await db.exercises.clear();
   });
@@ -153,5 +165,93 @@ describe('Custom exercises screen', () => {
     });
     expect(screen.queryByText(copy.emptyHeading)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('Back', () => {
+    const back = () => screen.getByRole('button', { name: copy.back });
+
+    async function openList() {
+      await db.exercises.put(ROW);
+      open('/settings/exercises');
+      await screen.findByRole('button', { name: exercisesCopy.edit.label(ROW.name) });
+    }
+
+    it('replaces the location with #/settings when no in-app entry is behind it', async () => {
+      await openList();
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+      fireEvent.click(back());
+
+      await waitFor(() => expect(window.location.hash).toBe('#/settings'));
+      expect(historyBack).not.toHaveBeenCalled();
+    });
+
+    it('goes back once when an in-app entry is behind it', async () => {
+      await openList();
+      window.history.replaceState(stateForNavigation(false), '');
+      const historyBack = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+
+      fireEvent.click(back());
+
+      expect(historyBack).toHaveBeenCalledTimes(1);
+      expect(window.location.hash).toBe('#/settings/exercises');
+    });
+
+    it('closes only the edit form on Android Back and saves nothing', async () => {
+      await openList();
+      const dialog = await openEditor(ROW.name);
+      rename(dialog, 'Renamed');
+
+      let action: string | undefined;
+      act(() => {
+        action = dispatchBack({ path: '/settings/exercises', canGoBack: true });
+      });
+
+      expect(action).toBe('closed');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(window.location.hash).toBe('#/settings/exercises');
+      expect(await db.exercises.get(ROW.id)).toEqual(ROW);
+      expect(requestBackup).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('edit form', () => {
+    beforeEach(async () => {
+      await db.exercises.bulkPut([ZERCHER, ROW]);
+      open('/settings/exercises');
+    });
+
+    it('labels its Back button for the list and requests no backup when left unsaved', async () => {
+      const dialog = await openEditor(ROW.name);
+      rename(dialog, 'Renamed');
+      expect(dialog.queryByRole('button', { name: exercisesCopy.create.back })).toBeNull();
+
+      fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.edit.back }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(await db.exercises.get(ROW.id)).toEqual(ROW);
+      expect(requestBackup).not.toHaveBeenCalled();
+    });
+
+    it('requests the backup once after a saved edit', async () => {
+      const dialog = await openEditor(ROW.name);
+      rename(dialog, 'Seated Cable Row');
+
+      fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.edit.submit }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(requestBackup).toHaveBeenCalledTimes(1);
+      expect(requestBackup).toHaveBeenCalledWith('exercise-change');
+    });
+
+    it('requests no backup when the name is already taken', async () => {
+      const dialog = await openEditor(ROW.name);
+      rename(dialog, ZERCHER.name);
+
+      fireEvent.click(dialog.getByRole('button', { name: exercisesCopy.edit.submit }));
+
+      expect(await dialog.findByText(exercisesCopy.create.duplicate)).toBeTruthy();
+      expect(requestBackup).not.toHaveBeenCalled();
+    });
   });
 });
