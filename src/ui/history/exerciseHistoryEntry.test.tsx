@@ -173,6 +173,8 @@ async function openEditMode() {
   fireEvent.click(await screen.findByRole('button', { name: historyCopy.detail.menu }));
   fireEvent.click(await screen.findByRole('menuitem', { name: recapCopy.menu.editSession }));
   expect(await screen.findByRole('button', { name: recapCopy.doneEditing })).toBeTruthy();
+  // The page menu is still closing here. Its items must be gone before a test opens a card menu.
+  await waitFor(() => expect(screen.queryAllByRole('menuitem')).toHaveLength(0));
 }
 
 describe('Exercise history entry from the History detail (HIST-03)', () => {
