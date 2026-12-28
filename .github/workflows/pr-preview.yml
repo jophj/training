@@ -1,19 +1,21 @@
-# Publishes a QA preview of each ready pull request at /training/pr-<number>/. This workflow only asks
-# pages.yml to run on main: a Pages deploy replaces the whole site and the github-pages environment
+# Publishes a QA preview of each ready pull request at /training/pr-<number>/ and links it in the
+# pull request description. This workflow only asks pages.yml to build and deploy on main: a Pages deploy replaces the whole site and the github-pages environment
 # accepts only main. pull_request_target also runs for pull requests with conflicts. It is safe here
 # because no pull request code is checked out or run.
 name: PR preview
 
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed, edited]
 
 permissions: {}
 
 jobs:
   request:
-    # Skipped for forks (never published), for drafts, and for merges into main (the push deploys).
+    # Skipped for forks (never published), for drafts, for merges into main (the push deploys) and
+    # for edits of the title or description.
     if: >-
+      github.event.action != 'edited' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (!github.event.pull_request.draft || github.event.action == 'converted_to_draft') &&
       !(github.event.pull_request.merged &&
@@ -37,3 +39,30 @@ jobs:
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: gh workflow run pages.yml --ref "$DEFAULT_BRANCH"
+
+  link:
+    # Also runs on edits, so the link comes back when the description is rewritten. An edit made with
+    # the workflow token starts no new run, so this cannot loop.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.state == 'open' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+      pull-requests: write
+    steps:
+      - name: Put the preview link in the description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          site=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          url="${site%/}/pr-$NUMBER/"
+          body=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""')
+          if [[ "$body" == *"$url"* ]]; then
+            echo "The description already links to $url"
+            exit 0
+          fi
+          printf '**QA preview:** %s\n\n%s' "$url" "$body" |
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --silent -F body=@-

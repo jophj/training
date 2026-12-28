@@ -148,8 +148,9 @@ run publishes the live app, the demo and all previews together.
 ## PR previews
 
 Each open pull request that is not a draft is published with sample data at `/training/pr-<number>/`.
-Every push to it deploys again. The `QA preview` status on the commit links to the preview, and the
-header of each screen shows the PR number and commit.
+Every push to it deploys again. The link is added to the top of the pull request description, and the
+`QA preview` status on the commit turns green once that commit is live. The header of each screen
+shows the PR number and commit.
 
 - `.github/workflows/pr-preview.yml` reacts to the pull request and starts `pages.yml` on `main`.
   `pages.yml` builds the head commit of every ready pull request (`npm run build:pr`). If one fails to

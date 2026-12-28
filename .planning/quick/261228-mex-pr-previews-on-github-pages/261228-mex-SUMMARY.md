@@ -11,6 +11,7 @@ Every ready, same-repository PR is published with sample data at `/training/pr-<
 
 - `pr-preview.yml` dispatches `pages.yml` on main; `pages.yml` builds and deploys the live app, the demo
   and all previews together, then sets a `QA preview` status with the link on each PR commit.
+- `pr-preview.yml` also puts the preview link at the top of each PR description, and restores it after edits.
 - `npm run build:pr` builds a preview with its own path, database (`training-pr-<n>`), service worker
   and name. The header shows the PR number and commit.
 - Sample sessions move forward by whole weeks on later starts, so old databases stay current. Tester
