@@ -1,6 +1,7 @@
 import { Button, Dialog, Flex, Portal, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useRef, useState } from 'react';
 import { useBackClose } from '../hooks/useBackClose';
+import { actionRow, dialogAction } from '../theme/actions';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -79,7 +80,13 @@ export function ConfirmDialog({
           <Dialog.Content bg="bg.panel" borderRadius="2xl" p="4" gap="4" w="full" maxW="sm">
             <Dialog.Header p="0">
               <Dialog.Title asChild>
-                <Text as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+                <Text
+                  as="h2"
+                  fontFamily="heading"
+                  fontSize="20px"
+                  fontWeight="semibold"
+                  overflowWrap="anywhere"
+                >
                   {title}
                 </Text>
               </Dialog.Title>
@@ -103,20 +110,19 @@ export function ConfirmDialog({
                     type="button"
                     variant="outline"
                     colorPalette={extraAction.tone === 'danger' ? 'danger' : 'gray'}
-                    h="14"
+                    {...dialogAction}
                     w="full"
                     onClick={extraAction.onClick}
                   >
                     {extraAction.label}
                   </Button>
                 ) : null}
-                <Flex gap="2">
+                <Flex {...actionRow}>
                   <Button
                     type="button"
                     variant="outline"
                     colorPalette="gray"
-                    h="14"
-                    flex="1"
+                    {...dialogAction}
                     onClick={onCancel}
                   >
                     {cancelLabel}
@@ -124,8 +130,7 @@ export function ConfirmDialog({
                   <Button
                     type="button"
                     colorPalette={tone}
-                    h="14"
-                    flex="1"
+                    {...dialogAction}
                     disabled={busy}
                     onClick={() => void confirm()}
                   >

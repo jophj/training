@@ -39,6 +39,7 @@ import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
 import { useLeave } from '../hooks/useTrackedHashLocation';
 import { ExerciseSearchSheet } from '../session/ExerciseSearchSheet';
+import { headerActions, headerButton } from '../theme/actions';
 import { insetBottom, insetTop } from '../theme/insets';
 import { EditorExerciseRow, type RowButton } from '../workouts/EditorExerciseRow';
 
@@ -388,89 +389,91 @@ function EditorForm({ templateId, initial, initialExercises }: EditorFormProps) 
   return (
     <Flex direction="column" h="100dvh">
       <Box as="header" pt={insetTop} px="4" pb="2">
-        <Flex align="center" gap="2">
+        <Flex align="center" gap="2" wrap="wrap">
           <IconButton
             variant="ghost"
             boxSize="12"
             borderRadius="full"
+            flexShrink="0"
             color="fg"
             aria-label={workoutsCopy.editor.back}
             onClick={onBack}
           >
             <BackIcon />
           </IconButton>
-          <Box flex="1" />
-          <Button
-            type="button"
-            colorPalette="accent"
-            h="12"
-            px="5"
-            borderRadius="full"
-            disabled={running}
-            onClick={() => void onSave()}
-          >
-            {workoutsCopy.editor.save}
-          </Button>
-          {isNew ? null : (
-            <Menu.Root
-              open={menuOpen}
-              onOpenChange={(details) => {
-                if (details.open) setExportFailed(false);
-                setMenuOpen(details.open);
-              }}
-              positioning={{ placement: 'bottom-end' }}
+          <Flex {...headerActions}>
+            <Button
+              type="button"
+              colorPalette="accent"
+              {...headerButton}
+              px="5"
+              borderRadius="full"
+              disabled={running}
+              onClick={() => void onSave()}
             >
-              <Menu.Trigger asChild>
-                <IconButton
-                  type="button"
-                  variant="ghost"
-                  color="fg.muted"
-                  boxSize="12"
-                  borderRadius="full"
-                  flexShrink="0"
-                  aria-label={workoutsCopy.editor.menu}
-                >
-                  <MoreIcon />
-                </IconButton>
-              </Menu.Trigger>
-              <Portal>
-                <Menu.Positioner>
-                  <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
-                    <Menu.Item
-                      value="export"
-                      minH="12"
-                      px="4"
-                      fontSize="16px"
-                      fontWeight="semibold"
-                      color="fg"
-                      cursor="pointer"
-                      onSelect={() => {
-                        setMenuOpen(false);
-                        void onExport();
-                      }}
-                    >
-                      {workoutsCopy.editor.exportWorkout}
-                    </Menu.Item>
-                    <Menu.Item
-                      value="delete"
-                      minH="12"
-                      px="4"
-                      fontSize="16px"
-                      fontWeight="semibold"
-                      color="danger.fg"
-                      cursor="pointer"
-                      onSelect={() => {
-                        setMenuOpen(false);
-                        setDeleteOpen(true);
-                      }}
-                    >
-                      {workoutsCopy.editor.deleteWorkout.menuItem}
-                    </Menu.Item>
-                  </Menu.Content>
-                </Menu.Positioner>
-              </Portal>
-            </Menu.Root>
-          )}
+              {workoutsCopy.editor.save}
+            </Button>
+            {isNew ? null : (
+              <Menu.Root
+                open={menuOpen}
+                onOpenChange={(details) => {
+                  if (details.open) setExportFailed(false);
+                  setMenuOpen(details.open);
+                }}
+                positioning={{ placement: 'bottom-end' }}
+              >
+                <Menu.Trigger asChild>
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    color="fg.muted"
+                    boxSize="12"
+                    borderRadius="full"
+                    flexShrink="0"
+                    aria-label={workoutsCopy.editor.menu}
+                  >
+                    <MoreIcon />
+                  </IconButton>
+                </Menu.Trigger>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                      <Menu.Item
+                        value="export"
+                        minH="12"
+                        px="4"
+                        fontSize="16px"
+                        fontWeight="semibold"
+                        color="fg"
+                        cursor="pointer"
+                        onSelect={() => {
+                          setMenuOpen(false);
+                          void onExport();
+                        }}
+                      >
+                        {workoutsCopy.editor.exportWorkout}
+                      </Menu.Item>
+                      <Menu.Item
+                        value="delete"
+                        minH="12"
+                        px="4"
+                        fontSize="16px"
+                        fontWeight="semibold"
+                        color="danger.fg"
+                        cursor="pointer"
+                        onSelect={() => {
+                          setMenuOpen(false);
+                          setDeleteOpen(true);
+                        }}
+                      >
+                        {workoutsCopy.editor.deleteWorkout.menuItem}
+                      </Menu.Item>
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
+            )}
+          </Flex>
         </Flex>
         <Heading
           as="h1"

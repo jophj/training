@@ -6,6 +6,7 @@ import type { SessionView } from '../../db/sessionRepo';
 import { type Change, offeredChanges } from '../../domain/templates/diff';
 import { sessionCopy } from '../copy/session';
 import { useBackClose } from '../hooks/useBackClose';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
 import { insetBottom } from '../theme/insets';
 
 export type OfferedChanges =
@@ -219,6 +220,8 @@ export function FinishSheet({
                         minW="0"
                         fontSize="16px"
                         fontWeight="normal"
+                        // The switch recipe sets line-height 1, which is too tight for a wrapped name.
+                        lineHeight="1.5"
                         color="fg"
                         overflowWrap="anywhere"
                         whiteSpace="normal"
@@ -251,12 +254,12 @@ export function FinishSheet({
                   {error}
                 </Text>
               ) : null}
-              <Flex gap="2">
+              <Flex {...actionRow}>
                 <Button
                   type="button"
                   variant="outline"
                   colorPalette="gray"
-                  h="14"
+                  {...sheetCloseAction}
                   onClick={onCancel}
                 >
                   {sessionCopy.dialogs.finish.keep}
@@ -264,9 +267,7 @@ export function FinishSheet({
                 <Button
                   type="button"
                   colorPalette="accent"
-                  h="14"
-                  flex="1"
-                  minW="0"
+                  {...sheetPrimaryAction}
                   disabled={busy}
                   onClick={() => void confirm()}
                 >

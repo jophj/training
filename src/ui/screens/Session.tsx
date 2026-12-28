@@ -25,6 +25,17 @@ const LOADING = 'loading' as const;
 // Log button follows through --session-sticky-bottom (the card keeps a fallback it no longer uses).
 const ROOT_STYLE = { '--session-sticky-bottom': '16px' } as CSSProperties;
 
+// On a short screen (a phone in landscape) the header, the volume card and the bottom bar would
+// leave the list less height than the sticky Log button needs, so the volume card scrolls away with
+// the list there. Taller screens keep it in place.
+const SHORT_SCREEN_SCROLL = {
+  '@media (max-height: 500px)': {
+    display: 'block',
+    overflowY: 'auto',
+    '& > main': { overflowY: 'visible' },
+  },
+};
+
 /**
  * The card that opens expanded: the one with the most recently logged set, else the lowest order
  * (the first exercise of a workout started from a saved one).
@@ -201,58 +212,71 @@ function SessionBody({ view }: { view: SessionView }) {
   return (
     <Flex direction="column" h="100dvh" style={ROOT_STYLE}>
       <SessionHeader view={view} />
-      <Box px="4" pt="4" pb="2" flexShrink="0">
-        <SessionVolumeCard view={view} />
-      </Box>
-      <Stack as="main" flex="1" minH="0" overflowY="auto" px="4" pb="4" gap="2">
-        {view.cards.map((card) => {
-          const id = card.sessionExercise.id;
-          return (
-            <Box
-              key={id}
-              ref={(element: HTMLDivElement | null) => {
-                if (element) cardElements.current.set(id, element);
-                else cardElements.current.delete(id);
-              }}
-            >
-              <ExerciseCard
-                card={card}
-                expanded={id === expandedId}
-                onExpand={() => expand(id)}
-                onSwap={() => openSwap(id)}
-                onRemove={() => onRemove(card)}
-              />
-            </Box>
-          );
-        })}
-        {quickRemoveError !== null ? (
-          <Text fontSize="13px" color="danger.fg" role="alert">
-            {quickRemoveError}
-          </Text>
-        ) : null}
-        <chakra.button
-          type="button"
-          onClick={openAdd}
-          display="flex"
-          alignItems="center"
-          justifyContent="center"
+      {/* relative (here and on main): the visually hidden texts in the set rows are absolute. Without a
+          positioned scroller they count toward the document height and the whole page scrolls. */}
+      <Flex direction="column" flex="1" minH="0" position="relative" css={SHORT_SCREEN_SCROLL}>
+        <Box px="4" pt="4" pb="2" flexShrink="0">
+          <SessionVolumeCard view={view} />
+        </Box>
+        <Stack
+          as="main"
+          position="relative"
+          flex="1"
+          minH="0"
+          overflowY="auto"
+          px="4"
+          pb="4"
           gap="2"
-          flexShrink="0"
-          w="full"
-          h="14"
-          borderWidth="1px"
-          borderStyle="dashed"
-          borderColor="border.emphasized"
-          borderRadius="2xl"
-          fontSize="16px"
-          fontWeight="semibold"
-          cursor="pointer"
-          touchAction="manipulation"
         >
-          <PlusIcon />
-          {sessionCopy.card.add}
-        </chakra.button>
-      </Stack>
+          {view.cards.map((card) => {
+            const id = card.sessionExercise.id;
+            return (
+              <Box
+                key={id}
+                ref={(element: HTMLDivElement | null) => {
+                  if (element) cardElements.current.set(id, element);
+                  else cardElements.current.delete(id);
+                }}
+              >
+                <ExerciseCard
+                  card={card}
+                  expanded={id === expandedId}
+                  onExpand={() => expand(id)}
+                  onSwap={() => openSwap(id)}
+                  onRemove={() => onRemove(card)}
+                />
+              </Box>
+            );
+          })}
+          {quickRemoveError !== null ? (
+            <Text fontSize="13px" color="danger.fg" role="alert">
+              {quickRemoveError}
+            </Text>
+          ) : null}
+          <chakra.button
+            type="button"
+            onClick={openAdd}
+            display="flex"
+            alignItems="center"
+            justifyContent="center"
+            gap="2"
+            flexShrink="0"
+            w="full"
+            h="14"
+            borderWidth="1px"
+            borderStyle="dashed"
+            borderColor="border.emphasized"
+            borderRadius="2xl"
+            fontSize="16px"
+            fontWeight="semibold"
+            cursor="pointer"
+            touchAction="manipulation"
+          >
+            <PlusIcon />
+            {sessionCopy.card.add}
+          </chakra.button>
+        </Stack>
+      </Flex>
       <RestBar state={rest} sessionStartedAt={view.session.startedAt} />
       <ExerciseSearchSheet
         open={searchOpen}

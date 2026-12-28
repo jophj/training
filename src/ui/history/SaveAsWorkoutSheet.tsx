@@ -5,10 +5,11 @@ import { requestBackup } from '../../app/backup/scheduler';
 import { saveSessionAsTemplate } from '../../app/commands/templates';
 import { db, type Session } from '../../db/schema';
 import { LABEL_MAX } from '../../domain/keys';
+import { SheetBody, SheetFooter } from '../components/SheetLayout';
 import { historyCopy } from '../copy/history';
 import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
 
 export interface SaveAsWorkoutSheetProps {
   open: boolean;
@@ -107,68 +108,61 @@ function SaveAsBody({ session, exerciseCount, input, onClose }: BodyProps) {
   }
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-      overflow="visible"
-    >
-      <Drawer.Title asChild>
-        <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-          {historyCopy.saveAs.title}
-        </Heading>
-      </Drawer.Title>
-      <Field.Root invalid={nameError}>
-        <Field.Label fontSize="13px" color="fg.muted">
-          {workoutsCopy.editor.nameLabel}
-        </Field.Label>
-        <Input
-          ref={input}
-          value={name}
-          maxLength={LABEL_MAX}
-          onChange={(event) => setName(event.currentTarget.value)}
-          onBlur={() => setName((current) => current.trim().replace(/\s+/g, ' '))}
-          h="14"
-          px="4"
-          fontSize="16px"
-          borderRadius="2xl"
-          bg="bg.muted"
-          autoComplete="off"
-        />
-        <Field.HelperText fontSize="13px" color="fg.muted">
-          {session.label === ''
-            ? historyCopy.saveAs.helperUnlabeled(exerciseCount)
-            : historyCopy.saveAs.helper(exerciseCount, session.label)}
-        </Field.HelperText>
-        <Field.ErrorText>{workoutsCopy.editor.nameRequired}</Field.ErrorText>
-      </Field.Root>
-      {failed ? (
-        <Text fontSize="13px" color="danger.fg" role="alert">
-          {workoutsCopy.editor.saveFailed}
-        </Text>
-      ) : null}
-      <Flex gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button variant="outline" h="14" px="6" flexShrink="0" whiteSpace="nowrap">
-            {historyCopy.editSet.close}
+    <>
+      <SheetBody>
+        <Drawer.Title asChild>
+          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+            {historyCopy.saveAs.title}
+          </Heading>
+        </Drawer.Title>
+        <Field.Root invalid={nameError}>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {workoutsCopy.editor.nameLabel}
+          </Field.Label>
+          <Input
+            ref={input}
+            value={name}
+            maxLength={LABEL_MAX}
+            onChange={(event) => setName(event.currentTarget.value)}
+            onBlur={() => setName((current) => current.trim().replace(/\s+/g, ' '))}
+            h="14"
+            px="4"
+            fontSize="16px"
+            borderRadius="2xl"
+            bg="bg.muted"
+            autoComplete="off"
+          />
+          <Field.HelperText fontSize="13px" color="fg.muted">
+            {session.label === ''
+              ? historyCopy.saveAs.helperUnlabeled(exerciseCount)
+              : historyCopy.saveAs.helper(exerciseCount, session.label)}
+          </Field.HelperText>
+          <Field.ErrorText>{workoutsCopy.editor.nameRequired}</Field.ErrorText>
+        </Field.Root>
+      </SheetBody>
+      <SheetFooter>
+        {failed ? (
+          <Text mb="4" fontSize="13px" color="danger.fg" role="alert">
+            {workoutsCopy.editor.saveFailed}
+          </Text>
+        ) : null}
+        <Flex {...actionRow}>
+          <Drawer.CloseTrigger asChild position="static">
+            <Button variant="outline" {...sheetCloseAction}>
+              {historyCopy.editSet.close}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            colorPalette="accent"
+            {...sheetPrimaryAction}
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void onSave()}
+          >
+            {workoutsCopy.editor.save}
           </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          whiteSpace="nowrap"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => void onSave()}
-        >
-          {workoutsCopy.editor.save}
-        </Button>
-      </Flex>
-    </Drawer.Body>
+        </Flex>
+      </SheetFooter>
+    </>
   );
 }

@@ -39,13 +39,14 @@ import {
 } from '../../domain/units';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { TrashIcon } from '../components/icons';
+import { SheetBody, SheetFooter } from '../components/SheetLayout';
 import { Wheel, type WheelHandle } from '../components/Wheel';
 import { historyCopy } from '../copy/history';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { formatLoad } from '../copy/volume';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
 
 // Stable (module-level) formatters: the wheel memoises its items on them. Same wheels as the
 // Log-a-set sheet, so a value reads the same in both.
@@ -378,163 +379,154 @@ function EditSetBody({
   const spokenLoad = editing ? formatLoad(loadType, openedSet.weightCentikg) : '';
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-      overflow="visible"
-    >
-      <Stack gap="1">
-        <Flex align="center" gap="2">
-          <Drawer.Title asChild>
-            <Heading
-              as="h2"
-              fontFamily="heading"
-              fontSize="20px"
-              fontWeight="semibold"
-              flex="1"
-              minW="0"
-              overflowWrap="anywhere"
-            >
-              {loggingCopy.sheet.title(name, number)}
-            </Heading>
-          </Drawer.Title>
-          {editing ? (
-            <IconButton
-              type="button"
-              variant="ghost"
-              boxSize="12"
-              borderRadius="full"
-              flexShrink="0"
-              color="fg.muted"
-              aria-label={historyCopy.editSet.deleteLabel(number)}
-              onClick={() => {
-                setDeleteError(null);
-                setConfirmOpen(true);
-              }}
-            >
-              <TrashIcon />
-            </IconButton>
-          ) : null}
-        </Flex>
-        {start.line === null ? null : (
-          <Text fontSize="13px" color="fg.muted">
-            {start.line}
-          </Text>
-        )}
-      </Stack>
+    <>
+      <SheetBody>
+        <Stack gap="1">
+          <Flex align="center" gap="2">
+            <Drawer.Title asChild>
+              <Heading
+                as="h2"
+                fontFamily="heading"
+                fontSize="20px"
+                fontWeight="semibold"
+                flex="1"
+                minW="0"
+                overflowWrap="anywhere"
+              >
+                {loggingCopy.sheet.title(name, number)}
+              </Heading>
+            </Drawer.Title>
+            {editing ? (
+              <IconButton
+                type="button"
+                variant="ghost"
+                boxSize="12"
+                borderRadius="full"
+                flexShrink="0"
+                color="fg.muted"
+                aria-label={historyCopy.editSet.deleteLabel(number)}
+                onClick={() => {
+                  setDeleteError(null);
+                  setConfirmOpen(true);
+                }}
+              >
+                <TrashIcon />
+              </IconButton>
+            ) : null}
+          </Flex>
+          {start.line === null ? null : (
+            <Text fontSize="13px" color="fg.muted">
+              {start.line}
+            </Text>
+          )}
+        </Stack>
 
-      <Box position="relative">
-        <Box
-          position="absolute"
-          left="0"
-          right="0"
-          top="calc(24px + (100% - 24px) / 2 - 28px)"
-          h="56px"
-          bg="bg.muted"
-          borderWidth="1px"
-          borderColor="border.emphasized"
-          borderRadius="16px"
-          pointerEvents="none"
-        />
-        <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="2" position="relative">
-          <Wheel
-            ref={kgRef}
-            label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
-            ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
-            count={KG_ITEMS}
-            allowMomentum
-            initialIndex={start.indexes.kg}
-            format={kgFormat}
-            valueText={bodyweight ? addedKgValueText : kgValueText}
-            numeric={kgNumeric}
-            onMovingChange={onKgMoving}
+        <Box position="relative">
+          <Box
+            position="absolute"
+            left="0"
+            right="0"
+            top="calc(24px + (100% - 24px) / 2 - 28px)"
+            h="56px"
+            bg="bg.muted"
+            borderWidth="1px"
+            borderColor="border.emphasized"
+            borderRadius="16px"
+            pointerEvents="none"
           />
-          <Wheel
-            ref={repsRef}
-            label={loggingCopy.columns.reps}
-            ariaName={loggingCopy.wheelNames.reps}
-            count={REPS_ITEMS}
-            initialIndex={start.indexes.reps}
-            format={repsFormat}
-            valueText={repsValueText}
-            numeric={repsNumeric}
-            onMovingChange={onRepsMoving}
-          />
-          <Wheel
-            ref={rirRef}
-            label={loggingCopy.columns.rir}
-            ariaName={loggingCopy.wheelNames.rir}
-            count={RIR_ITEMS}
-            initialIndex={start.indexes.rir}
-            format={rirFormat}
-            valueText={rirValueText}
-            numeric={rirNumeric}
-            onMovingChange={onRirMoving}
-          />
-        </Grid>
-      </Box>
+          <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="2" position="relative">
+            <Wheel
+              ref={kgRef}
+              label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
+              ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
+              count={KG_ITEMS}
+              allowMomentum
+              initialIndex={start.indexes.kg}
+              format={kgFormat}
+              valueText={bodyweight ? addedKgValueText : kgValueText}
+              numeric={kgNumeric}
+              onMovingChange={onKgMoving}
+            />
+            <Wheel
+              ref={repsRef}
+              label={loggingCopy.columns.reps}
+              ariaName={loggingCopy.wheelNames.reps}
+              count={REPS_ITEMS}
+              initialIndex={start.indexes.reps}
+              format={repsFormat}
+              valueText={repsValueText}
+              numeric={repsNumeric}
+              onMovingChange={onRepsMoving}
+            />
+            <Wheel
+              ref={rirRef}
+              label={loggingCopy.columns.rir}
+              ariaName={loggingCopy.wheelNames.rir}
+              count={RIR_ITEMS}
+              initialIndex={start.indexes.rir}
+              format={rirFormat}
+              valueText={rirValueText}
+              numeric={rirNumeric}
+              onMovingChange={onRirMoving}
+            />
+          </Grid>
+        </Box>
 
-      <SegmentGroup.Root
-        value={kind}
-        onValueChange={(details) => {
-          if (details.value) setKind(details.value as SetKind);
-        }}
-        aria-label={loggingCopy.setType}
-        display="flex"
-        w="full"
-        size="lg"
-      >
-        <SegmentGroup.Indicator />
-        {KIND_ORDER.map((value) => (
-          <SegmentGroup.Item key={value} value={value} flex="1" h="12" cursor="pointer">
-            <SegmentGroup.ItemText fontSize="16px">
-              {loggingCopy.kinds[value]}
-            </SegmentGroup.ItemText>
-            <SegmentGroup.ItemHiddenInput />
-          </SegmentGroup.Item>
-        ))}
-      </SegmentGroup.Root>
-
-      <Flex columnGap="4" rowGap="1" wrap="wrap">
-        <Text fontSize="13px" color="fg.muted">
-          {loggingCopy.hintSwipe}
-        </Text>
-        <Text fontSize="13px" color="fg.muted">
-          {loggingCopy.hintRir}
-        </Text>
-      </Flex>
-
-      {failed ? (
-        <Text fontSize="13px" color="danger.fg" role="alert">
-          {loggingCopy.failed}
-        </Text>
-      ) : null}
-
-      <Flex gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button variant="outline" h="14" px="6" flexShrink="0" whiteSpace="nowrap">
-            {historyCopy.editSet.close}
-          </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          whiteSpace="nowrap"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => void onSave()}
+        <SegmentGroup.Root
+          value={kind}
+          onValueChange={(details) => {
+            if (details.value) setKind(details.value as SetKind);
+          }}
+          aria-label={loggingCopy.setType}
+          display="flex"
+          w="full"
+          size="lg"
         >
-          <chakra.span opacity={moving ? 0.6 : 1}>
-            {editing ? historyCopy.editSet.save : historyCopy.editSet.add(number)}
-          </chakra.span>
-        </Button>
-      </Flex>
+          <SegmentGroup.Indicator />
+          {KIND_ORDER.map((value) => (
+            <SegmentGroup.Item key={value} value={value} flex="1" h="12" px="1" cursor="pointer">
+              <SegmentGroup.ItemText fontSize="16px" whiteSpace="nowrap">
+                {loggingCopy.kinds[value]}
+              </SegmentGroup.ItemText>
+              <SegmentGroup.ItemHiddenInput />
+            </SegmentGroup.Item>
+          ))}
+        </SegmentGroup.Root>
+
+        <Flex columnGap="4" rowGap="1" wrap="wrap">
+          <Text fontSize="13px" color="fg.muted">
+            {loggingCopy.hintSwipe}
+          </Text>
+          <Text fontSize="13px" color="fg.muted">
+            {loggingCopy.hintRir}
+          </Text>
+        </Flex>
+      </SheetBody>
+      <SheetFooter>
+        {failed ? (
+          <Text mb="4" fontSize="13px" color="danger.fg" role="alert">
+            {loggingCopy.failed}
+          </Text>
+        ) : null}
+        <Flex {...actionRow}>
+          <Drawer.CloseTrigger asChild position="static">
+            <Button variant="outline" {...sheetCloseAction}>
+              {historyCopy.editSet.close}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            colorPalette="accent"
+            {...sheetPrimaryAction}
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void onSave()}
+          >
+            <chakra.span opacity={moving ? 0.6 : 1}>
+              {editing ? historyCopy.editSet.save : historyCopy.editSet.add(number)}
+            </chakra.span>
+          </Button>
+        </Flex>
+      </SheetFooter>
 
       {editing ? (
         <ConfirmDialog
@@ -563,6 +555,6 @@ function EditSetBody({
           onCancel={() => setConfirmOpen(false)}
         />
       ) : null}
-    </Drawer.Body>
+    </>
   );
 }

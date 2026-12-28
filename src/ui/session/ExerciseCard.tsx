@@ -216,7 +216,9 @@ export function ExerciseCard({ card, expanded, onExpand, onSwap, onRemove }: Exe
                       checked={card.exercise.loadType === 'bodyweight'}
                       onCheckedChange={(checked) => void toggleBodyweight(checked)}
                       minH="12"
-                      px="4"
+                      // The check mark sits in the start padding.
+                      ps="10"
+                      pe="4"
                       fontSize="16px"
                       fontWeight="semibold"
                       cursor="pointer"

@@ -11,7 +11,7 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { logSet } from '../../app/commands/logSet';
 import { lastTimeSets } from '../../db/prefillRepo';
 import { db, type LoadType, type SetEntry, type SetKind } from '../../db/schema';
@@ -31,12 +31,12 @@ import {
   rirIndex,
 } from '../../domain/units';
 import { hapticLogged } from '../../platform/haptics';
+import { SheetBody, SheetFooter } from '../components/SheetLayout';
 import { Wheel, type WheelHandle } from '../components/Wheel';
 import { loggingCopy } from '../copy/logging';
 import { sessionCopy } from '../copy/session';
 import { formatLoad } from '../copy/volume';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
 
 // Stable (module-level) formatters: the wheel memoises its items on them.
 const kgFormat = (index: number) => formatKg(index * KG_STEP_CENTI);
@@ -198,50 +198,53 @@ function LogSetBody({ card, onClose, onLogged }: BodyProps) {
     };
   }, []);
 
-  return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-      overflow="visible"
-    >
-      <Stack gap="1">
-        <Drawer.Title asChild>
-          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-            {loggingCopy.sheet.title(name, setIndex + 1)}
-          </Heading>
-        </Drawer.Title>
-        <Text fontSize="13px" color="fg.muted" minH="16px">
-          {prefill ? sourceLine(prefill, loadType) : null}
-        </Text>
-      </Stack>
-      {prefill ? (
-        <LogSetForm
-          card={card}
-          prefill={prefill}
-          setId={setId}
-          initialKind={stickyKind(opening.current.sets)}
-          onClose={onClose}
-          onLogged={onLogged}
-        />
-      ) : (
-        <Box h={`${wheelAreaHeight()}px`} aria-hidden="true" />
-      )}
-    </Drawer.Body>
+  const header = (
+    <Stack gap="1">
+      <Drawer.Title asChild>
+        <Heading
+          as="h2"
+          fontFamily="heading"
+          fontSize="20px"
+          fontWeight="semibold"
+          overflowWrap="anywhere"
+        >
+          {loggingCopy.sheet.title(name, setIndex + 1)}
+        </Heading>
+      </Drawer.Title>
+      <Text fontSize="13px" color="fg.muted" minH="16px">
+        {prefill ? sourceLine(prefill, loadType) : null}
+      </Text>
+    </Stack>
+  );
+
+  return prefill ? (
+    <LogSetForm
+      header={header}
+      card={card}
+      prefill={prefill}
+      setId={setId}
+      initialKind={stickyKind(opening.current.sets)}
+      onClose={onClose}
+      onLogged={onLogged}
+    />
+  ) : (
+    <SheetBody>
+      {header}
+      <Box h={`${wheelAreaHeight()}px`} aria-hidden="true" />
+    </SheetBody>
   );
 }
 
 interface FormProps extends BodyProps {
+  /** The sheet title and the prefill line; they scroll with the wheels. */
+  header: ReactNode;
   prefill: Prefill;
   setId: string;
   initialKind: SetKind;
 }
 
 /** The wheels, the set type, the hints and the Log button. */
-function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: FormProps) {
+function LogSetForm({ header, card, prefill, setId, initialKind, onClose, onLogged }: FormProps) {
   const bodyweight = card.exercise?.loadType === 'bodyweight';
   const kgRef = useRef<WheelHandle>(null);
   const repsRef = useRef<WheelHandle>(null);
@@ -320,122 +323,133 @@ function LogSetForm({ card, prefill, setId, initialKind, onClose, onLogged }: Fo
 
   return (
     <>
-      <Box position="relative">
-        <Box
-          position="absolute"
-          left="0"
-          right="0"
-          top="calc(24px + (100% - 24px) / 2 - 28px)"
-          h="56px"
-          bg="bg.muted"
-          borderWidth="1px"
-          borderColor="border.emphasized"
-          borderRadius="16px"
-          pointerEvents="none"
-        />
-        <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="2" position="relative">
-          <Wheel
-            ref={kgRef}
-            label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
-            ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
-            count={KG_ITEMS}
-            allowMomentum
-            initialIndex={initial.kg}
-            format={kgFormat}
-            valueText={bodyweight ? addedKgValueText : kgValueText}
-            numeric={kgNumeric}
-            onIndexChange={onKgIndex}
-            onMovingChange={onKgMoving}
+      <SheetBody>
+        {header}
+        <Box position="relative">
+          <Box
+            position="absolute"
+            left="0"
+            right="0"
+            top="calc(24px + (100% - 24px) / 2 - 28px)"
+            h="56px"
+            bg="bg.muted"
+            borderWidth="1px"
+            borderColor="border.emphasized"
+            borderRadius="16px"
+            pointerEvents="none"
           />
-          <Wheel
-            ref={repsRef}
-            label={loggingCopy.columns.reps}
-            ariaName={loggingCopy.wheelNames.reps}
-            count={REPS_ITEMS}
-            initialIndex={initial.reps}
-            format={repsFormat}
-            valueText={repsValueText}
-            numeric={repsNumeric}
-            onIndexChange={onRepsIndex}
-            onMovingChange={onRepsMoving}
-          />
-          <Wheel
-            ref={rirRef}
-            label={loggingCopy.columns.rir}
-            ariaName={loggingCopy.wheelNames.rir}
-            count={RIR_ITEMS}
-            initialIndex={initial.rir}
-            format={rirFormat}
-            valueText={rirValueText}
-            numeric={rirNumeric}
-            onIndexChange={onRirIndex}
-            onMovingChange={onRirMoving}
-          />
-        </Grid>
-      </Box>
+          <Grid templateColumns="repeat(3, minmax(0, 1fr))" gap="2" position="relative">
+            <Wheel
+              ref={kgRef}
+              label={bodyweight ? loggingCopy.columns.addedKg : loggingCopy.columns.kg}
+              ariaName={bodyweight ? loggingCopy.wheelNames.addedKg : loggingCopy.wheelNames.kg}
+              count={KG_ITEMS}
+              allowMomentum
+              initialIndex={initial.kg}
+              format={kgFormat}
+              valueText={bodyweight ? addedKgValueText : kgValueText}
+              numeric={kgNumeric}
+              onIndexChange={onKgIndex}
+              onMovingChange={onKgMoving}
+            />
+            <Wheel
+              ref={repsRef}
+              label={loggingCopy.columns.reps}
+              ariaName={loggingCopy.wheelNames.reps}
+              count={REPS_ITEMS}
+              initialIndex={initial.reps}
+              format={repsFormat}
+              valueText={repsValueText}
+              numeric={repsNumeric}
+              onIndexChange={onRepsIndex}
+              onMovingChange={onRepsMoving}
+            />
+            <Wheel
+              ref={rirRef}
+              label={loggingCopy.columns.rir}
+              ariaName={loggingCopy.wheelNames.rir}
+              count={RIR_ITEMS}
+              initialIndex={initial.rir}
+              format={rirFormat}
+              valueText={rirValueText}
+              numeric={rirNumeric}
+              onIndexChange={onRirIndex}
+              onMovingChange={onRirMoving}
+            />
+          </Grid>
+        </Box>
 
-      <SegmentGroup.Root
-        value={kind}
-        onValueChange={(details) => {
-          if (details.value) setKind(details.value as SetKind);
-        }}
-        aria-label={loggingCopy.setType}
-        display="flex"
-        w="full"
-        size="lg"
-      >
-        <SegmentGroup.Indicator />
-        {KIND_ORDER.map((value) => (
-          <SegmentGroup.Item key={value} value={value} flex="1" h="12" cursor="pointer">
-            <SegmentGroup.ItemText fontSize="16px">
-              {loggingCopy.kinds[value]}
-            </SegmentGroup.ItemText>
-            <SegmentGroup.ItemHiddenInput />
-          </SegmentGroup.Item>
-        ))}
-      </SegmentGroup.Root>
-
-      <Flex columnGap="4" rowGap="1" wrap="wrap">
-        <Text fontSize="13px" color="fg.muted">
-          {loggingCopy.hintSwipe}
-        </Text>
-        <Text fontSize="13px" color="fg.muted">
-          {loggingCopy.hintRir}
-        </Text>
-      </Flex>
-
-      {failed ? (
-        <Text fontSize="13px" color="danger.fg" role="alert">
-          {loggingCopy.failed}
-        </Text>
-      ) : null}
-
-      <Flex gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button variant="outline" h="14" px="6">
-            {loggingCopy.cancel}
-          </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => void onLog()}
+        <SegmentGroup.Root
+          value={kind}
+          onValueChange={(details) => {
+            if (details.value) setKind(details.value as SetKind);
+          }}
+          aria-label={loggingCopy.setType}
+          display="flex"
+          w="full"
+          size="lg"
         >
-          <chakra.span opacity={moving ? 0.6 : 1}>
-            {loggingCopy.log(
-              bodyweight
-                ? formatLoad('bodyweight', indexes.kg * KG_STEP_CENTI)
-                : kgFormat(indexes.kg),
-              indexes.reps + 1,
-              rirFormat(indexes.rir),
-            )}
-          </chakra.span>
-        </Button>
-      </Flex>
+          <SegmentGroup.Indicator />
+          {KIND_ORDER.map((value) => (
+            <SegmentGroup.Item key={value} value={value} flex="1" h="12" px="1" cursor="pointer">
+              <SegmentGroup.ItemText fontSize="16px" whiteSpace="nowrap">
+                {loggingCopy.kinds[value]}
+              </SegmentGroup.ItemText>
+              <SegmentGroup.ItemHiddenInput />
+            </SegmentGroup.Item>
+          ))}
+        </SegmentGroup.Root>
+
+        <Flex columnGap="4" rowGap="1" wrap="wrap">
+          <Text fontSize="13px" color="fg.muted">
+            {loggingCopy.hintSwipe}
+          </Text>
+          <Text fontSize="13px" color="fg.muted">
+            {loggingCopy.hintRir}
+          </Text>
+        </Flex>
+      </SheetBody>
+
+      <SheetFooter>
+        {failed ? (
+          <Text mb="4" fontSize="13px" color="danger.fg" role="alert">
+            {loggingCopy.failed}
+          </Text>
+        ) : null}
+
+        <Flex gap="2">
+          <Drawer.CloseTrigger asChild position="static">
+            <Button variant="outline" h="auto" minH="14" px="6" flexShrink="0">
+              {loggingCopy.cancel}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            colorPalette="accent"
+            // The label follows the wheels, so this row never wraps (the wheels would move under the
+            // finger): a label too long for one line takes two inside the same 56px button.
+            h="auto"
+            minH="14"
+            flex="1"
+            minW="0"
+            px="3"
+            whiteSpace="normal"
+            lineHeight="1.25"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void onLog()}
+          >
+            <chakra.span opacity={moving ? 0.6 : 1}>
+              {loggingCopy.log(
+                bodyweight
+                  ? formatLoad('bodyweight', indexes.kg * KG_STEP_CENTI)
+                  : kgFormat(indexes.kg),
+                indexes.reps + 1,
+                rirFormat(indexes.rir),
+              )}
+            </chakra.span>
+          </Button>
+        </Flex>
+      </SheetFooter>
     </>
   );
 }

@@ -10,16 +10,26 @@ import { formatLoad } from '../copy/volume';
 
 /**
  * The one column template of the set grid: SET, LAST, KG, REPS, RIR, then the 24px tail. Header and
- * rows share it, so every column change is a change to this constant only.
+ * rows share it, so every column change is a change to this constant only. The minimums hold
+ * '100.25', 'REPS' and '2.5' on one line, so on a narrow card SET and LAST give way first.
  */
-export const SET_ROW_COLUMNS = '28px 80px minmax(0,1.3fr) minmax(44px,1fr) minmax(36px,1fr) 24px';
+export const SET_ROW_COLUMNS =
+  'minmax(20px,28px) minmax(56px,80px) minmax(52px,1.3fr) minmax(40px,1fr) minmax(28px,1fr) 24px';
+
+/** 8px from a 360px viewport up, down to 4px at 320px. */
+const SET_ROW_GAP = 'clamp(4px, calc(10vw - 28px), 8px)';
 
 const DASH = '—';
 
 /** Column labels above the set rows. */
 export function SetGridHeader() {
   return (
-    <Grid templateColumns={SET_ROW_COLUMNS} columnGap="2" alignItems="center" aria-hidden="true">
+    <Grid
+      templateColumns={SET_ROW_COLUMNS}
+      columnGap={SET_ROW_GAP}
+      alignItems="center"
+      aria-hidden="true"
+    >
       {[
         sessionCopy.card.columns.set,
         sessionCopy.card.columns.last,
@@ -157,7 +167,7 @@ export function SetRow({
           aria-describedby={row.last !== null ? lastId : undefined}
           display="grid"
           gridTemplateColumns={SET_ROW_COLUMNS}
-          columnGap="2"
+          columnGap={SET_ROW_GAP}
           alignItems="center"
           w="full"
           minH="48px"
@@ -192,7 +202,7 @@ export function SetRow({
     <Grid
       as="li"
       templateColumns={SET_ROW_COLUMNS}
-      columnGap="2"
+      columnGap={SET_ROW_GAP}
       alignItems="center"
       minH="48px"
       fontFamily="heading"

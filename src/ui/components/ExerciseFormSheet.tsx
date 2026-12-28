@@ -19,7 +19,8 @@ import { EQUIPMENT_VALUES, MUSCLE_VALUES } from '../../domain/exercises/types';
 import { EXERCISE_NAME_MAX } from '../../domain/keys';
 import { equipmentLabel, exercisesCopy, muscleLabel } from '../copy/exercises';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
+import { SheetBody, SheetFooter } from './SheetLayout';
 
 const LOAD_TYPES = ['external', 'bodyweight'] as const;
 type EditableExercise = Pick<Exercise, 'id' | 'name' | 'equipment' | 'primaryMuscle' | 'loadType'>;
@@ -141,150 +142,147 @@ function ExerciseForm({ mode, backLabel }: { mode: FormMode; backLabel: string }
     exercise?.loadType === 'assisted' ? ([...LOAD_TYPES, 'assisted'] as const) : LOAD_TYPES;
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-    >
-      <Drawer.Title asChild>
-        <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-          {exercise ? exercisesCopy.edit.title : exercisesCopy.create.title}
-        </Heading>
-      </Drawer.Title>
+    <>
+      <SheetBody>
+        <Drawer.Title asChild>
+          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+            {exercise ? exercisesCopy.edit.title : exercisesCopy.create.title}
+          </Heading>
+        </Drawer.Title>
 
-      <Field.Root invalid={nameError !== null}>
-        <Field.Label fontSize="13px" color="fg.muted">
-          {exercisesCopy.create.name}
-        </Field.Label>
-        <Input
-          value={name}
-          maxLength={EXERCISE_NAME_MAX}
-          onChange={(event) => {
-            setName(event.currentTarget.value);
-            setError(null);
-          }}
-          h="14"
-          px="4"
-          fontSize="16px"
-          borderRadius="2xl"
-          bg="bg"
-          autoComplete="off"
-        />
-        <Field.ErrorText>{nameError}</Field.ErrorText>
-      </Field.Root>
-
-      <Field.Root>
-        <Field.Label fontSize="13px" color="fg.muted">
-          {exercisesCopy.create.equipment}
-        </Field.Label>
-        <NativeSelect.Root>
-          <NativeSelect.Field
-            value={equipment ?? ''}
-            onChange={(event) => onEquipment(event.currentTarget.value)}
+        <Field.Root invalid={nameError !== null}>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {exercisesCopy.create.name}
+          </Field.Label>
+          <Input
+            value={name}
+            maxLength={EXERCISE_NAME_MAX}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+              setError(null);
+            }}
             h="14"
+            px="4"
             fontSize="16px"
             borderRadius="2xl"
             bg="bg"
-          >
-            {legacyEquipment ? (
-              <option value={exercise.equipment ?? ''}>{equipmentLabel(exercise.equipment)}</option>
-            ) : null}
-            {EQUIPMENT_VALUES.map((value) => (
-              <option key={value} value={value}>
-                {equipmentLabel(value)}
-              </option>
-            ))}
-          </NativeSelect.Field>
-          <NativeSelect.Indicator />
-        </NativeSelect.Root>
-      </Field.Root>
+            autoComplete="off"
+          />
+          <Field.ErrorText>{nameError}</Field.ErrorText>
+        </Field.Root>
 
-      <Field.Root>
-        <Field.Label fontSize="13px" color="fg.muted">
-          {exercisesCopy.create.muscle}
-        </Field.Label>
-        <NativeSelect.Root>
-          <NativeSelect.Field
-            value={muscle}
-            onChange={(event) => setMuscle(event.currentTarget.value)}
-            h="14"
-            fontSize="16px"
-            borderRadius="2xl"
-            bg="bg"
-          >
-            {legacyMuscle ? (
-              <option value={exercise.primaryMuscle}>{muscleLabel(exercise.primaryMuscle)}</option>
-            ) : null}
-            {MUSCLE_VALUES.map((value) => (
-              <option key={value} value={value}>
-                {muscleLabel(value)}
-              </option>
-            ))}
-          </NativeSelect.Field>
-          <NativeSelect.Indicator />
-        </NativeSelect.Root>
-      </Field.Root>
+        <Field.Root>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {exercisesCopy.create.equipment}
+          </Field.Label>
+          <NativeSelect.Root>
+            <NativeSelect.Field
+              value={equipment ?? ''}
+              onChange={(event) => onEquipment(event.currentTarget.value)}
+              h="14"
+              fontSize="16px"
+              borderRadius="2xl"
+              bg="bg"
+            >
+              {legacyEquipment ? (
+                <option value={exercise.equipment ?? ''}>
+                  {equipmentLabel(exercise.equipment)}
+                </option>
+              ) : null}
+              {EQUIPMENT_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {equipmentLabel(value)}
+                </option>
+              ))}
+            </NativeSelect.Field>
+            <NativeSelect.Indicator />
+          </NativeSelect.Root>
+        </Field.Root>
 
-      <Stack gap="2">
-        <Text fontSize="13px" color="fg.muted">
-          {exercisesCopy.create.loadType}
-        </Text>
-        <SegmentGroup.Root
-          value={loadType}
-          onValueChange={(details) => {
-            if (!details.value) return;
-            setLoadTouched(true);
-            setLoadType(details.value as Exercise['loadType']);
-          }}
-          aria-label={exercisesCopy.create.loadType}
-          display="flex"
-          w="full"
-          size="lg"
-        >
-          <SegmentGroup.Indicator />
-          {loadTypes.map((value) => (
-            <SegmentGroup.Item key={value} value={value} flex="1" h="12" cursor="pointer">
-              <SegmentGroup.ItemText fontSize="16px">
-                {value === 'assisted' ? exercisesCopy.edit.assisted : exercisesCopy.create[value]}
-              </SegmentGroup.ItemText>
-              <SegmentGroup.ItemHiddenInput />
-            </SegmentGroup.Item>
-          ))}
-        </SegmentGroup.Root>
-        {loadType === 'bodyweight' ? (
+        <Field.Root>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {exercisesCopy.create.muscle}
+          </Field.Label>
+          <NativeSelect.Root>
+            <NativeSelect.Field
+              value={muscle}
+              onChange={(event) => setMuscle(event.currentTarget.value)}
+              h="14"
+              fontSize="16px"
+              borderRadius="2xl"
+              bg="bg"
+            >
+              {legacyMuscle ? (
+                <option value={exercise.primaryMuscle}>
+                  {muscleLabel(exercise.primaryMuscle)}
+                </option>
+              ) : null}
+              {MUSCLE_VALUES.map((value) => (
+                <option key={value} value={value}>
+                  {muscleLabel(value)}
+                </option>
+              ))}
+            </NativeSelect.Field>
+            <NativeSelect.Indicator />
+          </NativeSelect.Root>
+        </Field.Root>
+
+        <Stack gap="2">
           <Text fontSize="13px" color="fg.muted">
-            {exercisesCopy.create.bodyweightHelper}
+            {exercisesCopy.create.loadType}
+          </Text>
+          <SegmentGroup.Root
+            value={loadType}
+            onValueChange={(details) => {
+              if (!details.value) return;
+              setLoadTouched(true);
+              setLoadType(details.value as Exercise['loadType']);
+            }}
+            aria-label={exercisesCopy.create.loadType}
+            display="flex"
+            w="full"
+            size="lg"
+          >
+            <SegmentGroup.Indicator />
+            {loadTypes.map((value) => (
+              <SegmentGroup.Item key={value} value={value} flex="1" h="12" px="1" cursor="pointer">
+                <SegmentGroup.ItemText fontSize="16px" whiteSpace="nowrap">
+                  {value === 'assisted' ? exercisesCopy.edit.assisted : exercisesCopy.create[value]}
+                </SegmentGroup.ItemText>
+                <SegmentGroup.ItemHiddenInput />
+              </SegmentGroup.Item>
+            ))}
+          </SegmentGroup.Root>
+          {loadType === 'bodyweight' ? (
+            <Text fontSize="13px" color="fg.muted">
+              {exercisesCopy.create.bodyweightHelper}
+            </Text>
+          ) : null}
+        </Stack>
+      </SheetBody>
+      <SheetFooter>
+        {error === 'failed' ? (
+          <Text mb="4" role="alert" fontSize="14px" color="danger.fg">
+            {exercisesCopy.create.failed}
           </Text>
         ) : null}
-      </Stack>
-
-      {error === 'failed' ? (
-        <Text role="alert" fontSize="14px" color="danger.fg">
-          {exercisesCopy.create.failed}
-        </Text>
-      ) : null}
-
-      <Flex gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button type="button" variant="outline" h="14" px="6">
-            {backLabel}
+        <Flex {...actionRow}>
+          <Drawer.CloseTrigger asChild position="static">
+            <Button type="button" variant="outline" {...sheetCloseAction}>
+              {backLabel}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            type="button"
+            colorPalette="accent"
+            {...sheetPrimaryAction}
+            disabled={busy}
+            onClick={() => void submit()}
+          >
+            {exercise ? exercisesCopy.edit.submit : exercisesCopy.create.submit}
           </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          type="button"
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          disabled={busy}
-          onClick={() => void submit()}
-        >
-          {exercise ? exercisesCopy.edit.submit : exercisesCopy.create.submit}
-        </Button>
-      </Flex>
-    </Drawer.Body>
+        </Flex>
+      </SheetFooter>
+    </>
   );
 }

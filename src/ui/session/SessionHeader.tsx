@@ -25,6 +25,7 @@ import { sessionCopy } from '../copy/session';
 import { settingsCopy } from '../copy/settings';
 import { useBackClose } from '../hooks/useBackClose';
 import { useNow } from '../hooks/useNow';
+import { headerActions, headerButton, headerTitleMinW } from '../theme/actions';
 import { insetTop } from '../theme/insets';
 import { FinishSheet, useOfferedChanges } from './FinishSheet';
 import { ReorderSheet } from './ReorderSheet';
@@ -127,8 +128,8 @@ export function SessionHeader({ view }: { view: SessionView }) {
 
   return (
     <Box as="header" px="4" pt={insetTop} pb="2">
-      <Flex align="center" gap="2">
-        <Box flex="1" minW="0">
+      <Flex align="center" gap="2" wrap="wrap">
+        <Box flex="1" minW={headerTitleMinW}>
           <Heading
             as="h1"
             fontFamily="heading"
@@ -146,39 +147,55 @@ export function SessionHeader({ view }: { view: SessionView }) {
             {sessionCopy.header.hardSets(hardSets)}
           </Text>
         </Box>
-        <Button
-          type="button"
-          variant="outline"
-          colorPalette="gray"
-          size="xl"
-          flexShrink="0"
-          onClick={() => setDialog(offered === 'none' ? 'finish' : 'sheet')}
-        >
-          {sessionCopy.header.finish}
-        </Button>
-        <Menu.Root
-          open={menuOpen}
-          onOpenChange={(details) => setMenuOpen(details.open)}
-          positioning={{ placement: 'bottom-end' }}
-        >
-          <Menu.Trigger asChild>
-            <IconButton
-              type="button"
-              variant="ghost"
-              boxSize="12"
-              borderRadius="full"
-              flexShrink="0"
-              aria-label={sessionCopy.header.menu}
-            >
-              <MoreIcon />
-            </IconButton>
-          </Menu.Trigger>
-          <Portal>
-            <Menu.Positioner>
-              <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
-                {view.cards.length >= 2 ? (
+        <Flex {...headerActions}>
+          <Button
+            type="button"
+            variant="outline"
+            colorPalette="gray"
+            size="xl"
+            {...headerButton}
+            onClick={() => setDialog(offered === 'none' ? 'finish' : 'sheet')}
+          >
+            {sessionCopy.header.finish}
+          </Button>
+          <Menu.Root
+            open={menuOpen}
+            onOpenChange={(details) => setMenuOpen(details.open)}
+            positioning={{ placement: 'bottom-end' }}
+          >
+            <Menu.Trigger asChild>
+              <IconButton
+                type="button"
+                variant="ghost"
+                boxSize="12"
+                borderRadius="full"
+                flexShrink="0"
+                aria-label={sessionCopy.header.menu}
+              >
+                <MoreIcon />
+              </IconButton>
+            </Menu.Trigger>
+            <Portal>
+              <Menu.Positioner>
+                <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                  {view.cards.length >= 2 ? (
+                    <Menu.Item
+                      value="reorder"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setDialog('reorder');
+                      }}
+                    >
+                      {sessionCopy.reorder.menuItem}
+                    </Menu.Item>
+                  ) : null}
                   <Menu.Item
-                    value="reorder"
+                    value="label"
                     minH="12"
                     px="4"
                     fontSize="16px"
@@ -186,63 +203,51 @@ export function SessionHeader({ view }: { view: SessionView }) {
                     cursor="pointer"
                     onSelect={() => {
                       setMenuOpen(false);
-                      setDialog('reorder');
+                      setDialog('label');
                     }}
                   >
-                    {sessionCopy.reorder.menuItem}
+                    {view.session.label === ''
+                      ? sessionCopy.header.addLabel
+                      : sessionCopy.header.changeLabel}
                   </Menu.Item>
-                ) : null}
-                <Menu.Item
-                  value="label"
-                  minH="12"
-                  px="4"
-                  fontSize="16px"
-                  fontWeight="semibold"
-                  cursor="pointer"
-                  onSelect={() => {
-                    setMenuOpen(false);
-                    setDialog('label');
-                  }}
-                >
-                  {view.session.label === ''
-                    ? sessionCopy.header.addLabel
-                    : sessionCopy.header.changeLabel}
-                </Menu.Item>
-                <Menu.CheckboxItem
-                  value="keepAwake"
-                  checked={keepAwake}
-                  onCheckedChange={(checked) => void setKeepAwake(checked)}
-                  minH="12"
-                  px="4"
-                  fontSize="16px"
-                  fontWeight="semibold"
-                  cursor="pointer"
-                >
-                  <Menu.ItemIndicator color="fg">
-                    <CheckIcon />
-                  </Menu.ItemIndicator>
-                  {settingsCopy.session.menuKeepAwake}
-                </Menu.CheckboxItem>
-                <Menu.Separator />
-                <Menu.Item
-                  value="discard"
-                  minH="12"
-                  px="4"
-                  fontSize="16px"
-                  fontWeight="semibold"
-                  color="danger.fg"
-                  cursor="pointer"
-                  onSelect={() => {
-                    setMenuOpen(false);
-                    setDialog('discard');
-                  }}
-                >
-                  {sessionCopy.header.discard}
-                </Menu.Item>
-              </Menu.Content>
-            </Menu.Positioner>
-          </Portal>
-        </Menu.Root>
+                  <Menu.CheckboxItem
+                    value="keepAwake"
+                    checked={keepAwake}
+                    onCheckedChange={(checked) => void setKeepAwake(checked)}
+                    minH="12"
+                    // The check mark sits in the start padding.
+                    ps="10"
+                    pe="4"
+                    fontSize="16px"
+                    fontWeight="semibold"
+                    cursor="pointer"
+                  >
+                    <Menu.ItemIndicator color="fg">
+                      <CheckIcon />
+                    </Menu.ItemIndicator>
+                    {settingsCopy.session.menuKeepAwake}
+                  </Menu.CheckboxItem>
+                  <Menu.Separator />
+                  <Menu.Item
+                    value="discard"
+                    minH="12"
+                    px="4"
+                    fontSize="16px"
+                    fontWeight="semibold"
+                    color="danger.fg"
+                    cursor="pointer"
+                    onSelect={() => {
+                      setMenuOpen(false);
+                      setDialog('discard');
+                    }}
+                  >
+                    {sessionCopy.header.discard}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Positioner>
+            </Portal>
+          </Menu.Root>
+        </Flex>
       </Flex>
       <ReorderSheet open={dialog === 'reorder'} view={view} onClose={closeDialog} />
       <SessionLabelSheet open={dialog === 'label'} session={view.session} onClose={closeDialog} />
