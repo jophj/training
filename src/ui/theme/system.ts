@@ -104,6 +104,16 @@ const config = defineConfig({
           },
         },
       },
+      // Segmented controls: the default marks the selected segment only with a background one step
+      // from the track (#2A2D32 on #24272B), which cannot be told apart on a phone. Same marking as
+      // the Stats range control: muted text for the rest, full text and a border for the selected.
+      segmentGroup: {
+        slots: [],
+        base: {
+          item: { color: 'fg.muted', _checked: { color: 'fg' } },
+          indicator: { borderWidth: '1px', borderColor: 'border.emphasized' },
+        },
+      },
     },
   },
   globalCss: {
@@ -115,7 +125,9 @@ const config = defineConfig({
       color: 'fg',
       fontVariantNumeric: 'tabular-nums',
       // Font smoothing is already antialiased by Chakra's preflight on html.
-      minHeight: '100vh',
+      // dvh, not vh: with the browser toolbar visible 100vh is taller than the screen, and the
+      // extra document height lets a swipe push the bottom bar up from the screen edge.
+      minHeight: '100dvh',
     },
   },
 });

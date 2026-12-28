@@ -36,6 +36,7 @@ import { SessionStats } from '../history/SessionStats';
 import { useBackClose } from '../hooks/useBackClose';
 import { useLeave } from '../hooks/useTrackedHashLocation';
 import { exerciseHistoryPath } from '../stats/routes';
+import { headerActions } from '../theme/actions';
 import { insetBottom, insetTop } from '../theme/insets';
 
 /** A neutral screen for a session that was deleted or never existed. */
@@ -192,7 +193,7 @@ function DetailBody({ data }: { data: FinishedData }) {
   return (
     <Flex direction="column" h="100dvh">
       <Box as="header" pt={insetTop} px="4" pb="2">
-        <Flex align="center" gap="2">
+        <Flex align="center" gap="2" wrap="wrap">
           <IconButton
             type="button"
             variant="ghost"
@@ -223,48 +224,64 @@ function DetailBody({ data }: { data: FinishedData }) {
               )}
             </Text>
           </Box>
-          {editing ? (
-            <Button
-              type="button"
-              colorPalette="gray"
-              variant="subtle"
-              h="12"
-              px="4"
-              fontSize="16px"
-              fontWeight="semibold"
-              flexShrink="0"
-              aria-label={recapCopy.doneEditing}
-              ref={doneButton}
-              onClick={leaveEditMode}
-            >
-              {recapCopy.done}
-            </Button>
-          ) : null}
-          <Menu.Root
-            open={menuOpen}
-            onOpenChange={(details) => setMenuOpen(details.open)}
-            positioning={{ placement: 'bottom-end' }}
-          >
-            <Menu.Trigger asChild>
-              <IconButton
+          <Flex {...headerActions}>
+            {editing ? (
+              <Button
                 type="button"
-                variant="ghost"
-                boxSize="12"
-                borderRadius="full"
+                colorPalette="gray"
+                variant="subtle"
+                h="12"
+                px="4"
+                fontSize="16px"
+                fontWeight="semibold"
                 flexShrink="0"
-                color="fg.muted"
-                aria-label={historyCopy.detail.menu}
-                ref={menuTrigger}
+                aria-label={recapCopy.doneEditing}
+                ref={doneButton}
+                onClick={leaveEditMode}
               >
-                <MoreIcon />
-              </IconButton>
-            </Menu.Trigger>
-            <Portal>
-              <Menu.Positioner>
-                <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
-                  {editing ? null : (
+                {recapCopy.done}
+              </Button>
+            ) : null}
+            <Menu.Root
+              open={menuOpen}
+              onOpenChange={(details) => setMenuOpen(details.open)}
+              positioning={{ placement: 'bottom-end' }}
+            >
+              <Menu.Trigger asChild>
+                <IconButton
+                  type="button"
+                  variant="ghost"
+                  boxSize="12"
+                  borderRadius="full"
+                  flexShrink="0"
+                  color="fg.muted"
+                  aria-label={historyCopy.detail.menu}
+                  ref={menuTrigger}
+                >
+                  <MoreIcon />
+                </IconButton>
+              </Menu.Trigger>
+              <Portal>
+                <Menu.Positioner>
+                  <Menu.Content bg="bg.panel" borderRadius="2xl" minW="48">
+                    {editing ? null : (
+                      <Menu.Item
+                        value="edit-session"
+                        minH="12"
+                        px="4"
+                        fontSize="16px"
+                        fontWeight="semibold"
+                        cursor="pointer"
+                        onSelect={() => {
+                          setMenuOpen(false);
+                          enterEditMode();
+                        }}
+                      >
+                        {recapCopy.menu.editSession}
+                      </Menu.Item>
+                    )}
                     <Menu.Item
-                      value="edit-session"
+                      value="rename-label"
                       minH="12"
                       px="4"
                       fontSize="16px"
@@ -272,61 +289,47 @@ function DetailBody({ data }: { data: FinishedData }) {
                       cursor="pointer"
                       onSelect={() => {
                         setMenuOpen(false);
-                        enterEditMode();
+                        setRenameOpen(true);
                       }}
                     >
-                      {recapCopy.menu.editSession}
+                      {historyCopy.menu.renameLabel}
                     </Menu.Item>
-                  )}
-                  <Menu.Item
-                    value="rename-label"
-                    minH="12"
-                    px="4"
-                    fontSize="16px"
-                    fontWeight="semibold"
-                    cursor="pointer"
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setRenameOpen(true);
-                    }}
-                  >
-                    {historyCopy.menu.renameLabel}
-                  </Menu.Item>
-                  <Menu.Item
-                    value="save-as-workout"
-                    minH="12"
-                    px="4"
-                    fontSize="16px"
-                    fontWeight="semibold"
-                    cursor="pointer"
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setSaveAsOpen(true);
-                    }}
-                  >
-                    {historyCopy.menu.saveAsWorkout}
-                  </Menu.Item>
-                  <Menu.Separator />
-                  <Menu.Item
-                    value="delete-session"
-                    minH="12"
-                    px="4"
-                    fontSize="16px"
-                    fontWeight="semibold"
-                    color="danger.fg"
-                    cursor="pointer"
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setDeleteError(null);
-                      setDeleteOpen(true);
-                    }}
-                  >
-                    {historyCopy.detail.deleteSession}
-                  </Menu.Item>
-                </Menu.Content>
-              </Menu.Positioner>
-            </Portal>
-          </Menu.Root>
+                    <Menu.Item
+                      value="save-as-workout"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setSaveAsOpen(true);
+                      }}
+                    >
+                      {historyCopy.menu.saveAsWorkout}
+                    </Menu.Item>
+                    <Menu.Separator />
+                    <Menu.Item
+                      value="delete-session"
+                      minH="12"
+                      px="4"
+                      fontSize="16px"
+                      fontWeight="semibold"
+                      color="danger.fg"
+                      cursor="pointer"
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setDeleteError(null);
+                        setDeleteOpen(true);
+                      }}
+                    >
+                      {historyCopy.detail.deleteSession}
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Portal>
+            </Menu.Root>
+          </Flex>
         </Flex>
       </Box>
 

@@ -47,6 +47,11 @@ function isActive(tab: Tab, location: string): boolean {
   return tab.paths.includes(location);
 }
 
+/** The path of the tab the location belongs to. */
+export function activeTabPath(location: string): string {
+  return TABS.find((tab) => isActive(tab, location))?.path ?? '/';
+}
+
 export function BottomNav() {
   const [location] = useLocation();
 
@@ -73,7 +78,8 @@ export function BottomNav() {
             alignItems="center"
             justifyContent="center"
             gap="1"
-            minH="12"
+            // px, like the bar: a rem minimum outgrows the 64px bar with enlarged text.
+            minH="48px"
             fontSize="12px"
             fontWeight="semibold"
             color="fg.muted"

@@ -2,6 +2,7 @@ import {
   Box,
   Button,
   Drawer,
+  Flex,
   Heading,
   HStack,
   IconButton,
@@ -25,9 +26,10 @@ import {
 } from '../../db/settingsRepo';
 import { formatRir } from '../../domain/units';
 import { MinusIcon, PlusIcon } from '../components/icons';
+import { SheetBody, SheetFooter } from '../components/SheetLayout';
 import { settingsCopy } from '../copy/settings';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
 
 export interface StatsSettingSheetProps {
   open: boolean;
@@ -179,84 +181,77 @@ function StepperForm({
   }
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-    >
-      <Drawer.Title asChild>
-        <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-          {config.title}
-        </Heading>
-      </Drawer.Title>
+    <>
+      <SheetBody>
+        <Drawer.Title asChild>
+          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+            {config.title}
+          </Heading>
+        </Drawer.Title>
 
-      <HStack justify="center" gap="4">
-        <IconButton
-          type="button"
-          colorPalette="gray"
-          variant="subtle"
-          boxSize="12"
-          borderRadius="full"
-          aria-label={config.lower}
-          disabled={draft <= config.min}
-          onClick={() => step(-1)}
-        >
-          <MinusIcon />
-        </IconButton>
-        <Box minW="24" textAlign="center">
-          <Text fontFamily="heading" fontSize="34px" fontWeight="semibold" lineHeight="1.1">
-            {config.text(draft)}
-          </Text>
-          <Text fontSize="16px" color="fg.muted">
-            {config.caption}
-          </Text>
-          <VisuallyHidden aria-live="polite">{config.valueAnnouncement(draft)}</VisuallyHidden>
-        </Box>
-        <IconButton
-          type="button"
-          colorPalette="gray"
-          variant="subtle"
-          boxSize="12"
-          borderRadius="full"
-          aria-label={config.raise}
-          disabled={draft >= config.max}
-          onClick={() => step(1)}
-        >
-          <PlusIcon />
-        </IconButton>
-      </HStack>
+        <HStack justify="center" gap="4">
+          <IconButton
+            type="button"
+            colorPalette="gray"
+            variant="subtle"
+            boxSize="12"
+            borderRadius="full"
+            aria-label={config.lower}
+            disabled={draft <= config.min}
+            onClick={() => step(-1)}
+          >
+            <MinusIcon />
+          </IconButton>
+          <Box minW="24" textAlign="center">
+            <Text fontFamily="heading" fontSize="34px" fontWeight="semibold" lineHeight="1.1">
+              {config.text(draft)}
+            </Text>
+            <Text fontSize="16px" color="fg.muted">
+              {config.caption}
+            </Text>
+            <VisuallyHidden aria-live="polite">{config.valueAnnouncement(draft)}</VisuallyHidden>
+          </Box>
+          <IconButton
+            type="button"
+            colorPalette="gray"
+            variant="subtle"
+            boxSize="12"
+            borderRadius="full"
+            aria-label={config.raise}
+            disabled={draft >= config.max}
+            onClick={() => step(1)}
+          >
+            <PlusIcon />
+          </IconButton>
+        </HStack>
 
-      <Text fontSize="13px" color="fg.muted">
-        {config.helper}
-      </Text>
-
-      {failed ? (
-        <Text role="alert" fontSize="13px" color="danger.fg">
-          {config.failed}
+        <Text fontSize="13px" color="fg.muted">
+          {config.helper}
         </Text>
-      ) : null}
-
-      <HStack gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button type="button" variant="outline" h="14" px="6">
-            {config.close}
+      </SheetBody>
+      <SheetFooter>
+        {failed ? (
+          <Text mb="4" role="alert" fontSize="13px" color="danger.fg">
+            {config.failed}
+          </Text>
+        ) : null}
+        <Flex {...actionRow}>
+          <Drawer.CloseTrigger asChild position="static">
+            <Button type="button" variant="outline" {...sheetCloseAction}>
+              {config.close}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            type="button"
+            colorPalette="accent"
+            {...sheetPrimaryAction}
+            disabled={busy}
+            onClick={() => void submit()}
+          >
+            {config.save}
           </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          type="button"
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          disabled={busy}
-          onClick={() => void submit()}
-        >
-          {config.save}
-        </Button>
-      </HStack>
-    </Drawer.Body>
+        </Flex>
+      </SheetFooter>
+    </>
   );
 }

@@ -88,7 +88,7 @@ function E1rmRow({ lift, first }: E1rmRowProps) {
         >
           {formatTenths(latestTenths)}
         </Text>
-        <Text gridColumn="1 / span 2" gridRow="2" fontSize="13px" color="fg.muted">
+        <Text gridColumn="1" gridRow="2" fontSize="13px" color="fg.muted">
           {bestText}
         </Text>
         <Text

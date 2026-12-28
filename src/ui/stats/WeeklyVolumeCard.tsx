@@ -84,7 +84,14 @@ export function WeeklyVolumeCard({ figures, range, today }: WeeklyVolumeCardProp
                 <Text as="span" fontSize="16px" fontWeight="semibold" color="fg">
                   {formatSignedPercent(figures.changePct)}
                 </Text>
-                <Text as="span" fontSize="16px" fontWeight="normal" color="fg.muted">
+                {/* pre keeps the space the copy starts with: a flex item drops it otherwise. */}
+                <Text
+                  as="span"
+                  fontSize="16px"
+                  fontWeight="normal"
+                  color="fg.muted"
+                  whiteSpace="pre"
+                >
                   {copy.vsAvg(statsCopy.range.short[range])}
                 </Text>
               </HStack>

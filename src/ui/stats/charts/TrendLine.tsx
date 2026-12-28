@@ -16,6 +16,38 @@ const Svg = chakra('svg');
 const Path = chakra('path');
 const Circle = chakra('circle');
 
+/**
+ * A dot of radius 3 in screen pixels. The charts stretch their viewBox to the card width, which
+ * turns a circle of radius 3 into an ellipse; a stroke with `non-scaling-stroke` keeps its shape,
+ * so the dot is the stroke of a circle with next to no radius. A clipped value is a hollow dot.
+ */
+function Dot({ cx, cy, clipped = false }: { cx: number; cy: number; clipped?: boolean }) {
+  return (
+    <>
+      <Circle
+        cx={cx}
+        cy={cy}
+        r="0.01"
+        fill="none"
+        stroke="fg"
+        strokeWidth={clipped ? '8' : '6'}
+        vectorEffect="non-scaling-stroke"
+        data-clipped={clipped ? 'true' : undefined}
+      />
+      {clipped ? (
+        <Path
+          d={`M ${cx} ${cy} h 0`}
+          fill="none"
+          stroke="bg.panel"
+          strokeWidth="4"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** Width of the y-axis column (D-23) and the 8px gap (`gap="2"`) between it and the plot. */
 const AXIS_WIDTH = '40px';
 const AXIS_OFFSET = 'calc(40px + 8px)';
@@ -95,6 +127,8 @@ function E1rmTrend({ points, name, tableCaption, tableRows }: E1rmTrendLineProps
           preserveAspectRatio="none"
           flex="1"
           minW="0"
+          // The dots of the first and last point stand half outside the plot.
+          overflow="visible"
           h={`${TREND_HEIGHT}px`}
           role="img"
           aria-label={name}
@@ -109,7 +143,7 @@ function E1rmTrend({ points, name, tableCaption, tableRows }: E1rmTrendLineProps
           />
           {drawn.map((dot, position) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: dots are positional; same-day points can share cx and cy
-            <Circle key={position} cx={dot.cx} cy={dot.cy} r="3" fill="fg" />
+            <Dot key={position} cx={dot.cx} cy={dot.cy} />
           ))}
         </Svg>
       </HStack>
@@ -188,6 +222,7 @@ function RirTrend({
           preserveAspectRatio="none"
           flex="1"
           minW="0"
+          overflow="visible"
           h={`${RIR_HEIGHT}px`}
           role="img"
           aria-label={name}
@@ -210,25 +245,10 @@ function RirTrend({
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
-          {drawn.map((dot, position) =>
-            dot.clipped ? (
-              <Circle
-                // biome-ignore lint/suspicious/noArrayIndexKey: dots are positional; same-day points can share cx and cy
-                key={position}
-                cx={dot.cx}
-                cy={dot.cy}
-                r="3"
-                fill="bg.panel"
-                stroke="fg"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-                data-clipped="true"
-              />
-            ) : (
-              // biome-ignore lint/suspicious/noArrayIndexKey: dots are positional; same-day points can share cx and cy
-              <Circle key={position} cx={dot.cx} cy={dot.cy} r="3" fill="fg" />
-            ),
-          )}
+          {drawn.map((dot, position) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: dots are positional; same-day points can share cx and cy
+            <Dot key={position} cx={dot.cx} cy={dot.cy} clipped={dot.clipped} />
+          ))}
         </Svg>
       </HStack>
       <VisuallyHidden asChild>

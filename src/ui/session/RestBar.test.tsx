@@ -379,7 +379,8 @@ describe('Rest bar in the live session (LOG-05)', () => {
     render(<App />);
     await screen.findByRole('region', { name: restCopy.region });
     const main = document.querySelector('main') as HTMLElement;
-    const root = main.parentElement as HTMLElement;
+    // The volume card and the list share a wrapper inside the screen root.
+    const root = main.parentElement?.parentElement as HTMLElement;
 
     expect(root.style.getPropertyValue('--session-sticky-bottom')).toBe('16px');
     expect(getComputedStyle(main).paddingBottom).not.toContain('safe-area-inset-bottom');

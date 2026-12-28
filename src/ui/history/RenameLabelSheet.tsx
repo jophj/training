@@ -17,11 +17,12 @@ import { renameSessionLabel } from '../../app/commands/historyEdit';
 import { db, type Session } from '../../db/schema';
 import { recentLabels } from '../../db/sessionRepo';
 import { cleanLabel, LABEL_MAX, normalizeKey } from '../../domain/keys';
+import { SheetBody, SheetFooter } from '../components/SheetLayout';
 import { historyCopy } from '../copy/history';
 import { sessionCopy } from '../copy/session';
 import { workoutsCopy } from '../copy/workouts';
 import { useBackClose } from '../hooks/useBackClose';
-import { insetBottom } from '../theme/insets';
+import { actionRow, sheetCloseAction, sheetPrimaryAction } from '../theme/actions';
 
 const NO_LABELS: string[] = [];
 
@@ -135,103 +136,96 @@ function RenameBody({ session, input, onClose, onRenamed }: BodyProps) {
   }
 
   return (
-    <Drawer.Body
-      display="flex"
-      flexDirection="column"
-      gap="4"
-      px="4"
-      pt="5"
-      pb={`max(${insetBottom}, 24px)`}
-      overflow="visible"
-    >
-      <Drawer.Title asChild>
-        <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
-          {historyCopy.rename.title}
-        </Heading>
-      </Drawer.Title>
-      <Field.Root invalid={labelError}>
-        <Field.Label fontSize="13px" color="fg.muted">
-          {workoutsCopy.editor.labelLabel}
-        </Field.Label>
-        <Input
-          ref={input}
-          value={label}
-          maxLength={LABEL_MAX}
-          onChange={(event) => setLabel(event.currentTarget.value)}
-          onBlur={() => setLabel((current) => current.trim().replace(/\s+/g, ' '))}
-          h="14"
-          px="4"
-          fontSize="16px"
-          borderRadius="2xl"
-          bg="bg.muted"
-          autoComplete="off"
-        />
-        <Field.HelperText fontSize="13px" color="fg.muted">
-          {workoutsCopy.editor.labelHelper}
-        </Field.HelperText>
-        <Field.ErrorText>{sessionCopy.start.labelRequired}</Field.ErrorText>
-      </Field.Root>
-      {recent.length === 0 ? null : (
-        <Stack gap="2">
-          <Text fontSize="13px" color="fg.muted">
-            {workoutsCopy.editor.recentLabels}
+    <>
+      <SheetBody>
+        <Drawer.Title asChild>
+          <Heading as="h2" fontFamily="heading" fontSize="20px" fontWeight="semibold">
+            {historyCopy.rename.title}
+          </Heading>
+        </Drawer.Title>
+        <Field.Root invalid={labelError}>
+          <Field.Label fontSize="13px" color="fg.muted">
+            {workoutsCopy.editor.labelLabel}
+          </Field.Label>
+          <Input
+            ref={input}
+            value={label}
+            maxLength={LABEL_MAX}
+            onChange={(event) => setLabel(event.currentTarget.value)}
+            onBlur={() => setLabel((current) => current.trim().replace(/\s+/g, ' '))}
+            h="14"
+            px="4"
+            fontSize="16px"
+            borderRadius="2xl"
+            bg="bg.muted"
+            autoComplete="off"
+          />
+          <Field.HelperText fontSize="13px" color="fg.muted">
+            {workoutsCopy.editor.labelHelper}
+          </Field.HelperText>
+          <Field.ErrorText>{sessionCopy.start.labelRequired}</Field.ErrorText>
+        </Field.Root>
+        {recent.length === 0 ? null : (
+          <Stack gap="2">
+            <Text fontSize="13px" color="fg.muted">
+              {workoutsCopy.editor.recentLabels}
+            </Text>
+            <Flex gap="2" overflowX="auto" touchAction="pan-x" pb="1">
+              {recent.map((recentLabel) => {
+                const selected = normalizeKey(recentLabel) === currentKey;
+                return (
+                  <chakra.button
+                    key={recentLabel}
+                    type="button"
+                    onClick={() => {
+                      setLabel(recentLabel);
+                      setLabelError(false);
+                    }}
+                    aria-pressed={selected}
+                    flexShrink="0"
+                    h="12"
+                    px="4"
+                    borderRadius="full"
+                    borderWidth="1px"
+                    borderColor={selected ? 'border.emphasized' : 'border'}
+                    bg={selected ? 'bg.muted' : 'bg.panel'}
+                    fontSize="16px"
+                    fontWeight={selected ? 'semibold' : 'normal'}
+                    cursor="pointer"
+                    touchAction="manipulation"
+                    whiteSpace="nowrap"
+                  >
+                    {recentLabel}
+                  </chakra.button>
+                );
+              })}
+            </Flex>
+          </Stack>
+        )}
+      </SheetBody>
+      <SheetFooter>
+        {failed ? (
+          <Text mb="4" fontSize="13px" color="danger.fg" role="alert">
+            {historyCopy.rename.failed}
           </Text>
-          <Flex gap="2" overflowX="auto" touchAction="pan-x" pb="1">
-            {recent.map((recentLabel) => {
-              const selected = normalizeKey(recentLabel) === currentKey;
-              return (
-                <chakra.button
-                  key={recentLabel}
-                  type="button"
-                  onClick={() => {
-                    setLabel(recentLabel);
-                    setLabelError(false);
-                  }}
-                  aria-pressed={selected}
-                  flexShrink="0"
-                  h="12"
-                  px="4"
-                  borderRadius="full"
-                  borderWidth="1px"
-                  borderColor={selected ? 'border.emphasized' : 'border'}
-                  bg={selected ? 'bg.muted' : 'bg.panel'}
-                  fontSize="16px"
-                  fontWeight={selected ? 'semibold' : 'normal'}
-                  cursor="pointer"
-                  touchAction="manipulation"
-                  whiteSpace="nowrap"
-                >
-                  {recentLabel}
-                </chakra.button>
-              );
-            })}
-          </Flex>
-        </Stack>
-      )}
-      {failed ? (
-        <Text fontSize="13px" color="danger.fg" role="alert">
-          {historyCopy.rename.failed}
-        </Text>
-      ) : null}
-      <Flex gap="2">
-        <Drawer.CloseTrigger asChild position="static">
-          <Button variant="outline" h="14" px="6" flexShrink="0" whiteSpace="nowrap">
-            {historyCopy.editSet.close}
+        ) : null}
+        <Flex {...actionRow}>
+          <Drawer.CloseTrigger asChild position="static">
+            <Button variant="outline" {...sheetCloseAction}>
+              {historyCopy.editSet.close}
+            </Button>
+          </Drawer.CloseTrigger>
+          <Button
+            colorPalette="accent"
+            {...sheetPrimaryAction}
+            disabled={busy}
+            aria-busy={busy}
+            onClick={() => void onSave()}
+          >
+            {historyCopy.rename.save}
           </Button>
-        </Drawer.CloseTrigger>
-        <Button
-          colorPalette="accent"
-          h="14"
-          flex="1"
-          minW="0"
-          whiteSpace="nowrap"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => void onSave()}
-        >
-          {historyCopy.rename.save}
-        </Button>
-      </Flex>
-    </Drawer.Body>
+        </Flex>
+      </SheetFooter>
+    </>
   );
 }
