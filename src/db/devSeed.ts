@@ -1,7 +1,7 @@
 import { bundledExerciseId } from '../app/commands/seedExercises';
 import { newId } from '../domain/ids';
 import { cleanLabel, normalizeKey } from '../domain/keys';
-import { localDay } from '../domain/time';
+import { localDay, localDaysBetween } from '../domain/time';
 import type {
   Session,
   SessionExercise,
@@ -13,11 +13,13 @@ import type {
 import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 
 /**
- * Sample data for the dev server and for the demo build (__DEMO__, published at /training/demo/).
+ * Sample data for the dev server and for the __DEMO__ builds: the demo at /training/demo/ and the PR
+ * previews at /training/pr-<n>/.
  * main.tsx imports this module only behind `import.meta.env.DEV || __DEMO__`, so the standard PWA
  * and Android builds do not contain it, and scripts/check-pages-build.mjs fails the Pages build if
- * they do. It writes nothing unless the database holds no session, no template and no bodyweight
- * setting yet, so real data is never mixed with sample data. Reset with
+ * they do. It seeds only a database with no session, no template and no bodyweight setting yet, so
+ * real data is never mixed with sample data. On later starts it only moves the sample sessions
+ * forward in time (refreshSampleDates), so the samples never go stale. Reset with
  * indexedDB.deleteDatabase('training') on the dev server, or delete the demo release database.
  *
  * The console.error literal near the end of this file is the bundle marker that
@@ -101,7 +103,71 @@ function lastWeekday(from: Date, weekday: number): Date {
   return d;
 }
 
-export type DevSeedOutcome = { kind: 'seeded'; sessions: number } | { kind: 'skipped' };
+export type DevSeedOutcome =
+  | { kind: 'seeded' | 'refreshed'; sessions: number }
+  | { kind: 'skipped' };
+
+/** The `sampleData` meta row. */
+interface SampleData {
+  sessionIds: string[];
+  /** When the sample dates were last brought up to date. */
+  refreshedAt: number;
+}
+
+/** The same local time of day, `days` calendar days later. */
+function addDays(ms: number, days: number): number {
+  const d = new Date(ms);
+  d.setDate(d.getDate() + days);
+  return d.getTime();
+}
+
+/** Weekly repeats of `startedAt` that fell due after `since`, up to and including `nowMs`. */
+function weeksDue(startedAt: number, since: number, nowMs: number): number {
+  const repeat = (week: number) => addDays(startedAt, week * 7);
+  let week = Math.max(1, Math.floor(localDaysBetween(startedAt, since) / 7));
+  while (repeat(week) <= since) week++;
+  const first = week;
+  while (repeat(week) <= nowMs) week++;
+  return week - first;
+}
+
+/**
+ * Moves each sample session forward by the weeks that passed since the last refresh, so an old
+ * database shows workouts as recent as a new one. Only sessions created by the seed move, together
+ * with their sets. Edits to them, deletions and everything the user added are kept.
+ */
+async function refreshSampleDates(database: TrainingDb, nowMs: number): Promise<DevSeedOutcome> {
+  return database.transaction(
+    'rw',
+    [database.meta, database.sessions, database.sets],
+    async (): Promise<DevSeedOutcome> => {
+      const samples = (await database.meta.get('sampleData'))?.value as SampleData | undefined;
+      if (!samples || nowMs <= samples.refreshedAt) return { kind: 'skipped' };
+
+      let moved = 0;
+      for (const session of await database.sessions.bulkGet(samples.sessionIds)) {
+        if (!session) continue;
+        const days = 7 * weeksDue(session.startedAt, samples.refreshedAt, nowMs);
+        if (days === 0) continue;
+        const startedAt = addDays(session.startedAt, days);
+        await database.sessions.update(session.id, {
+          startedAt,
+          endedAt: session.endedAt === null ? null : addDays(session.endedAt, days),
+          localDate: localDay(new Date(startedAt)),
+        });
+        await database.sets
+          .where('sessionId')
+          .equals(session.id)
+          .modify((set) => {
+            set.loggedAt = addDays(set.loggedAt, days);
+          });
+        moved++;
+      }
+      await database.meta.put({ key: 'sampleData', value: { ...samples, refreshedAt: nowMs } });
+      return moved > 0 ? { kind: 'refreshed', sessions: moved } : { kind: 'skipped' };
+    },
+  );
+}
 
 async function hasWorkoutData(database: TrainingDb): Promise<boolean> {
   const [sessions, templates, bodyweight] = await Promise.all([
@@ -114,17 +180,18 @@ async function hasWorkoutData(database: TrainingDb): Promise<boolean> {
 
 /**
  * Seeds eight weeks of a push / pull / legs split, three saved workouts and a bodyweight setting.
- * Needs the bundled exercise catalogue; a lift missing from it is left out. `now` is injectable
- * for tests. Never throws.
+ * A database that already holds data only gets its sample dates refreshed. Needs the bundled
+ * exercise catalogue; a lift missing from it is left out. `now` is injectable for tests. Never
+ * throws.
  */
 export async function seedDevData(
   database: TrainingDb,
   now: () => number = Date.now,
 ): Promise<DevSeedOutcome> {
   try {
-    if (await hasWorkoutData(database)) return { kind: 'skipped' };
-
     const nowMs = now();
+    if (await hasWorkoutData(database)) return await refreshSampleDates(database, nowMs);
+
     const today = new Date(nowMs);
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const random = rng(20261205);
@@ -227,6 +294,7 @@ export async function seedDevData(
         database.sessionExercises,
         database.sets,
         database.settings,
+        database.meta,
       ],
       async (): Promise<DevSeedOutcome> => {
         // Another tab may have populated this release's database while we built the samples.
@@ -236,6 +304,11 @@ export async function seedDevData(
         await database.sessionExercises.bulkAdd(sessionExercises);
         await database.sets.bulkAdd(sets);
         await database.settings.put({ key: BODYWEIGHT_SETTING_KEY, value: toCentikg(83.4) });
+        const samples: SampleData = {
+          sessionIds: sessions.map(({ id }) => id),
+          refreshedAt: nowMs,
+        };
+        await database.meta.put({ key: 'sampleData', value: samples });
         return { kind: 'seeded', sessions: sessions.length };
       },
     );

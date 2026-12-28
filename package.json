@@ -10,6 +10,7 @@
     "dev": "vite --host 127.0.0.1 --port 5180 --strictPort",
     "build": "vitest run src/ui/copy && vite build",
     "build:demo": "vite build --mode demo",
+    "build:pr": "vite build --mode pr",
     "build:pages": "npm run build && npm run build:demo && node scripts/check-pages-build.mjs",
     "build:android": "vitest run src/ui/copy && vite build --mode android",
     "check:copy": "vitest run src/ui/copy",
