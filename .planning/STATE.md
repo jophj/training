@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.0
 status: Awaiting next milestone
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-22T12:17:30.934Z"
+last_updated: "2026-12-28T15:15:09.550Z"
 last_activity: 2026-12-22
 last_activity_desc: "Completed quick task 261222-ib6: Preload screen data so each screen renders complete at once"
-state_head: 35e8bb1524023a37261c31e2f2fe5f94115c1ad0
+state_head: ad11e1f49624b2af1aed1ead299a4db4066c9770
 current_phase: 05
 progress:
   total_phases: 6
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: Milestone v1.0 complete
 Plan: —
 Status: Awaiting next milestone
-Last activity: 2026-12-22 — Completed quick task 261222-ib6: Preload screen data so each screen renders complete at once
+Last activity: 2026-12-28 - Completed quick task 261228-mex: PR previews on GitHub Pages
 
 ## Performance Metrics
 
@@ -108,6 +108,7 @@ None yet.
 | 261222-fed | Custom exercises list screen with editing | 2026-12-22 | 5625fac | [261222-fed-add-a-dedicated-custom-exercises-list-ui](./quick/261222-fed-add-a-dedicated-custom-exercises-list-ui/) |
 | 261222-fvz | Settings screen shows correct stored state on first paint | 2026-12-22 | 888bac7 | [261222-fvz-settings-screen-shows-correct-stored-sta](./quick/261222-fvz-settings-screen-shows-correct-stored-sta/) |
 | 261222-ib6 | Preload screen data so each screen renders complete at once | 2026-12-22 | 35e8bb1 | [261222-ib6-preload-screen-data-so-each-screen-rende](./quick/261222-ib6-preload-screen-data-so-each-screen-rende/) |
+| 261228-mex | QA preview of every ready PR on GitHub Pages, with a database per PR and always-current sample data | 2026-12-28 | ad11e1f | [261228-mex-pr-previews-on-github-pages](./quick/261228-mex-pr-previews-on-github-pages/) |
 
 ### Roadmap Evolution
 
