@@ -1,0 +1,39 @@
+# Publishes a QA preview of each ready pull request at /training/pr-<number>/. This workflow only asks
+# pages.yml to run on main: a Pages deploy replaces the whole site and the github-pages environment
+# accepts only main. pull_request_target also runs for pull requests with conflicts. It is safe here
+# because no pull request code is checked out or run.
+name: PR preview
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+
+permissions: {}
+
+jobs:
+  request:
+    # Skipped for forks (never published), for drafts, and for merges into main (the push deploys).
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (!github.event.pull_request.draft || github.event.action == 'converted_to_draft') &&
+      !(github.event.pull_request.merged &&
+        github.event.pull_request.base.ref == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Mark the commit as pending
+        if: github.event.action != 'closed' && github.event.action != 'converted_to_draft'
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/$GH_REPO/statuses/$SHA" --silent \
+            -f state=pending -f context='QA preview' -f description='Waiting for the Pages deploy'
+      - name: Start the Pages deploy
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages.yml --ref "$DEFAULT_BRANCH"

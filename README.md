@@ -55,12 +55,14 @@ npm run test:e2e   # Playwright against a production build (run npm run e2e:inst
 
 ### Seed data
 
-The dev server and the demo build seed sample data into an empty database on first load: eight
+The dev server, the demo and the PR previews seed sample data into an empty database on first load: eight
 weeks of a push / pull / legs split, three saved workouts and a bodyweight setting
 (`src/db/devSeed.ts`). The standard production and Android builds never contain it, and
-`npm run build:pages` checks that. Each demo release gets a fresh database and dates the sample
-workouts relative to the day you first open it. Changes you make in the demo stay with that
-release's database. Add `?noseed` to skip sample data.
+`npm run build:pages` checks that. Each demo release and each PR preview has its own database.
+
+The sample workouts are always recent: they are dated relative to the day you first open the app, and
+each later start moves them forward by the weeks that have passed. Workouts you log yourself, and
+your changes to the samples, are kept. Add `?noseed` to skip this.
 
 ### Screenshots
 
