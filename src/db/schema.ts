@@ -6,8 +6,10 @@ import { BODYWEIGHT_SETTING_KEY } from './settingsRepo';
 // stored row the same way changing the Capacitor appId or origin does (D-13, guarded by a test).
 export const DB_NAME = 'training';
 
-// Each demo release starts with fresh samples in its own IndexedDB database.
-const DEMO_DB_NAME = `training-demo-${__APP_VERSION__}`;
+// Sample-data builds never open the live database: each PR preview and each demo release has its own.
+const DEMO_DB_NAME = __PR_NUMBER__
+  ? `training-pr-${__PR_NUMBER__}`
+  : `training-demo-${__APP_VERSION__}`;
 
 export type LoadType = 'external' | 'bodyweight' | 'assisted';
 export type SetKind = 'normal' | 'warmup' | 'drop';
@@ -112,7 +114,9 @@ export type MetaKey =
   | 'bundledDatasetVersion'
   | 'restTimer'
   | 'restPermissionOfferDone'
-  | 'restExactOfferDone';
+  | 'restExactOfferDone'
+  // Sample-data builds only: which sessions are samples, and when their dates were last current.
+  | 'sampleData';
 
 /** Device-local rows: never exported, never cleared by an import. */
 export interface MetaRow {

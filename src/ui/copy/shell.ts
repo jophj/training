@@ -18,6 +18,7 @@ export const shellCopy = {
   },
   demo: {
     label: 'Demo',
+    prLabel: (prNumber: string, commit: string) => `PR ${prNumber} · ${commit}`,
   },
   blocked: 'Another tab is open. Close it to continue.',
   storageError: 'Storage could not be opened. Your data was not changed.',

@@ -1,5 +1,9 @@
-# Builds the live PWA and the demo (dist/demo) and deploys both as one GitHub Pages artifact (D-17). Pages only: the Android APK is always
-# built and signed locally, so no keystore, signing secret or Android build step exists here.
+# Builds the live PWA, the demo (dist/demo) and a preview of every ready pull request (pr-<number>),
+# and deploys them as one GitHub Pages artifact (D-17). Every run publishes the complete current
+# state, so a queued run may be replaced by a newer one, and closed pull requests need no cleanup.
+# pr-preview.yml starts this workflow when a pull request changes. On any other branch than main it is
+# a dry run: it builds and assembles the site but does not deploy. Pages only: the Android APK is
+# always built and signed locally, so no keystore, signing secret or Android build step exists here.
 name: Pages
 
 on:
@@ -9,11 +13,9 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -33,17 +35,142 @@ jobs:
           # gives /training/demo/ for the demo. build:pages fails the job if the standard dist
           # contains the sample seed.
           PWA_BASE: /training/
-      - uses: actions/configure-pages@v6
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  list:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.list.outputs.prs }}
+    steps:
+      # Ready pull requests of this repository. Forks are left out: a preview shares the origin, and
+      # so the browser storage, of the live app.
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prs=$(gh pr list --state open --limit 100 \
+            --json number,headRefOid,isDraft,isCrossRepository \
+            --jq 'map(select((.isDraft or .isCrossRepository) | not) | {number, sha: .headRefOid})')
+          echo "prs=$prs" | tee -a "$GITHUB_OUTPUT"
+
+  preview:
+    needs: list
+    if: needs.list.outputs.prs != '[]'
+    name: preview (PR ${{ matrix.pr.number }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A pull request that does not build must not block the live deploy or the other previews.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.list.outputs.prs) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.pr.sha }}
+          persist-credentials: false
+      # No npm cache: pull request code must not write to the cache that the live build reads.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build:pr
+        env:
+          PWA_BASE: /training/
+          PR_NUMBER: ${{ matrix.pr.number }}
+          PR_COMMIT: ${{ matrix.pr.sha }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pr-${{ matrix.pr.number }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  assemble:
+    needs: [build, list, preview]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.list.result == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.previews.outputs.built }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site
+      - if: needs.list.outputs.prs != '[]'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pr-*
+          path: previews
+          merge-multiple: true
+      # Copies only the pr-<number> folders, so nothing in a preview can overwrite the live app.
+      - id: previews
+        env:
+          PRS: ${{ needs.list.outputs.prs }}
+        run: |
+          built=' '
+          for number in $(jq -r '.[].number' <<< "$PRS"); do
+            if [ -f "previews/pr-$number/index.html" ]; then
+              cp -R "previews/pr-$number" site/
+              built="$built$number "
+            fi
+          done
+          echo "built=$built" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: site
 
   deploy:
-    needs: build
+    needs: assemble
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  report:
+    needs: [list, assemble, deploy]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.list.result == 'success' && needs.list.outputs.prs != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the QA preview status of each pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ needs.list.outputs.prs }}
+          BUILT: ${{ needs.assemble.outputs.built }}
+          DEPLOY: ${{ needs.deploy.result }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -r '.[] | "\(.number) \(.sha)"' <<< "$PRS" | while read -r number sha; do
+            if [ "$DEPLOY" != success ]; then
+              state=error; description='The Pages deploy failed'; url=$RUN_URL
+            elif [[ "$BUILT" == *" $number "* ]]; then
+              state=success; description='Preview is live'; url="${PAGE_URL%/}/pr-$number/"
+            else
+              state=failure; description='The preview did not build'; url=$RUN_URL
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" --silent -f context='QA preview' \
+              -f state="$state" -f description="$description" -f target_url="$url"
+          done

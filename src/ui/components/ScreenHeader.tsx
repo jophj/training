@@ -22,7 +22,9 @@ export function ScreenHeader({ title, right }: ScreenHeaderProps) {
           <HStack gap="2">
             {eyebrow}
             <Badge colorPalette="accent" variant="subtle" size="sm">
-              {shellCopy.demo.label}
+              {__PR_NUMBER__
+                ? shellCopy.demo.prLabel(__PR_NUMBER__, __PR_COMMIT__)
+                : shellCopy.demo.label}
             </Badge>
           </HStack>
         ) : (

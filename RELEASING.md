@@ -121,8 +121,8 @@ this PWA's browser storage. Host nothing untrusted under the same account. Movin
 domain later gives it a new, empty origin: export from the old address and import at the new one.
 
 The demo shares that origin and uses `training-demo-X.Y.Z` as its IndexedDB database. Each version
-bump gives returning visitors a fresh set of sample workouts dated relative to their first visit
-to that release. Earlier demo data stays in its original database. The live PWA uses `training`.
+bump gives returning visitors a fresh set of sample workouts, and each start moves the samples up to
+the current week. Earlier demo data stays in its original database. The live PWA uses `training`.
 The demo has its own service worker and manifest scope at `/training/demo/`. The live worker
 excludes both `/training/demo` and `/training/demo/` from its navigation fallback.
 
@@ -142,7 +142,36 @@ build and `scripts/check-pages-build.mjs`), then the GitHub Pages deploy of `dis
 inside. It uses no repository secrets and never builds or signs the APK. In the repository
 settings, Pages must use "GitHub Actions" as its source.
 
-To try both locally: `npm run build:pages && npm run preview`, then open `/training/` and
+The same workflow also builds the PR previews below. A Pages deploy replaces the whole site, so every
+run publishes the live app, the demo and all previews together.
+
+## PR previews
+
+Each open pull request that is not a draft is published with sample data at `/training/pr-<number>/`.
+Every push to it deploys again. The link is added to the top of the pull request description, and the
+`QA preview` status on the commit turns green once that commit is live. The header of each screen
+shows the PR number and commit.
+
+- `.github/workflows/pr-preview.yml` reacts to the pull request and starts `pages.yml` on `main`.
+  `pages.yml` builds the head commit of every ready pull request (`npm run build:pr`). If one fails to
+  build, its status turns red, its preview is missing, and everything else is still deployed.
+- A preview is removed when its pull request is merged, closed or turned back into a draft.
+- Each preview has its own database (`training-pr-<number>`), service worker and app name. The database
+  stays in the browser after the pull request closes.
+- After a new commit, a browser that already opened the preview first shows the old version with the
+  usual "Update available" line. Reload from there, and check the commit in the header.
+- Pull requests from forks are never published: a preview shares the origin with the live app and
+  could read its data (see above).
+- A branch created before previews existed needs `main` merged or rebased into it first.
+- A preview is not gated on lint, types or tests.
+
+To try one locally: `PR_NUMBER=1 PR_COMMIT=local npm run build:pr` after `npm run build:pages`, then
+`npm run preview` and open `/training/pr-1/`.
+
+To test a change to `pages.yml`, run it by hand on a branch. It builds and assembles the site as the
+`github-pages` artifact, but only deploys from `main`.
+
+To try the live app and the demo locally: `npm run build:pages && npm run preview`, then open `/training/` and
 `/training/demo/`.
 
 ## Replacing the placeholder icon

@@ -35,3 +35,12 @@ export const demoPwaManifest: Partial<ManifestOptions> = {
   short_name: DEMO_APP_NAME,
   description: 'Weight-training log with sample data',
 };
+
+export const prAppName = (prNumber: string) => `Training PR ${prNumber}`;
+
+/** Manifest of a PR preview, served under <base>pr-<n>/ as an app of its own. */
+export const prPwaManifest = (prNumber: string): Partial<ManifestOptions> => ({
+  ...demoPwaManifest,
+  name: prAppName(prNumber),
+  short_name: prAppName(prNumber),
+});
