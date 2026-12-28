@@ -28,6 +28,7 @@ const node_os_1 = __importDefault(require("node:os"));
 const ioMod = require("./io.cjs");
 const { output, error: coreError } = ioMod;
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ─── Constants ───────────────────────────────────────────────────────────────
 /**
  * The global store, under the home directory AS IT IS NOW. Resolved on each
@@ -312,7 +313,9 @@ function cmdLearningsQuery(tag, raw) {
     const results = learningsQuery({ tag });
     output({ learnings: results, count: results.length, tag }, raw, undefined);
 }
-function cmdLearningsCopy(cwd, raw) {
+function cmdLearningsCopy(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdLearningsCopy');
+    const cwd = ctx.projectRoot;
     const planDir = node_path_1.default.join(cwd, '.planning');
     const result = learningsCopyFromProject(planDir);
     output(result, raw, undefined);

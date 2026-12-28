@@ -166,7 +166,85 @@ function readJsonFile(file) {
     }
 }
 function writeJsonFileAtomic(file, obj) {
-    platformWriteSync(file, JSON.stringify(obj, null, 2) + '\n');
+    platformWriteSync(sharedFileWriteTarget(file), JSON.stringify(obj, null, 2) + '\n');
+}
+/** #5315: refusal codes for a symlinked shared file, carried in a blocked result's blockCodes. */
+const SHARED_FILE_SYMLINK_REFUSAL = Object.freeze({
+    REFUSED: 'shared_file_symlink_refused',
+    DANGLING: 'shared_file_symlink_dangling',
+});
+/**
+ * #5315: the path a shared-config write must target. platformWriteSync writes a temp file and
+ * renames it onto the destination, and a rename REPLACES a symlink there, so a dotfiles-managed
+ * `settings.json -> ~/dotfiles/settings.json` became a plain file and the link's target never saw
+ * the edit. confinedSharedFile realpaths only the parent directory (#1460 CONF-2), so the leaf
+ * itself is classified here, with the policy the other install writers follow: a symlink is
+ * refused without GSD_ALLOW_SYMLINKED_DEST, a dangling one is refused whatever the opt-in says (it
+ * has no target to follow), and with the opt-in the write goes to the link's real target so the
+ * link stays a link and the temp file sits beside that target. ENOENT is a fresh file, not a
+ * classification failure; any other lstat failure is thrown, never written through.
+ */
+function classifySharedFileLeaf(file) {
+    let st;
+    try {
+        st = node_fs_1.default.lstatSync(file);
+    }
+    catch (err) {
+        if (err.code === 'ENOENT')
+            return { kind: 'write', target: file };
+        throw err;
+    }
+    if (!st.isSymbolicLink())
+        return { kind: 'write', target: file };
+    // Lazy: install-engine loads ~70 modules; only a symlinked shared file needs its opt-in predicate.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5315: lazy load, symlink path only
+    const { isSymlinkedDestOptIn } = require('./install-engine.cjs');
+    if (!isSymlinkedDestOptIn()) {
+        return {
+            kind: 'refused',
+            code: SHARED_FILE_SYMLINK_REFUSAL.REFUSED,
+            message: `${file} is a symlink; refusing to replace it with a regular file. ` +
+                'Re-run with GSD_ALLOW_SYMLINKED_DEST=1 to write through to the file it points at (the link is kept).',
+        };
+    }
+    try {
+        return { kind: 'write', target: node_fs_1.default.realpathSync(file) };
+    }
+    catch {
+        return {
+            kind: 'refused',
+            code: SHARED_FILE_SYMLINK_REFUSAL.DANGLING,
+            message: `${file} is a dangling symlink; refusing to replace it or write through it.`,
+        };
+    }
+}
+function sharedFileWriteTarget(file) {
+    const leaf = classifySharedFileLeaf(file);
+    if (leaf.kind === 'write')
+        return leaf.target;
+    throw Object.assign(new Error(leaf.message), { code: leaf.code });
+}
+/**
+ * #5315: read-only preflight for install, update and remove. Returns the refusal (code + message)
+ * for the first confined shared file whose leaf is a symlink the policy refuses (see
+ * classifySharedFileLeaf), or null when every write may proceed. Runs before the operation records
+ * its intent or touches the filesystem, so a refusal leaves the link, its target and the installed
+ * bundle unchanged.
+ */
+function sharedFileSymlinkRefusal(runtimeDir, relFiles) {
+    for (const relFile of relFiles) {
+        const file = confinedSharedFile(runtimeDir, relFile);
+        if (file === null)
+            continue; // unsafe path — the writers skip it, so it is never written
+        const leaf = classifySharedFileLeaf(file);
+        if (leaf.kind === 'refused')
+            return { code: leaf.code, message: leaf.message };
+    }
+    return null;
+}
+/** The blocked result for a #5315 refusal; blockCodes carries the frozen enum value. */
+function symlinkBlocked(id, refusal) {
+    return { status: 'blocked', id, blockReasons: [refusal.message], blockCodes: [refusal.code] };
 }
 /**
  * Rm a ledger-recorded path only if its REAL location is strictly under runtimeDir's real path.
@@ -461,7 +539,7 @@ function resyncCapabilitySharedEdits(args) {
  * runtime-specific command resolution is layered in Phase 5.
  */
 function applyCapabilitySharedEdits(args) {
-    const { runtimeDir, capId, manifest, sharedFiles } = args;
+    const { runtimeDir, capId, manifest, sharedFiles, dryRun } = args;
     const records = [];
     const hooks = Array.isArray(manifest['hooks']) ? manifest['hooks'] : [];
     const mcpRaw = manifest['mcpServers'];
@@ -564,7 +642,8 @@ function applyCapabilitySharedEdits(args) {
             settings['mcpServers'] = mcpObj;
         }
         if (touched) {
-            writeJsonFileAtomic(file, settings);
+            if (!dryRun)
+                writeJsonFileAtomic(file, settings);
             records.push({ file: relFile, marker: capId });
         }
     }
@@ -738,7 +817,9 @@ function resolveReviewerEgressHost(opts, manifest) {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
             const cfgLoader = require('./config-loader.cjs');
             const root = projectRootMod.consentProjectRoot(opts.runtimeDir);
-            const cfg = cfgLoader.loadConfigResolved ? (cfgLoader.loadConfigResolved(root).config ?? {}) : {};
+            // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6934 lazy like the config-loader require above: this module keeps its top-level imports to leaf modules
+            const { resolveProjectContext } = require('./project-context.cjs');
+            const cfg = cfgLoader.loadConfigResolved ? (cfgLoader.loadConfigResolved(resolveProjectContext(root, { explicit: root })).config ?? {}) : {};
             let cur = cfg;
             for (const part of key.split('.')) {
                 if (cur === null || typeof cur !== 'object') {
@@ -910,6 +991,12 @@ async function installCapability(spec, opts) {
         const hadDir = node_fs_1.default.existsSync(finalDir);
         const priorSharedFiles = prior && Array.isArray(prior.sharedEdits) ? prior.sharedEdits.map((e) => e.file) : [];
         const candidateFiles = Array.from(new Set([...priorSharedFiles, ...files]));
+        // #5315: refuse a symlinked shared file the install WOULD write (prior entries are stripped; the
+        // new manifest's dry-run lists the rest) before the intent or any filesystem mutation.
+        const wouldWriteFiles = applyCapabilitySharedEdits({ runtimeDir, capId: resolved.id, manifest, sharedFiles: files, dryRun: true }).map((r) => r.file);
+        const symlinkRefusal = sharedFileSymlinkRefusal(runtimeDir, Array.from(new Set([...priorSharedFiles, ...wouldWriteFiles])));
+        if (symlinkRefusal)
+            return symlinkBlocked(resolved.id, symlinkRefusal);
         // CONC-3: nonce'd backup name prevents same-ms cross-process collision.
         const backupName = hadDir ? newBackupName(resolved.id) : null;
         // INTENT: record BEFORE any filesystem mutation so a crash is recoverable (Codex R2 H1).
@@ -1094,6 +1181,13 @@ async function upgradeCapability(spec, opts) {
             ...(Array.isArray(prior.sharedEdits) ? prior.sharedEdits.map((e) => e.file) : []),
             ...files,
         ]));
+        // #5315: refuse a symlinked shared file the upgrade WOULD write (prior entries are stripped; the
+        // new manifest's dry-run lists the rest) before the intent or any filesystem mutation.
+        const priorFiles = Array.isArray(prior.sharedEdits) ? prior.sharedEdits.map((e) => e.file) : [];
+        const wouldWriteFiles = applyCapabilitySharedEdits({ runtimeDir, capId: resolved.id, manifest: newManifest, sharedFiles: files, dryRun: true }).map((r) => r.file);
+        const symlinkRefusal = sharedFileSymlinkRefusal(runtimeDir, Array.from(new Set([...priorFiles, ...wouldWriteFiles])));
+        if (symlinkRefusal)
+            return symlinkBlocked(resolved.id, symlinkRefusal);
         // INTENT: record the in-flight upgrade BEFORE touching the filesystem. Its presence — not a
         // version comparison — is the commit signal reconcile uses (Codex R1 H3).
         // Wrap in try/catch so a disk failure (EPERM, ENOSPC, …) at the intent-write stage
@@ -1184,6 +1278,10 @@ function removeCapability(id, opts) {
         const entry = ledger && Object.prototype.hasOwnProperty.call(ledger.entries, id) ? ledger.entries[id] : null;
         if (!entry)
             return { status: 'not_installed', id };
+        // #5315: refuse a symlinked shared file before stripping or deleting anything.
+        const symlinkRefusal = sharedFileSymlinkRefusal(runtimeDir, (Array.isArray(entry.sharedEdits) ? entry.sharedEdits : []).map((e) => (e && typeof e.file === 'string' ? e.file : '')));
+        if (symlinkRefusal)
+            return symlinkBlocked(id, symlinkRefusal);
         // 1. Surgically strip capability-owned shared-config entries (user edits untouched).
         const strippedEdits = stripCapabilitySharedEdits({
             runtimeDir,
@@ -1651,6 +1749,7 @@ module.exports = {
     outdatedCapabilities,
     applyCapabilitySharedEdits,
     stripCapabilitySharedEdits,
+    SHARED_FILE_SYMLINK_REFUSAL,
     // #1460 CONF-2: exported so the ancestor-symlink confinement is locked in by a regression test.
     confinedSharedFile,
     // #1460 (R) HIGH: exported so the shell-unsafe-script defense-in-depth (returns null for an

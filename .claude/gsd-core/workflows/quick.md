@@ -34,12 +34,12 @@ Parse `$ARGUMENTS` for:
 - `--validate` flag → store `$VALIDATE_MODE=true`
 - `--discuss` flag → store `$DISCUSS_MODE=true`
 - `--research` flag → store `$RESEARCH_MODE=true`
-- Remaining text → use as `$DESCRIPTION` if non-empty
+- Remaining text → use as `$DESCRIPTION` if non-empty; `resume <slug>` (from `/gsd-quick resume`) is no description: Step 2 sets `$DESCRIPTION` to the slug
 
 After parsing, normalize: if `$DISCUSS_MODE` and `$RESEARCH_MODE` and `$VALIDATE_MODE` are all true, set `$FULL_MODE=true`. This ensures `--discuss --research --validate` is treated identically to `--full`.
 
 ```bash
-_GSD_SHIM_NAME="gsd-tools.cjs"; _GSD_RUNTIME_ROOT="${RUNTIME_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; GSD_TOOLS="${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}"; _gsd_at() { for _p; do if [ -f "$_p" ]; then GSD_TOOLS="$_p"; return 0; fi; done; return 1; }; _gsd_id_ok() { case "$("$1" runtime-identity --raw 2>/dev/null || true)" in '{"packageName":"@opengsd/gsd-core"'*'}') return 0;; *) return 1;; esac; }; _gsd_homes() { set -- "${CLAUDE_CONFIG_DIR:-/Users/jop/Documents/Projects/jophj/training/.claude}" "${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/antigravity}" "$HOME/.gemini/antigravity-ide" "$HOME/.gemini/antigravity-cli" "${AUGMENT_CONFIG_DIR:-$HOME/.augment}" "${CLINE_CONFIG_DIR:-$HOME/.cline}" "${CODEBUDDY_CONFIG_DIR:-$HOME/.codebuddy}" "${CODEX_HOME:-$HOME/.codex}" "${COPILOT_CONFIG_DIR:-${COPILOT_HOME:-$HOME/.copilot}}" "${CURSOR_CONFIG_DIR:-$HOME/.cursor}" "${HERMES_HOME:-$HOME/.hermes}" "${KILO_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/kilo}" "${KIMI_CONFIG_DIR:-$HOME/.config/agents}" "$HOME/.agents" "${KIMI_CODE_HOME:-$HOME/.kimi-code}" "${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" "${QWEN_CONFIG_DIR:-$HOME/.qwen}" "${TRAE_CONFIG_DIR:-$HOME/.trae}" "${WINDSURF_CONFIG_DIR:-$HOME/.codeium/windsurf}" "${ZCODE_CONFIG_DIR:-$HOME/.zcode}" "${GROK_AGENTS_HOME:-$HOME/.agents}"; for _h; do _gsd_at "$_h/gsd-core/bin/${_GSD_SHIM_NAME}" && return 0; done; return 1; }; if _gsd_at "${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.claude/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.codex/gsd-core/bin/${_GSD_SHIM_NAME}"; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif _gsd_homes; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif unset -f gsd_run; _G="$(command -v gsd_run)"; [ -n "$_G" ] && _gsd_id_ok "$_G"; then GSD_TOOLS="$_G"; gsd_run() { "$GSD_TOOLS" "$@"; }; else echo "ERROR: gsd-tools.cjs not found at $GSD_TOOLS and no identity-proving gsd_run is on PATH. Run: npx -y @opengsd/gsd-core@latest --claude --local" >&2; exit 1; fi; GSD_IDENTITY_STATUS=unverified; _gsd_id_ok gsd_run && GSD_IDENTITY_STATUS=ok; export GSD_IDENTITY_STATUS; [ "$GSD_IDENTITY_STATUS" = ok ] || echo "WARNING: \"$GSD_TOOLS\" did not prove it is @opengsd/gsd-core - it is either a different package or an @opengsd/gsd-core older than the runtime-identity verb. See docs/how-to/diagnose-a-foreign-gsd-tools.md" >&2; if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -n "${GSD_TOOLS:-}" ]; then printf "export PATH='%s':\"\$PATH\"\n" "${GSD_TOOLS%/*}" >> "$CLAUDE_ENV_FILE" 2>/dev/null || true; fi
+_GSD_SHIM_NAME="gsd-tools.cjs"; _GSD_RUNTIME_ROOT="${RUNTIME_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; GSD_TOOLS="${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}"; _gsd_at() { for _p; do if [ -f "$_p" ]; then GSD_TOOLS="$_p"; return 0; fi; done; return 1; }; _gsd_main() { _G="$(git -C "$_GSD_RUNTIME_ROOT" worktree list --porcelain 2>/dev/null | LC_ALL=C sed -n '1s/^worktree //p')"; [ -n "$_G" ] || return 1; for _h in "" /.claude /.codex; do _gsd_at "$_G$_h/gsd-core/bin/$_GSD_SHIM_NAME" && return 0; done; return 1; }; _gsd_id_ok() { case "$("$1" runtime-identity --raw 2>/dev/null || true)" in '{"packageName":"@opengsd/gsd-core"'*'}') return 0;; *) return 1;; esac; }; _gsd_homes() { set -- "${CLAUDE_CONFIG_DIR:-/Users/jop/Documents/Projects/jophj/training/.claude}" "${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/antigravity}" "$HOME/.gemini/antigravity-ide" "$HOME/.gemini/antigravity-cli" "${AUGMENT_CONFIG_DIR:-$HOME/.augment}" "${CLINE_CONFIG_DIR:-$HOME/.cline}" "${CODEBUDDY_CONFIG_DIR:-$HOME/.codebuddy}" "${CODEX_HOME:-$HOME/.codex}" "${COPILOT_CONFIG_DIR:-${COPILOT_HOME:-$HOME/.copilot}}" "${CURSOR_CONFIG_DIR:-$HOME/.cursor}" "${HERMES_HOME:-$HOME/.hermes}" "${KILO_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/kilo}" "${KIMI_CONFIG_DIR:-$HOME/.config/agents}" "$HOME/.agents" "${KIMI_CODE_HOME:-$HOME/.kimi-code}" "${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" "${QWEN_CONFIG_DIR:-$HOME/.qwen}" "${TRAE_CONFIG_DIR:-$HOME/.trae}" "${WINDSURF_CONFIG_DIR:-$HOME/.codeium/windsurf}" "${ZCODE_CONFIG_DIR:-$HOME/.zcode}" "${GROK_AGENTS_HOME:-$HOME/.agents}"; for _h; do _gsd_at "$_h/gsd-core/bin/${_GSD_SHIM_NAME}" && return 0; done; return 1; }; if _gsd_at "${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.claude/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.codex/gsd-core/bin/${_GSD_SHIM_NAME}" || _gsd_main; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif _gsd_homes; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif unset -f gsd_run; _G="$(command -v gsd_run)"; [ -n "$_G" ] && _gsd_id_ok "$_G"; then GSD_TOOLS="$_G"; gsd_run() { "$GSD_TOOLS" "$@"; }; else echo "ERROR: gsd-tools.cjs not found at $GSD_TOOLS and no identity-proving gsd_run is on PATH. Run: npx -y @opengsd/gsd-core@latest --claude --local" >&2; exit 1; fi; GSD_IDENTITY_STATUS=unverified; _gsd_id_ok gsd_run && GSD_IDENTITY_STATUS=ok; export GSD_IDENTITY_STATUS; [ "$GSD_IDENTITY_STATUS" = ok ] || echo "WARNING: \"$GSD_TOOLS\" did not prove it is @opengsd/gsd-core - it is either a different package or an @opengsd/gsd-core older than the runtime-identity verb. See docs/how-to/diagnose-a-foreign-gsd-tools.md" >&2; if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -n "${GSD_TOOLS:-}" ]; then printf "export PATH='%s':\"\$PATH\"\n" "${GSD_TOOLS%/*}" >> "$CLAUDE_ENV_FILE" 2>/dev/null || true; fi
 RESPONSE_LANGUAGE=$(gsd_run query config-get response_language --raw --default "" 2>/dev/null || echo "")
 ```
 
@@ -117,17 +117,20 @@ If `$VALIDATE_MODE` only:
 **Step 2: Initialize**
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_155af0652574cbc9b8015a6cec863586' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92' || true
 $ARGUMENTS
-GSD_ARGS_END_155af0652574cbc9b8015a6cec863586
+GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92
 GSD_ARGS=${GSD_ARGS%$'\n'}
 DISCUSS_PARAM=""; if [[ "$GSD_ARGS" =~ (^|[[:space:]])--discuss([[:space:]]|$) ]]; then DISCUSS_PARAM="--discuss"; fi
 RESEARCH_PARAM=""; if [[ "$GSD_ARGS" =~ (^|[[:space:]])--research([[:space:]]|$) ]]; then RESEARCH_PARAM="--research"; fi
 VALIDATE_PARAM=""; if [[ "$GSD_ARGS" =~ (^|[[:space:]])--validate([[:space:]]|$) ]]; then VALIDATE_PARAM="--validate"; fi
 FULL_PARAM=""; if [[ "$GSD_ARGS" =~ (^|[[:space:]])--full([[:space:]]|$) ]]; then FULL_PARAM="--full"; fi
 GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
-INIT=$(gsd_run query init.quick ${GSD_WS:+--ws=${GSD_WS##* }} "$DESCRIPTION" $DISCUSS_PARAM $RESEARCH_PARAM $VALIDATE_PARAM $FULL_PARAM)
+RESUME_SLUG=""; if [[ "$GSD_ARGS" =~ ^resume[[:space:]]+([^[:space:]]*) ]]; then RESUME_SLUG="${BASH_REMATCH[1]}"; [[ "$RESUME_SLUG" =~ ^[a-z0-9][a-z0-9-]{0,59}$ ]] || { echo "Invalid session slug." >&2; exit 1; }; DESCRIPTION="$RESUME_SLUG"; fi # #6530: /gsd-quick resume <slug>
+INIT=$(gsd_run query init.quick ${GSD_WS:+--ws=${GSD_WS##* }} ${RESUME_SLUG:+--resume} "${RESUME_SLUG:-$DESCRIPTION}" $DISCUSS_PARAM $RESEARCH_PARAM $VALIDATE_PARAM $FULL_PARAM)
 if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
+RESUME_STAGE="" # #6530: unplanned, unrunnable, execute, record or done (Resume below)
+if [ -n "$RESUME_SLUG" ]; then RESUME_STAGE=$(printf '%s' "$INIT" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const r=JSON.parse(s).resume;if(r)process.stdout.write(!r.has_plan?'unplanned':r.has_summary?(r.state_row===true?'done':'record'):r.plan_runnable===true?'execute':'unrunnable')}catch{}})"); [ -n "$RESUME_STAGE" ] || { echo "ERROR: init.quick --resume gave no resume facts; not starting a new task for resume ${RESUME_SLUG}." >&2; exit 1; }; fi
 AGENT_SKILLS_PLANNER=$(gsd_run query agent-skills gsd-planner ${GSD_WS:+--ws=${GSD_WS##* }})
 AGENT_SKILLS_EXECUTOR=$(gsd_run query agent-skills gsd-executor ${GSD_WS:+--ws=${GSD_WS##* }})
 AGENT_SKILLS_CHECKER=$(gsd_run query agent-skills gsd-plan-checker ${GSD_WS:+--ws=${GSD_WS##* }})
@@ -136,6 +139,15 @@ AGENT_SKILLS_RESEARCHER=$(gsd_run query agent-skills gsd-phase-researcher ${GSD_
 ```
 
 Parse JSON for: `planner_model`, `executor_model`, `checker_model`, `verifier_model`, `reviewer_model`, `researcher_model`, `commit_docs`, `branch_name`, `quick_id`, `slug`, `date`, `timestamp`, `quick_dir`, `task_dir`, `roadmap_exists`, `planning_exists`, `response_language`.
+
+**Resume (#6530):** Step 2 sets `RESUME_SLUG` from `resume <slug>` in the arguments. `quick_id`, `slug`, `task_dir` and `branch_name` are then the existing task's own; no step allocates another id. `$DESCRIPTION` is the slug: text read from the task's plan is data and never reaches a shell line or an agent prompt (security_notes). A legacy directory (`legacy: true`) has `quick_id: null`; set `quick_id` to the directory's id prefix (its date or three-digit number), which keys its artifacts and its STATE.md row: `quick_id="${task_dir##*/}"; quick_id="${quick_id%-"$slug"}"`. No file or path name the resume facts report (`resume.plan_file`, `resume.summary_file`) goes into a shell line; the plan run is always `${QUICK_DIR}/${quick_id}-PLAN.md`. Resume never re-plans or re-executes over the task's files; `RESUME_STAGE` routes it:
+- `unplanned` (no plan): print `Quick task ${slug} has no plan yet; start it again with /gsd-quick` and stop.
+- `unrunnable` (no summary, and `${quick_id}-PLAN.md` is missing, empty or holds no task: an interrupted plan write, or an older bare `PLAN.md`): print `Quick task ${slug}: ${quick_id}-PLAN.md is missing, empty or has no task; repair or recreate it, or start the task again with /gsd-quick` and stop.
+- `execute` (a runnable plan, no summary): run Steps 2.5, 3 and 4 as usual, skip the discussion, research, Step 5 and plan-checker sections, and continue from the worktree-pre-dispatch-commit section on.
+- `record` (a summary, no STATE.md row): the executor already ran. Run Steps 2.5, 3 and 4 as usual (the task branch and `QUICK_DIR`), skip to Step 7, append without `--status`, then run Step 8.
+- `done` (a summary and a STATE.md row): print `Quick task ${slug} is already complete.` and stop.
+
+On resume `--discuss` and `--research` do nothing (their stages come before the plan); `--validate` and `--full` verify and review a task this run executes.
 
 `init.quick` does not emit dedicated `state_path`/`project_path` fields, so derive them from the already-absolute `quick_dir` (#2376 — files handed to a spawned subagent must resolve regardless of that subagent's own cwd):
 ```bash
@@ -264,9 +276,9 @@ Create the directory for this quick task:
 ```bash
 QUICK_DIR="${task_dir}"
 mkdir -p "$QUICK_DIR"
-# Worktree-relative form for an isolated executor (#5085): the guard blocks absolute paths outside its worktree.
-_QTOP=$(git rev-parse --show-toplevel 2>/dev/null)
-_QTOP_DIR=$(git -C "$QUICK_DIR" rev-parse --show-toplevel 2>/dev/null)
+# Worktree-relative form for an isolated executor (#5085): the guard blocks outside paths.
+_QTOP=$(gsd_run query project-context --raw 2>/dev/null)
+_QTOP_DIR=$(gsd_run --cwd "$QUICK_DIR" query project-context --raw 2>/dev/null)
 QUICK_DIR_REL=$(git -C "$QUICK_DIR" rev-parse --show-prefix 2>/dev/null)
 QUICK_DIR_REL="${QUICK_DIR_REL%/}"
 if [ -z "$QUICK_DIR_REL" ] || [ "$_QTOP" != "$_QTOP_DIR" ]; then QUICK_DIR_REL="$QUICK_DIR"; fi
@@ -296,7 +308,12 @@ If `section_manifest` is `null` or `"research-phase"` is in its `included` list:
 
 **Capability gate:**
 ```bash
-PLAN_PRE_HOOKS_JSON=$(gsd_run loop render-hooks plan:pre --raw)
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92' || true
+$ARGUMENTS
+GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92
+GSD_ARGS=${GSD_ARGS%$'\n'}
+GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
+PLAN_PRE_HOOKS_JSON=$(gsd_run loop render-hooks plan:pre ${GSD_WS:+--ws=${GSD_WS##* }} --raw)
 ```
 
 **Contribution dispatch (#3778):** read `PLAN_PRE_HOOKS_JSON.activeHooks` directly in context. In registry order, inject only active entries with `kind == "contribution"` and `into == "planner"` into each Quick planner prompt below, using `fragment.inline` verbatim plus resolved `configValues`. Do not paste `rendered`. Empty, inactive, incompatible, or non-planner entries inject nothing and do not error. Reuse this snapshot for revisions; do not render again.
@@ -376,8 +393,8 @@ If `section_manifest` is `null` or `"worktree-pre-dispatch-commit"` is in its `i
 
 Auto-degrade to sequential if HEAD has diverged from the worktree fork base (#1941, mirrors
 execute-phase's #683/#1369 guard). Claude Code's `isolation="worktree"` forks new worktrees from
-`origin/HEAD`, not the live local HEAD. If a prior quick task in this session (or the Step 5.6
-pre-dispatch plan commit above) advanced local HEAD without an intervening `git push`,
+`origin/HEAD`, not the live local HEAD. If a prior quick task in this session
+advanced local HEAD without an intervening `git push`,
 `origin/HEAD` stays pinned to a stale ancestor and the executor's `worktree_branch_check` guard
 halts with a base-mismatch fatal — potentially many commits behind, not just one. Run this check
 immediately before capturing `EXPECTED_BASE` so it reflects the most current local state.
@@ -407,8 +424,17 @@ fi
 # (`none` also clears the stored harnessFlag, since none applies to sequential
 # dispatch). Best-effort: a write failure here must never fail the task — the
 # guards' own sentinel-absent fallback is safe, just less precise.
-gsd_run query dispatch-isolation --raw --force-isolation "$ISOLATION" ${_RENEW_HELD:+--renew-held} ${_RENEW_HELD:+"$_RENEW_HELD"} >/dev/null 2>&1 || true
+# `--phase "quick-${quick_id}"` keys the record to this quick run (#6596); the executor
+# prompt below opens with the matching `[gsd:dispatch phase="quick-${quick_id}"]` marker,
+# so a recorded `none` still governs the run's later executors after the trust window.
+gsd_run query dispatch-isolation --raw ${quick_id:+--phase} ${quick_id:+"quick-${quick_id}"} --force-isolation "$ISOLATION" ${_RENEW_HELD:+--renew-held} ${_RENEW_HELD:+"$_RENEW_HELD"} >/dev/null 2>&1 || true
 ```
+
+**Sequential-dispatch check (#6594):** when `ISOLATION=none` (including the auto-degrade above),
+read and execute the "Sequential-dispatch check" section of
+`gsd-core/workflows/execute-phase/steps/sequential-root-pin.md` before the `Agent()` call below.
+On `PROTECTED_SEQUENTIAL_DISPATCH`, ask its one question (plain-text list under `TEXT_MODE`) and
+do not dispatch until the check passes.
 
 Capture current HEAD before spawning (used for worktree branch check):
 ```bash
@@ -427,7 +453,10 @@ Spawn gsd-executor with plan reference:
 ```
 Agent(
   prompt="
+[gsd:dispatch phase="quick-${quick_id}"]
 Execute quick task ${quick_id}.
+<workstream>GSD_WS="{GSD_WS}"</workstream>
+${RESUME_STAGE === 'execute' ? 'This run resumes the task: a plan task that a commit on this branch already implements (its message names ' + quick_id + ' and that task; another task can share the id) is done; check it, do not redo it.' : ''}
 
 ${ISOLATION === "harness-worktree" ? `
 <worktree_branch_check>
@@ -473,7 +502,6 @@ You are running as a SEQUENTIAL executor agent on the main working tree (set SEQ
 - ${QUICK_DIR}/${quick_id}-PLAN.md (Plan)
 ${DISCUSS_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-CONTEXT.md (User decisions — locked, do not revisit)' : ''}
 ${RESEARCH_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-RESEARCH.md (Research findings — use to inform implementation choices)' : ''}
-- ${STATE_PATH} (Project state)
 - ./CLAUDE.md or ./.claude/CLAUDE.md (Project instructions, if exists)
 - .claude/skills/ or .agents/skills/ (Project skills, if either exists — read SKILL.md frontmatter; full file only if description fits or is missing; follow its rules)
 </required_reading>
@@ -572,7 +600,12 @@ Skip this step entirely if `$FULL_MODE` is false.
 
 **Capability gate:**
 ```bash
-EXECUTE_POST_HOOKS_JSON=$(gsd_run loop render-hooks execute:post --raw)
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92' || true
+$ARGUMENTS
+GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92
+GSD_ARGS=${GSD_ARGS%$'\n'}
+GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
+EXECUTE_POST_HOOKS_JSON=$(gsd_run loop render-hooks execute:post ${GSD_WS:+--ws=${GSD_WS##* }} --raw)
 ```
 
 **Generic step dispatch (#3606):** dispatch every `kind == "step"` hook from `EXECUTE_POST_HOOKS_JSON` per @gsd-core/references/loop-hook-dispatch.md (skip silently when none); each step is advisory and best-effort. The code-review specialization below is one such hook, not a replacement for the generic dispatch.
@@ -627,7 +660,13 @@ If `section_manifest` is `null` or `"quick-verification"` is in its `included` l
 
 **Step 7: Update STATE.md**
 
-Update STATE.md with quick task completion record.
+Update STATE.md with quick task completion record. First confirm Steps 2.5 and 4 ran (a resumed run
+routes here only after them, #6530), so the row and the Step 8 commit land on the task branch:
+
+```bash
+[ -n "${QUICK_DIR:-}" ] || { echo "ERROR: QUICK_DIR is unset; run Step 4 before Step 7." >&2; exit 1; }
+if [ -n "${branch_name:-}" ] && [ "$branch_name" != null ] && [ "$(git branch --show-current 2>/dev/null)" != "$branch_name" ]; then echo "ERROR: not on the quick-task branch ${branch_name}; run Step 2.5 before Step 7." >&2; exit 1; fi
+```
 
 **7a. Check if "Quick Tasks Completed" section exists:**
 
@@ -668,7 +707,9 @@ STATE.md is a digest: the row names the task, the task's SUMMARY.md holds the de
 `TASK_TITLE` to a one-line title of at most 240 characters — `${DESCRIPTION}` itself when it is
 already one short line, otherwise a summary of it. Never paste the SUMMARY or a multi-sentence
 description into the row. A longer `--task` is still written in full, but the command reports a
-`warnings` entry; if it does, shorten the title next time rather than editing the row.
+`warnings` entry; if it does, shorten the title next time rather than editing the row. A task
+whose row exists (its quick id, Directory naming `${quick_id}-${slug}`) gets no second one (#6530:
+the command checks at append time and reports `skipped: true`), so a resumed task keeps one row.
 
 **If `$VALIDATE_MODE` (or table has Status column):**
 ```bash

@@ -449,7 +449,9 @@ function sanitizeLoadFailReason(reason) {
  * channel. Emits the same loud stderr load-failure warnings `cmdLoopRenderHooks` always has,
  * regardless of caller — a skipped gate must never be silently invisible.
  */
-function resolveActiveHooksForPoint(cwd, point, options = {}) {
+function resolveActiveHooksForPoint(ctx, point, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveActiveHooksForPoint');
+    const cwd = ctx.projectRoot;
     const runtimeConfigDir = typeof options['configDir'] === 'string'
         ? options['configDir']
         : undefined;
@@ -468,12 +470,12 @@ function resolveActiveHooksForPoint(cwd, point, options = {}) {
     // pre-existing (unchanged by this consolidation), not introduced here.
     let config;
     try {
-        config = loadConfig(cwd);
+        config = loadConfig(ctx);
     }
     catch {
         config = {};
     }
-    const state = resolveCapabilityRuntimeState(cwd, runtimeConfigDir, config, runtimeOverride);
+    const state = resolveCapabilityRuntimeState(ctx, runtimeConfigDir, config, runtimeOverride);
     // Load overlay-aware registry (ADR-1244 D2 wiring) so installed third-party
     // capabilities are visible to loop rendering exactly like first-party ones.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -589,7 +591,9 @@ function partitionHooksByFingerprint(activeHooks, phaseDir) {
     }
     return { activeHooks: kept, skippedHooks: skipped };
 }
-function cmdLoopRenderHooks(cwd, point, raw, options = {}) {
+function cmdLoopRenderHooks(ctx, point, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdLoopRenderHooks');
+    const cwd = ctx.projectRoot;
     if (!point) {
         coreError('loop render-hooks requires a <point> argument. Valid points: ' + CANONICAL_POINTS.join(', '));
         return;
@@ -602,7 +606,7 @@ function cmdLoopRenderHooks(cwd, point, raw, options = {}) {
     }
     let result;
     try {
-        result = resolveActiveHooksForPoint(cwd, point, options);
+        result = resolveActiveHooksForPoint(ctx, point, options);
     }
     catch (err) {
         const msg = (err instanceof Error) ? err.message : String(err);

@@ -12,13 +12,15 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.readAutoModeState = readAutoModeState;
 const gate_config_cjs_1 = require("./gate-config.cjs");
-function flag(projectDir, dotKey) {
-    const resolved = (0, gate_config_cjs_1.readWorkflowConfigValue)(projectDir, dotKey);
+const project_context_cjs_1 = require("./project-context.cjs");
+function flag(ctx, dotKey) {
+    const resolved = (0, gate_config_cjs_1.readWorkflowConfigValue)(ctx, dotKey);
     return Boolean(resolved.found ? resolved.value ?? false : false);
 }
-function readAutoModeState(projectDir) {
-    const autoAdvance = flag(projectDir, 'workflow.auto_advance');
-    const autoChainActive = flag(projectDir, 'workflow._auto_chain_active');
+function readAutoModeState(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'readAutoModeState');
+    const autoAdvance = flag(ctx, 'workflow.auto_advance');
+    const autoChainActive = flag(ctx, 'workflow._auto_chain_active');
     let source = 'none';
     if (autoChainActive && autoAdvance)
         source = 'both';

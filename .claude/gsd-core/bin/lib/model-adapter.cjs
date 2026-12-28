@@ -23,6 +23,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.createModelAdapter = createModelAdapter;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const modelResolver = require("./model-resolver.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 function createModelAdapter({ modelMode }, options = {}) {
     if (modelMode !== 'passive' && modelMode !== 'active') {
         throw new TypeError(`createModelAdapter: modelMode must be 'passive' | 'active' (got ${JSON.stringify(modelMode)})`);
@@ -31,7 +32,7 @@ function createModelAdapter({ modelMode }, options = {}) {
         return Object.freeze({
             mode: 'passive',
             resolveModel({ cwd, agentType, attempt }) {
-                return modelResolver.resolveModelForTier(cwd, agentType, attempt);
+                return modelResolver.resolveModelForTier((0, project_context_cjs_1.resolveProjectContext)(cwd, { explicit: cwd }), agentType, attempt);
             },
         });
     }

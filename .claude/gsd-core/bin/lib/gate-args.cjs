@@ -1,53 +1,27 @@
 "use strict";
 /**
- * Gate argv parsing — the one `--flag value` / positional splitter the flag-taking `check` verbs
- * share (#5139, epic #5056, design D2/D3).
- *
- * Moved verbatim from `check-command-router.cts` so a gate module can take the argv after its verb
- * and the router's `check predicate` arm can keep using the same parser: there is exactly one, so
- * the flag-taking check verbs cannot drift apart. Pure; no I/O.
+ * Gate argv parsing (#5139, epic #5056, design D2/D3; #6089): the one reading of a `check` verb's
+ * flags and words, against the verb's declared spec in `cli-surface.cts`. A gate module takes the
+ * argv after its verb and calls this first. Pure; no I/O.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.partitionPredicateArgs = partitionPredicateArgs;
-exports.parsePredicateFlags = parsePredicateFlags;
-/**
- * Split an args array into `--flag value` pairs and the leftover positional
- * tokens, in ONE pass, with the semantics `check predicate` established
- * (#2008): a `--flag` followed by a non-`--` token consumes it as the value
- * (last write wins); a `--flag` with no value stays a bare token and moves to
- * the positionals; everything else is positional. `parsePredicateFlags` is
- * the flags half of this same pass — there is exactly one parser, so the
- * flag-taking check verbs cannot drift apart (#4130 follow-up: `check
- * decision-coverage-plan --context <path>` shares it).
- */
-function partitionPredicateArgs(args) {
-    const flags = {};
-    const positionals = [];
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        if (typeof a !== 'string')
-            continue;
-        if (!a.startsWith('--')) {
-            positionals.push(a);
-            continue;
-        }
-        const key = a.slice(2);
-        const next = args[i + 1];
-        if (key.length > 0 && typeof next === 'string' && !next.startsWith('--')) {
-            // defineProperty, not `flags[key] = next`: an own data property for EVERY caller-supplied
-            // key. A plain assignment of `--__proto__ v` set nothing (the pair was consumed and its
-            // value silently lost), and assigning through a caller-controlled key is the
-            // prototype-pollution sink shape.
-            Object.defineProperty(flags, key, { value: next, enumerable: true, writable: true, configurable: true });
-            i++;
-        }
-        else {
-            positionals.push(a);
-        }
-    }
-    return { flags, positionals };
+exports.readGateArgs = readGateArgs;
+exports.lastValue = lastValue;
+const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: command-arg-projection.cts is an export= CommonJS module
+const projection = require("./command-arg-projection.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: cli-surface.cts is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
+/** The flags and words of `check <verb> <args>`, or the usage failure for one the verb does not declare. */
+function readGateArgs(verb, args) {
+    const argv = ['check', verb, ...args];
+    const spec = cliSurface.specFor(`check.${verb}`);
+    const parsed = projection.parseNamedArgs(argv, spec);
+    if (!parsed.ok)
+        return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.USAGE, parsed.reason);
+    return { flags: parsed.data, words: projection.positionalWords(argv, spec, 2) };
 }
-/** Parse `--flag value` pairs from an args array into a map (last write wins). */
-function parsePredicateFlags(args) {
-    return partitionPredicateArgs(args).flags;
+/** The last value of a repeatable value flag; undefined when the flag carries none. */
+function lastValue(flags, name) {
+    return flags[name]?.at(-1);
 }

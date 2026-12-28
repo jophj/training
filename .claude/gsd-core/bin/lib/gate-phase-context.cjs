@@ -24,7 +24,6 @@ exports.resolvePhaseDirByToken = resolvePhaseDirByToken;
 exports.findUiSpecInDir = findUiSpecInDir;
 exports.locateUiSpec = locateUiSpec;
 exports.lookupRoadmapPhase = lookupRoadmapPhase;
-const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const security_cjs_1 = require("./security.cjs");
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
@@ -34,9 +33,10 @@ const planningWorkspaceMod = require("./planning-workspace.cjs");
 const { planningDir, planningRoot } = planningWorkspaceMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseLocatorMod = require("./phase-locator.cjs");
-const { phaseDirectoryOptions, findPhaseInternal, resolvePhaseDirectoryLookup, matchPhaseDirsForLookup } = phaseLocatorMod;
+const { phaseDirectoryOptions, findPhaseInternal, resolvePhaseDirectoryLookup, lookupPhaseInDir } = phaseLocatorMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const roadmapModule = require("./roadmap.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { getRoadmapPhaseWithFallback } = roadmapModule;
 /**
  * Resolve a caller-supplied path (absolute, or relative to `projectDir`) and require the result to
@@ -54,10 +54,12 @@ const { getRoadmapPhaseWithFallback } = roadmapModule;
  * read paths, they do not grant access the user's own shell lacks. Only the project's own
  * `.planning` is honoured; any other symlink target is still refused.
  */
-function resolveContainedPath(inputPath, projectDir) {
+function resolveContainedPath(inputPath, ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveContainedPath');
+    const projectDir = ctx.projectRoot;
     const candidate = node_path_1.default.isAbsolute(inputPath) ? inputPath : node_path_1.default.join(projectDir, inputPath);
     const contained = (0, security_cjs_1.tryWithinRoot)(candidate, projectDir, security_cjs_1.PathAcceptance.AbsoluteInsideRoot) ??
-        (0, security_cjs_1.tryWithinRoot)(candidate, planningRoot(projectDir), security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
+        (0, security_cjs_1.tryWithinRoot)(candidate, planningRoot(ctx), security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
     if (contained === null) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.USAGE, `path escapes its allowed directory: ${inputPath}`);
     }
@@ -84,10 +86,12 @@ function unresolvableProbeVerdict(readError) {
  * inlined before #5139. `found` is the absolute directory; `none` is "no such phase"; `unreadable`
  * is a locator that failed while looking (a gate must not read that as "no phase").
  */
-function resolvePhaseDir(projectDir, phase) {
+function resolvePhaseDir(ctx, phase) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePhaseDir');
+    const projectDir = ctx.projectRoot;
     let result;
     try {
-        result = findPhaseInternal(projectDir, phase, undefined, phaseDirectoryOptions(projectDir));
+        result = findPhaseInternal(ctx, phase, undefined, phaseDirectoryOptions(ctx));
     }
     catch (err) {
         return (0, gate_evidence_cjs_1.evidenceFromError)(err, `phase ${phase}`);
@@ -111,20 +115,22 @@ function resolvePhaseDir(projectDir, phase) {
  * It is NOT `resolvePhaseDir`: that one asks the phase locator (`findPhaseInternal`), which looks
  * through the current milestone's phases AND the milestone archives and reads the active workstream.
  * The drift gates are handed ONE phases directory and must look nowhere else, and they resolve
- * through the canonical phase-directory matcher (`matchPhaseDirs`, never a naive substring test: a
- * bare `.includes(phaseArg)` lets a non-existent phase match a different phase whose directory merely
- * contains the token, e.g. "1" matching "11-expansion"), then fall back to an exact directory name
+ * by phase token (`lookupPhaseInDir`, never a substring test: "1" would match "11-expansion"),
+ * then fall back to an exact directory name
  * contained in `phasesDir` (a name escaping it resolves to nothing). Folding it into
  * `resolvePhaseDir` would widen what those gates inspect, so the two stay apart and each states its
  * scope. Throws when `phasesDir` cannot be listed; both callers sit inside their non-blocking catch.
  */
-function resolvePhaseDirByToken(cwd, phasesDir, phaseArg, directoryContext = phaseDirectoryOptions(cwd)) {
-    const lookup = resolvePhaseDirectoryLookup(cwd, phaseArg, undefined, directoryContext);
-    const dirEntries = node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true });
-    const dirNames = dirEntries.filter((e) => e.isDirectory()).map((e) => e.name);
+function resolvePhaseDirByToken(ctx, phasesDir, phaseArg, directoryContext) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePhaseDirByToken');
+    const dirCtx = directoryContext ?? phaseDirectoryOptions(ctx);
+    const lookup = resolvePhaseDirectoryLookup(ctx, phaseArg, undefined, dirCtx);
     // #4304: both drift gates resolve a directory in the current checkout.
     // Bracket is the only opt-in grammar; all other conventions remain legacy.
-    const matched = matchPhaseDirsForLookup(dirNames, lookup, undefined, directoryContext).matches[0];
+    const { matches, readError } = lookupPhaseInDir(phasesDir, lookup, { directoryContext: dirCtx });
+    if (readError)
+        throw readError;
+    const matched = matches[0];
     if (matched)
         return node_path_1.default.join(phasesDir, matched);
     const contained = (0, security_cjs_1.tryWithinRoot)(phaseArg, phasesDir);
@@ -144,8 +150,9 @@ function findUiSpecInDir(phaseDir) {
  * The phase's `*-UI-SPEC.md`: `found` (absolute path), `none` (no phase directory, or no spec in
  * it), or `unreadable` (the phase lookup or the directory read failed — the spec may exist).
  */
-function locateUiSpec(projectDir, phase) {
-    const phaseDir = resolvePhaseDir(projectDir, phase);
+function locateUiSpec(ctx, phase) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'locateUiSpec');
+    const phaseDir = resolvePhaseDir(ctx, phase);
     if (phaseDir.kind !== 'found')
         return phaseDir;
     return findUiSpecInDir(phaseDir.value);
@@ -158,10 +165,11 @@ function locateUiSpec(projectDir, phase) {
  * — "could not look" — instead of reading as an empty, non-frontend roadmap. Shared by
  * `ui-plan-gate` and `ui-safety-gate`.
  */
-function lookupRoadmapPhase(projectDir, phase) {
+function lookupRoadmapPhase(ctx, phase) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'lookupRoadmapPhase');
     let section;
     try {
-        section = getRoadmapPhaseWithFallback(projectDir, phase);
+        section = getRoadmapPhaseWithFallback(ctx, phase);
     }
     catch (err) {
         const failure = (0, gate_evidence_cjs_1.evidenceFromError)(err, 'ROADMAP.md');
@@ -173,7 +181,7 @@ function lookupRoadmapPhase(projectDir, phase) {
     if (section !== null)
         return { phaseSection: section, phaseLookupFailed: false };
     // Distinguish: ROADMAP.md missing (no-roadmap project) vs phase not found in ROADMAP.
-    const roadmap = (0, gate_evidence_cjs_1.readTextEvidence)(node_path_1.default.join(planningDir(projectDir), 'ROADMAP.md'));
+    const roadmap = (0, gate_evidence_cjs_1.readTextEvidence)(node_path_1.default.join(planningDir(ctx), 'ROADMAP.md'));
     if (roadmap.kind === 'unreadable') {
         return { phaseSection: '', phaseLookupFailed: false, readError: roadmap.reason };
     }

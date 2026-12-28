@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-subagent-start.js — Cursor subagentStart hook (ADR-1239 / #2089,
 // isolation guard #3045)
 //
@@ -82,9 +82,9 @@ const { REASON_CODE, remedyFor, composeRemedyText, describeSentinelDiscard } = r
 const { ensureRuntimeBuild, RuntimeBuildError } = require('../gsd-core/bin/ensure-runtime-build.cjs');
 
 const MSG_PRESENT =
-  'gsd- Subagent session started — review .planning/STATE.md for the current phase and any blockers before acting.';
+  'GSD: Subagent session started — review .planning/STATE.md for the current phase and any blockers before acting.';
 const MSG_ABSENT =
-  'gsd- Subagent session started — no .planning/ workflow found.';
+  'GSD: Subagent session started — no .planning/ workflow found.';
 
 // GSD's Cursor agent artifacts install with `destSubpath: "agents"`,
 // `prefix: "gsd-"`, flat nesting, via the `convertClaudeAgentToCursorAgent`

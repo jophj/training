@@ -10,7 +10,7 @@
  * LEAF MODULE — imports node:fs + node:path, the leaf frontmatter-fence.cjs (the one
  * frontmatter fence owner), plus two compiled sibling lib modules require()d at runtime:
  * workstream-inventory.cjs (the #4487 milestone stamp) and capability-lock.cjs (the #3780
- * cross-process ledger lock). No other src/ imports.
+ * cross-process ledger lock), and cli-surface.cjs, the flag registry (#6090). No other src/ imports.
  *
  * Storage format (`.planning/WINDOWS.md`):
  *   ---
@@ -71,6 +71,9 @@ const node_path_1 = __importDefault(require("node:path"));
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const workstreamInventory = require("./workstream-inventory.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cts is CommonJS, named as the other routers name it
+const cliSurface = require("./cli-surface.cjs");
 // ─── Constants ─────────────────────────────────────────────────────────────
 exports.LEDGER_FILE_NAME = 'WINDOWS.md';
 exports.SCHEMA_VERSION = 1;
@@ -767,7 +770,8 @@ function diffTableRowIds(expectedTable, actualTable) {
     return Array.from(ids).sort();
 }
 // ─── I/O entry points ──────────────────────────────────────────────────────
-function ledgerPath(cwd) {
+function ledgerPath(ctx) {
+    const cwd = ctx.projectRoot;
     return node_path_1.default.join(cwd, '.planning', exports.LEDGER_FILE_NAME);
 }
 /**
@@ -798,11 +802,12 @@ function ledgerLock() {
  * before the typed refusal below.
  */
 const LEDGER_LOCK_MAX_ATTEMPTS = 50;
-function ledgerLockPath(cwd) {
+function ledgerLockPath(ctx) {
+    const cwd = ctx.projectRoot;
     return node_path_1.default.join(cwd, '.planning', '.WINDOWS.lock');
 }
-function acquireLedgerLock(cwd) {
-    return ledgerLock().acquireLock(ledgerLockPath(cwd), {
+function acquireLedgerLock(ctx) {
+    return ledgerLock().acquireLock(ledgerLockPath(ctx), {
         maxAttempts: LEDGER_LOCK_MAX_ATTEMPTS,
         // A contended fresh/live holder is WAITED FOR (back off + retry), not
         // failed-fast — racing wave-level executors serialize (issue #3780).
@@ -828,10 +833,11 @@ function releaseLedgerLock(handle) {
  * must hold this lock, or the lost-update race #3780 fixed survives on that
  * path.
  */
-function withLedgerLock(cwd, fn) {
-    const handle = acquireLedgerLock(cwd);
+function withLedgerLock(ctx, fn) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'withLedgerLock');
+    const handle = acquireLedgerLock(ctx);
     if (!handle) {
-        throw new WindowsError(exports.REASON.WINDOWS_LEDGER_LOCK, `Another writer holds the ledger lock at ${ledgerLockPath(cwd)}; WINDOWS.md ` +
+        throw new WindowsError(exports.REASON.WINDOWS_LEDGER_LOCK, `Another writer holds the ledger lock at ${ledgerLockPath(ctx)}; WINDOWS.md ` +
             'mutations are serialized per project. Re-run the command once the other ' +
             'writer finishes — the lock is reclaimed automatically if its holder died.');
     }
@@ -842,8 +848,8 @@ function withLedgerLock(cwd, fn) {
         releaseLedgerLock(handle);
     }
 }
-function readLedgerOrNull(cwd) {
-    const p = ledgerPath(cwd);
+function readLedgerOrNull(ctx) {
+    const p = ledgerPath(ctx);
     let raw;
     try {
         raw = node_fs_1.default.readFileSync(p, 'utf8');
@@ -865,7 +871,8 @@ function readLedgerOrNull(cwd) {
     // parseLedger throws WindowsError on malformed content — caller surfaces it.
     return parseLedger(raw);
 }
-function ensurePlanningDir(cwd) {
+function ensurePlanningDir(ctx) {
+    const cwd = ctx.projectRoot;
     const dir = node_path_1.default.join(cwd, '.planning');
     if (!node_fs_1.default.existsSync(dir)) {
         node_fs_1.default.mkdirSync(dir, { recursive: true });
@@ -907,9 +914,9 @@ function renameWithRetry(tmp, target) {
     }
     throw lastErr;
 }
-function writeLedgerAtomic(cwd, ledger) {
-    ensurePlanningDir(cwd);
-    const p = ledgerPath(cwd);
+function writeLedgerAtomic(ctx, ledger) {
+    ensurePlanningDir(ctx);
+    const p = ledgerPath(ctx);
     const tmp = `${p}.${process.pid}.tmp`;
     // #2893: preserve any prose below the JSON ledger block. renderLedger
     // reconstructs frontmatter + header + table + JSON — it does not include
@@ -1047,10 +1054,11 @@ function emit(obj) {
     process.stdout.write(JSON.stringify(obj, null, 2));
 }
 /** `gsd-tools windows status [--raw]`. */
-function cmdWindowsStatus(cwd, opts = {}) {
+function cmdWindowsStatus(ctx, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWindowsStatus');
     let ledger;
     try {
-        ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+        ledger = readLedgerOrNull(ctx) ?? emptyLedger(nowIso());
     }
     catch (e) {
         if (e instanceof WindowsError)
@@ -1061,20 +1069,24 @@ function cmdWindowsStatus(cwd, opts = {}) {
     emit({ ok: true, ledger });
 }
 /** `gsd-tools windows append --kind K --phase N [--file F] [--line L] --description D`. */
-function cmdWindowsAppend(cwd, args, opts = {}) {
+function cmdWindowsAppend(ctx, args, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWindowsAppend');
+    const cwd = ctx.projectRoot;
     void opts;
-    const parsed = parseArgs(args, {
-        flags: ['--kind', '--phase', '--file', '--line', '--description'],
-        required: ['--kind', '--phase', '--description'],
-    });
+    const parsed = readArgs(args, 'append');
+    for (const flag of ['kind', 'phase', 'description']) {
+        if (parsed.values[flag] === undefined || parsed.values[flag] === '') {
+            throw new WindowsError(exports.REASON.WINDOWS_USAGE, `Missing required flag: --${flag}`);
+        }
+    }
     // #3780: the whole read-compute-write cycle — snapshot, milestone stamp,
     // id allocation, atomic rename — holds the ledger lock, so two parallel
     // invocations can no longer compute the same nextId from the same snapshot
     // and silently lose the first append to the second rename.
-    withLedgerLock(cwd, () => {
+    withLedgerLock(ctx, () => {
         let ledger;
         try {
-            ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+            ledger = readLedgerOrNull(ctx) ?? emptyLedger(nowIso());
         }
         catch (e) {
             if (e instanceof WindowsError)
@@ -1087,30 +1099,32 @@ function cmdWindowsAppend(cwd, args, opts = {}) {
         // resolves to null, same as an entry recorded before this field existed.
         const milestone = workstreamInventory.readCurrentMilestoneVersion(node_path_1.default.join(cwd, '.planning', 'STATE.md'), node_path_1.default.join(cwd, '.planning', 'ROADMAP.md'));
         const result = appendWindow(ledger, {
-            kind: parsed.values['--kind'],
-            phase: parsed.values['--phase'] ?? '',
-            file: parsed.values['--file'] ?? '',
-            line: parsed.values['--line'] == null ? null : Number(parsed.values['--line']),
-            description: parsed.values['--description'] ?? '',
+            kind: parsed.values['kind'],
+            phase: parsed.values['phase'] ?? '',
+            file: parsed.values['file'] ?? '',
+            line: parsed.values['line'] == null ? null : Number(parsed.values['line']),
+            description: parsed.values['description'] ?? '',
             milestone,
         }, { now: nowIso() });
-        writeLedgerAtomic(cwd, result.ledger);
+        writeLedgerAtomic(ctx, result.ledger);
         emit({ ok: true, ledger: result.ledger, entry: result.entry });
     });
 }
 /** `gsd-tools windows waive <id> "<reason>"`. */
-function cmdWindowsWaive(cwd, args, opts = {}) {
+function cmdWindowsWaive(ctx, args, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWindowsWaive');
     void opts;
-    const { positionals } = parseArgs(args, { flags: [], required: [], positionals: 2 });
+    const { positionals } = readArgs(args, 'waive');
+    requirePositionals(positionals, 2);
     const idStr = positionals[0];
     const reason = positionals[1];
     const id = parseIdOrThrow(idStr);
     // #3780: same serialization as append — a concurrent append holding a stale
     // snapshot would otherwise overwrite the waive and resurrect the entry.
-    withLedgerLock(cwd, () => {
+    withLedgerLock(ctx, () => {
         let ledger;
         try {
-            ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+            ledger = readLedgerOrNull(ctx) ?? emptyLedger(nowIso());
         }
         catch (e) {
             if (e instanceof WindowsError)
@@ -1118,21 +1132,23 @@ function cmdWindowsWaive(cwd, args, opts = {}) {
             throw new WindowsError(exports.REASON.WINDOWS_LEDGER_MALFORMED, e.message);
         }
         const updated = markWaived(ledger, id, reason ?? '', { now: nowIso() });
-        writeLedgerAtomic(cwd, updated);
+        writeLedgerAtomic(ctx, updated);
         emit({ ok: true, ledger: updated });
     });
 }
 /** `gsd-tools windows fixed <id>`. */
-function cmdWindowsMarkFixed(cwd, args, opts = {}) {
+function cmdWindowsMarkFixed(ctx, args, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWindowsMarkFixed');
     void opts;
-    const { positionals } = parseArgs(args, { flags: [], required: [], positionals: 1 });
+    const { positionals } = readArgs(args, 'fixed');
+    requirePositionals(positionals, 1);
     const id = parseIdOrThrow(positionals[0]);
     // #3780: same serialization as append — a concurrent writer holding a
     // stale snapshot would otherwise overwrite the resolved status.
-    withLedgerLock(cwd, () => {
+    withLedgerLock(ctx, () => {
         let ledger;
         try {
-            ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+            ledger = readLedgerOrNull(ctx) ?? emptyLedger(nowIso());
         }
         catch (e) {
             if (e instanceof WindowsError)
@@ -1140,7 +1156,7 @@ function cmdWindowsMarkFixed(cwd, args, opts = {}) {
             throw new WindowsError(exports.REASON.WINDOWS_LEDGER_MALFORMED, e.message);
         }
         const updated = markFixed(ledger, id, { now: nowIso() });
-        writeLedgerAtomic(cwd, updated);
+        writeLedgerAtomic(ctx, updated);
         emit({ ok: true, ledger: updated });
     });
 }
@@ -1154,48 +1170,23 @@ function parseIdOrThrow(raw) {
     }
     return n;
 }
-/** Minimal argv parser — flag values via `--flag value` or `--flag=value`. */
-function parseArgs(args, spec) {
+/**
+ * The flags and words of a `windows` verb, read as the registry declares them (#6090). `args` is the argv
+ * after the verb tokens; a refused call is a `windows_usage` error.
+ */
+function readArgs(args, verb) {
+    const read = cliSurface.readVerbArgs(['windows', verb, ...args], `windows.${verb}`, (message) => {
+        // An unknown flag given as --f=value is named --f, as before.
+        throw new WindowsError(exports.REASON.WINDOWS_USAGE, message.replace(/^(Unknown flag: [^=]*)=.*$/s, '$1'));
+    });
     const values = {};
-    const positionals = [];
-    const flagSet = new Set(spec.flags);
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        if (a == null)
-            continue;
-        if (a.startsWith('--')) {
-            const eq = a.indexOf('=');
-            const flagName = eq === -1 ? a : a.slice(0, eq);
-            if (!flagSet.has(flagName)) {
-                throw new WindowsError(exports.REASON.WINDOWS_USAGE, `Unknown flag: ${flagName}`);
-            }
-            if (eq !== -1) {
-                values[flagName] = a.slice(eq + 1);
-            }
-            else {
-                const next = args[i + 1];
-                if (next == null || next.startsWith('--')) {
-                    if (!(flagName in values))
-                        values[flagName] = undefined;
-                }
-                else {
-                    values[flagName] = next;
-                    i++;
-                }
-            }
-        }
-        else {
-            positionals.push(a);
-        }
-    }
-    for (const r of spec.required) {
-        if (values[r] == null || values[r] === '') {
-            throw new WindowsError(exports.REASON.WINDOWS_USAGE, `Missing required flag: ${r}`);
-        }
-    }
-    const want = spec.positionals ?? 0;
+    // The last occurrence wins.
+    for (const [flag, value] of Object.entries(read.flags))
+        values[flag] = value.at(-1);
+    return { values, positionals: read.words };
+}
+function requirePositionals(positionals, want) {
     if (positionals.length < want) {
         throw new WindowsError(exports.REASON.WINDOWS_USAGE, `Expected ${want} positional argument(s); got ${positionals.length}.`);
     }
-    return { values, positionals };
 }

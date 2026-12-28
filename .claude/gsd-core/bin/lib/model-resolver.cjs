@@ -10,15 +10,17 @@
  * the module boundary moved. The core.cjs re-export spine was retired in
  * epic #1267; callers import resolvers from model-resolver.cjs directly.
  *
- * Dependencies (leaf modules only):
- *   - node:path (project config path for the #2297 omit gate; read via config-loader's bounded reader, #5759)
- *   - ./runtime-name-policy.cjs (resolveRuntimeNameFromCandidates — canonicalize the active runtime)
- *   - ./planning-workspace.cjs  (planningDir — workstream/project-aware project-config path)
+ * Dependencies:
+ *   - ./runtime-name-policy.cjs (canonicalizeRuntimeName, hostBehaviorsFor)
+ *   - ./runtime-slash.cjs    (resolveActiveRuntime; the install-marker test seams, which are re-exported below, #3897)
+ *   - ./invocation-scope.cjs (registerInvocationReset — warn-once state is per invocation, #6332)
  *   - ./config-loader.cjs    (loadConfig)
+ *   - ./config-value-resolver.cjs (resolveConfigValue — the `resolve_model_ids` lookup)
+ *   - ./project-context.cjs  (requireProjectContext, ProjectContext — the config-reading resolvers take the resolved context, #6934)
  *   - ./configuration.cjs    (CONFIG_DEFAULTS as CANONICAL_CONFIG_DEFAULTS)
  *   - ./model-profiles.cjs   (MODEL_PROFILES, AGENT_TO_PHASE_TYPE, AGENT_DEFAULT_TIERS, VALID_AGENT_TIERS, nextTier)
- *   - ./model-catalog.cjs    (MODEL_ALIAS_MAP, RUNTIME_PROFILE_MAP, PROVIDER_PRESETS, VALID_TIERS,
- *                             CLAUDE_AGENT_ALIASES — re-exported below for back-compat, #3241)
+ *   - ./model-catalog.cjs    (catalog, MODEL_ALIAS_MAP, RUNTIME_PROFILE_MAP, PROVIDER_PRESETS, VALID_TIERS,
+ *                             mergeEffortTierDefaults, CLAUDE_AGENT_ALIASES — the last is re-exported below for back-compat, #3241)
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configLoaderModule = require("./config-loader.cjs");
@@ -76,7 +78,8 @@ function hasNativeModelAliases(runtime) {
 // defaults is ignored by native-alias runtimes. Workstream/project-scope aware
 // via the Config Value Resolution Module (#6030): the producing layer says whether the
 // "omit" came from the project (workstream or root) or only from the global defaults.
-function projectExplicitlySetsOmit(cwd) {
+function projectExplicitlySetsOmit(ctx) {
+    const cwd = ctx.projectRoot;
     const resolved = resolveConfigValue('resolve_model_ids', { cwd, family: 'A' });
     return resolved.found && (resolved.layer === 'workstream' || resolved.layer === 'root') && resolved.value === 'omit';
 }
@@ -220,6 +223,7 @@ const _modelOverrideUnmappableWarned = new Set();
 // #6332: per invocation; an in-process caller resets it between calls.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- invocation-scope.cjs is an export= CommonJS module
 const invocationScopeMod = require("./invocation-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 invocationScopeMod.registerInvocationReset('model-resolver.unmappableWarnings', () => {
     _modelPolicyUnmappableWarned.clear();
     _modelOverrideUnmappableWarned.clear();
@@ -508,8 +512,9 @@ function agentOverrideFor(modelOverrides, agentType, activeRuntime) {
         return entry;
     return selectAgentModelOverride(entry, activeRuntime());
 }
-function resolveTierInternal(cwd, agentType) {
-    return resolveTierFromConfig(loadConfig(cwd), agentType);
+function resolveTierInternal(ctx, agentType) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveTierInternal');
+    return resolveTierFromConfig(loadConfig(ctx), agentType);
 }
 /**
  * The per-agent `model_overrides` entry resolveModelInternal would return for `agentType`, or null
@@ -526,8 +531,9 @@ function resolveModelOverride(config, agentType) {
         return null;
     return mapClaudeOverrideForRuntime(override, activeRuntime(), agentType);
 }
-function resolveModelInternal(cwd, agentType) {
-    const config = loadConfig(cwd);
+function resolveModelInternal(ctx, agentType) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveModelInternal');
+    const config = loadConfig(ctx);
     // 1. Per-agent override (#2041: map Claude full IDs → Agent-tool aliases on
     // the claude runtime, mirroring the model_policy path #1144; non-Claude
     // runtimes and non-Claude values pass through verbatim). A truthy override
@@ -609,7 +615,7 @@ function resolveModelInternal(cwd, agentType) {
     // materialized by the #4717 fill: step 3 reads the active runtime's tier
     // map, but only outranks the omit gate when that key canonicalizes to a
     // recognised non-Claude runtime.
-    const omitApplies = omitAppliesFor(cwd, config, activeRuntime);
+    const omitApplies = omitAppliesFor(ctx, config, activeRuntime);
     // CANONICALIZED, not the raw field. Comparing the raw value against the literal
     // 'claude' made every spelling that is not exactly that string count as a
     // non-Claude opt-in and outrank the omit gate: `runtime:"Claude"`,
@@ -711,13 +717,14 @@ const VALID_GRANULARITIES = new Set(['coarse', 'standard', 'fine']);
 /**
  * Resolve the planning granularity for a phase type (#68).
  */
-function resolveGranularityInternal(cwd, phaseType, override) {
+function resolveGranularityInternal(ctx, phaseType, override) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveGranularityInternal');
     if (override !== undefined && override !== null && override !== '') {
         if (VALID_GRANULARITIES.has(override)) {
             return override;
         }
     }
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     const configGranularities = config['granularities'];
     const perPhase = (phaseType && configGranularities && typeof configGranularities === 'object')
         ? configGranularities[phaseType]
@@ -813,9 +820,9 @@ function dynamicRoutingModel(config, agentType, attempt) {
  * native-alias runtime ignores an "omit" that came only from the shared
  * ~/.gsd/defaults.json (#2297).
  */
-function omitAppliesFor(cwd, config, activeRuntime) {
+function omitAppliesFor(ctx, config, activeRuntime) {
     return config['resolve_model_ids'] === 'omit'
-        && (projectExplicitlySetsOmit(cwd) || !hasNativeModelAliases(activeRuntime));
+        && (projectExplicitlySetsOmit(ctx) || !hasNativeModelAliases(activeRuntime));
 }
 /**
  * #3703 — what a native-alias runtime emits when the omit gate applies: a tier
@@ -837,8 +844,9 @@ function omitTierAlias(config, agentType, attempt) {
 /**
  * #3024 — Resolve a model for a specific dynamic-routing attempt.
  */
-function resolveModelForTier(cwd, agentType, attempt) {
-    const config = loadConfig(cwd);
+function resolveModelForTier(ctx, agentType, attempt) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveModelForTier');
+    const config = loadConfig(ctx);
     const attemptN = Number.isInteger(attempt) && attempt > 0 ? attempt : 0;
     // #6214: an attempt that does not move the dynamic_routing tier off the first
     // spawn's tier IS the first spawn: attempt 0, a max_escalations cap of 0,
@@ -851,7 +859,7 @@ function resolveModelForTier(cwd, agentType, attempt) {
     const routedTier = dynamicRoutingTier(config, agentType, attemptN);
     const firstSpawnTier = dynamicRoutingTier(config, agentType, 0);
     if (routedTier === null || routedTier === firstSpawnTier) {
-        return resolveModelInternal(cwd, agentType);
+        return resolveModelInternal(ctx, agentType);
     }
     const activeRuntime = (0, runtime_slash_cjs_1.resolveActiveRuntime)(config);
     const modelOverrides = config['model_overrides'];
@@ -868,18 +876,18 @@ function resolveModelForTier(cwd, agentType, attempt) {
     }
     // #4505: same active-runtime rule as resolveModelInternal step 3.
     if (config['model_policy'] && activeRuntime !== 'claude') {
-        return resolveModelInternal(cwd, agentType);
+        return resolveModelInternal(ctx, agentType);
     }
     // #3703: the same omit decision as resolveModelInternal step 4, so an
     // escalated attempt cannot hand out what the first spawn's gate ruled out.
     // A native-alias runtime escalates by tier ALIAS; any other runtime whose
     // gate produced "" stays "" (an explicit non-Claude opt-in that resolved its
     // own tier map at step 3 keeps today's dynamic_routing escalation).
-    if (omitAppliesFor(cwd, config, activeRuntime)) {
+    if (omitAppliesFor(ctx, config, activeRuntime)) {
         if (hasNativeModelAliases(activeRuntime)) {
             return omitTierAlias(config, agentType, attemptN);
         }
-        else if (resolveModelInternal(cwd, agentType) === '') {
+        else if (resolveModelInternal(ctx, agentType) === '') {
             return '';
         }
     }
@@ -909,16 +917,16 @@ function sanitizeProviderEscalation(raw) {
  *
  * `applicable` is the caller's policy decision (only a quota-exceeded
  * classification should consult this ladder). It is a parameter rather than a
- * class check here so this module keeps depending only on leaf modules, per
- * CONTEXT.md's Model Resolution module contract.
+ * class check here.
  *
  * Attempt 0 — and every non-applicable call — stays on the source model.
  * `exhausted` reports that the ladder is spent so the caller can fail loudly
  * naming every model it tried.
  */
-function resolveProviderEscalation(cwd, agentType, attempt, applicable) {
+function resolveProviderEscalation(ctx, agentType, attempt, applicable) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveProviderEscalation');
     // The model that would be used with no provider escalation at all.
-    const from = resolveModelForTier(cwd, agentType, 0);
+    const from = resolveModelForTier(ctx, agentType, 0);
     const stay = (exhausted = false) => ({
         from,
         to: from,
@@ -929,13 +937,13 @@ function resolveProviderEscalation(cwd, agentType, attempt, applicable) {
     });
     if (!applicable)
         return stay();
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     // #3703: provider_escalation entries are concrete model ids from other
     // providers, which an applied omit rules out. A native-alias runtime keeps
     // its tier alias and a runtime whose gate blanked the model stays blank; an
     // explicit non-Claude opt-in that resolved its own tier map keeps the ladder.
     const activeRuntime = (0, runtime_slash_cjs_1.resolveActiveRuntime)(config);
-    if (omitAppliesFor(cwd, config, activeRuntime) && (hasNativeModelAliases(activeRuntime) || from === '')) {
+    if (omitAppliesFor(ctx, config, activeRuntime) && (hasNativeModelAliases(activeRuntime) || from === '')) {
         return stay();
     }
     const dr = config['dynamic_routing'];
@@ -986,14 +994,15 @@ function nextEffort(e) {
     return VALID_EFFORTS[Math.min(i + 1, VALID_EFFORTS.length - 1)];
 }
 /**
- * #443 — Resolve a universal effort string for (cwd, agentType).
+ * #443 — Resolve a universal effort string for (ctx, agentType).
  */
-function resolveEffortInternal(cwd, agentType, opts) {
+function resolveEffortInternal(ctx, agentType, opts) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveEffortInternal');
     // Step 1: invocation override
     if (opts && typeof opts.override === 'string' && EFFORT_SET.has(opts.override)) {
         return opts.override;
     }
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     const effortCfg = (config['effort'] && typeof config['effort'] === 'object' && !Array.isArray(config['effort']))
         ? config['effort']
         : null;
@@ -1054,14 +1063,15 @@ function resolveEffortInternal(cwd, agentType, opts) {
     return 'high';
 }
 /**
- * #443 — Resolve fast_mode boolean for (cwd, agentType).
+ * #443 — Resolve fast_mode boolean for (ctx, agentType).
  */
-function resolveFastModeInternal(cwd, agentType, opts) {
+function resolveFastModeInternal(ctx, agentType, opts) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveFastModeInternal');
     // Step 1: invocation override
     if (opts && typeof opts.override === 'boolean') {
         return opts.override;
     }
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     const fmCfg = (config['fast_mode'] && typeof config['fast_mode'] === 'object' && !Array.isArray(config['fast_mode']))
         ? config['fast_mode']
         : null;
@@ -1106,9 +1116,10 @@ function resolveFastModeInternal(cwd, agentType, opts) {
 /**
  * #443 — Resolve effort for a dynamic-routing attempt (with escalation).
  */
-function resolveEffortForTier(cwd, agentType, attempt) {
-    const base = resolveEffortInternal(cwd, agentType);
-    const config = loadConfig(cwd);
+function resolveEffortForTier(ctx, agentType, attempt) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveEffortForTier');
+    const base = resolveEffortInternal(ctx, agentType);
+    const config = loadConfig(ctx);
     const dr = config['dynamic_routing'];
     if (!dr || typeof dr !== 'object' || dr['enabled'] !== true) {
         return base;
@@ -1131,6 +1142,7 @@ function resolveEffortForTier(cwd, agentType, attempt) {
     return current;
 }
 module.exports = {
+    hasNativeModelAliases,
     resolveTierEntry,
     CLAUDE_AGENT_ALIASES: model_catalog_cjs_1.CLAUDE_AGENT_ALIASES,
     resolveModelPolicy,

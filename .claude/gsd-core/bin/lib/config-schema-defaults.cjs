@@ -5,7 +5,9 @@ const configLoader = require("./config-loader.cjs");
 const { CONFIG_DEFAULTS } = configLoader;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5096 CJS interop import, as in the sibling config modules
 const configSchema = require("./config-schema.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { getCapabilityConfigSchema } = configSchema;
+const git_commit_timeout_cjs_1 = require("./git-commit-timeout.cjs");
 /**
  * Schema-level defaults for well-known config keys.
  * When a key is absent from config.json and no --default flag was supplied,
@@ -19,6 +21,7 @@ const SCHEMA_DEFAULTS = {
     'planner.stall_detect_interval_minutes': 5,
     'planner.stall_threshold_minutes': 10,
     'git.create_tag': true,
+    'git.commit_timeout_ms': git_commit_timeout_cjs_1.COMMIT_TIMEOUT_DEFAULT_MS,
     // #5706 (epic #3628): per-repository milestone tagging mode. `single` is
     // exactly the pre-existing behavior; `per_repo` is opt-in.
     'git.repo_tagging': 'single',
@@ -27,6 +30,8 @@ const SCHEMA_DEFAULTS = {
     'workflow.agent_hint_routing': true,
     // #6302 (ADR-3711 D1): the opt-in gate for dispatching a plan to a foreign executor; off unless set.
     'workflow.cross_runtime_execution': false,
+    // #5822: the post-merge gate runs after every wave unless a project opts into `on_merge`.
+    'workflow.post_merge_gate': 'always',
     // #4401: Compact Content mode gate — derived from the defaults manifest via
     // CONFIG_DEFAULTS (added in config-loader.cts) so the manifest stays the
     // single source of truth, matching workflow.smart_zone_tokens /
@@ -80,7 +85,8 @@ const SCHEMA_DEFAULTS = {
  * key's effective value. The optional callback shares one registry snapshot with
  * per-key resolution; CLI callers keep their existing lazy lookup.
  */
-function resolveSchemaDefault(cwd, kp, capabilitySchema = () => getCapabilityConfigSchema(cwd)) {
+function resolveSchemaDefault(ctx, kp, capabilitySchema = () => getCapabilityConfigSchema(ctx)) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveSchemaDefault');
     if (Object.prototype.hasOwnProperty.call(SCHEMA_DEFAULTS, kp)) {
         return { found: true, value: SCHEMA_DEFAULTS[kp] };
     }

@@ -16,6 +16,8 @@
  * from the prior hand-written .cjs; only types are added.
  */
 const command_aliases_cjs_1 = require("./command-aliases.cjs");
+const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
 // ─── CommandRoutingHub (issue #3788, simplified in #175, typed in #176) ───────
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const commandRoutingHub = require("./command-routing-hub.cjs");
@@ -28,6 +30,9 @@ const { createHub, ERROR_KINDS, makeInvalidArgs } = commandRoutingHub;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const observabilityLogger = require("./observability/logger.cjs");
 const { resolveDispatchLogger } = observabilityLogger;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #5178: io.cjs is an export= CommonJS module
+const io = require("./io.cjs");
+const { ERROR_REASON } = io;
 // ─── Implementation ───────────────────────────────────────────────────────────
 function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     // ── Unsupported subcommands ─────────────────────────────────────────────────
@@ -37,7 +42,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     };
     const subcommand = args[1];
     if (subcommand && UNSUPPORTED[subcommand]) {
-        error(UNSUPPORTED[subcommand]);
+        error(UNSUPPORTED[subcommand], ERROR_REASON.SDK_UNKNOWN_COMMAND);
         return;
     }
     // ── No subcommand → reject early with helpful error ────────────────────────
@@ -47,7 +52,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     // must guard here to preserve the deterministic "Available: ..." error message.
     if (!subcommand) {
         const available = command_aliases_cjs_1.PHASE_SUBCOMMANDS.filter(s => !UNSUPPORTED[s]).join(', ');
-        error(`Unknown phase subcommand. Available: ${available}`);
+        error(`Unknown phase subcommand. Available: ${available}`, ERROR_REASON.SDK_MISSING_ARG);
         return;
     }
     // ── CJS-only subcommands (dispatched directly, before hub) ─────────────────
@@ -56,60 +61,76 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     // Dispatch it early to preserve pre-migration observable behaviour (correct
     // exit code, correct JSON error reason code, correct ROADMAP scan).
     if (subcommand === 'mvp-mode') {
-        phase.cmdPhaseMvpMode(ctx, args.slice(2), raw);
+        const { flags, words } = (0, cli_surface_cjs_1.readVerbArgs)(args, 'phase.mvp-mode', error);
+        phase.cmdPhaseMvpMode(ctx, words[0], flags['cli-flag'] === true, raw);
         return;
     }
     // `tdd-applicable` (#4273): same CJS-native dispatch shape as `mvp-mode`
     // immediately above — a precedence cascade over plan/task/config sources
     // with its own typed JSON result, not routed through the SDK query layer.
     if (subcommand === 'tdd-applicable') {
-        phase.cmdPhaseTddApplicable(ctx, args.slice(2), raw);
+        const { flags, words } = (0, cli_surface_cjs_1.readVerbArgs)(args, 'phase.tdd-applicable', error);
+        phase.cmdPhaseTddApplicable(ctx, words[0], flags['cli-flag'] === true, raw);
         return;
     }
+    // A verb's argv through its spec; a refused argv is returned as the Hub's InvalidArgs result.
+    const read = (verb) => {
+        const spec = (0, cli_surface_cjs_1.specFor)(verb);
+        const parsed = (0, command_arg_projection_cjs_1.parseNamedArgs)(args, spec);
+        return parsed.ok
+            ? { ok: true, flags: parsed.data, words: (0, command_arg_projection_cjs_1.positionalWords)(args, spec, 2) }
+            : { ok: false, refused: makeInvalidArgs(parsed.arg, parsed.reason, parsed.exitReason) };
+    };
+    // `phase complete` and `phase list-plans` name the phase as a word or as --phase N (#2201).
+    const readPhaseNumber = (verb) => {
+        const parsed = read(verb);
+        if (!parsed.ok)
+            return parsed;
+        const named = (0, command_arg_projection_cjs_1.phaseArg)(args, (0, cli_surface_cjs_1.specFor)(verb));
+        if (!named.ok)
+            return { ok: false, refused: makeInvalidArgs(named.arg, named.reason, named.exitReason) };
+        if (!named.phase) {
+            return { ok: false, refused: makeInvalidArgs('--phase', 'phase number required (positional or --phase N)') };
+        }
+        return { ok: true, phase: named.phase };
+    };
     // ── Build the CJS registry ──────────────────────────────────────────────────
     // Each handler receives a ctx object from the hub and must return a HubResult.
     const cjsRegistry = {
         phase: {
             'next-decimal': (_ctx) => {
-                phase.cmdPhaseNextDecimal(ctx, args[2], raw);
+                const parsed = read('phase.next-decimal');
+                if (!parsed.ok)
+                    return parsed.refused;
+                phase.cmdPhaseNextDecimal(ctx, parsed.words[0], raw);
                 return { ok: true, data: null };
             },
             add: (_ctx) => {
-                let customId = null;
-                const descArgs = [];
-                for (let i = 2; i < args.length; i++) {
-                    const token = args[i];
-                    if (token === '--raw') {
-                        continue;
-                    }
-                    if (token === '--id') {
-                        const id = args[i + 1];
-                        if (!id || id.startsWith('--')) {
-                            return makeInvalidArgs('--id', '--id requires a value');
-                        }
-                        customId = id;
-                        i++;
-                    }
-                    else if (token.startsWith('--')) {
-                        return makeInvalidArgs(token, `phase add does not support ${token}`);
-                    }
-                    else {
-                        descArgs.push(token);
-                    }
-                }
-                phase.cmdPhaseAdd(ctx, descArgs.join(' '), raw, customId);
+                const parsed = read('phase.add');
+                if (!parsed.ok)
+                    return parsed.refused;
+                // The last --id wins.
+                const ids = parsed.flags['id'];
+                phase.cmdPhaseAdd(ctx, parsed.words.join(' '), raw, ids[ids.length - 1] ?? null);
                 return { ok: true, data: null };
             },
             'add-batch': (_ctx) => {
-                const descFlagIdx = args.indexOf('--descriptions');
-                let descriptions;
-                if (descFlagIdx !== -1) {
-                    const rawDescriptions = args[descFlagIdx + 1];
-                    if (!rawDescriptions || rawDescriptions.startsWith('--')) {
-                        return makeInvalidArgs('--descriptions', '--descriptions must be a JSON array');
+                // eslint-disable-next-line local/named-args-spec-from-registry -- #5186: the single add's --id is answered by the naming policy, not as an unknown flag
+                if (args.includes('--id'))
+                    phase.refusePhaseAddBatchId(ctx);
+                const parsed = read('phase.add-batch');
+                if (!parsed.ok)
+                    return parsed.refused;
+                const json = parsed.flags['descriptions'];
+                let descriptions = parsed.words;
+                if (json !== null) {
+                    // Words beside --descriptions would be dropped, so they are refused.
+                    if (parsed.words.length > 0) {
+                        const word = io.formatDiagnosticToken(parsed.words[0]);
+                        return makeInvalidArgs(parsed.words[0], `unexpected positional argument ${word}`, ERROR_REASON.USAGE);
                     }
                     try {
-                        descriptions = JSON.parse(rawDescriptions);
+                        descriptions = JSON.parse(json);
                     }
                     catch {
                         return makeInvalidArgs('--descriptions', '--descriptions must be a JSON array');
@@ -118,128 +139,54 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
                         return makeInvalidArgs('--descriptions', '--descriptions must be a JSON array');
                     }
                 }
-                else {
-                    descriptions = args.slice(2).filter(a => a !== '--raw');
-                }
                 phase.cmdPhaseAddBatch(ctx, descriptions, raw);
                 return { ok: true, data: null };
             },
             insert: (_ctx) => {
-                if (args.includes('--dry-run')) {
-                    return makeInvalidArgs('--dry-run', 'phase insert does not support --dry-run');
-                }
+                const parsed = read('phase.insert');
+                if (!parsed.ok)
+                    return parsed.refused;
                 // #4569: --sibling opts into joining afterPhase's parent decimal level
-                // instead of nesting one level deeper. Filtered out like other
-                // boolean flags (see `remove`'s --force handling above) so it never
-                // leaks into the free-text description.
-                const sibling = args.includes('--sibling');
-                const insertArgs = args.slice(2).filter(token => token !== '--sibling');
-                phase.cmdPhaseInsert(ctx, insertArgs[0], insertArgs.slice(1).join(' '), raw, sibling ? 'sibling' : 'nested');
+                // instead of nesting one level deeper.
+                phase.cmdPhaseInsert(ctx, parsed.words[0], parsed.words.slice(1).join(' '), raw, parsed.flags['sibling'] === true ? 'sibling' : 'nested');
                 return { ok: true, data: null };
             },
             remove: (_ctx) => {
-                const removeArgs = args.slice(2).filter(token => token !== '--raw');
-                let forceFlag = false;
-                const positional = [];
-                for (const token of removeArgs) {
-                    if (token === '--force') {
-                        forceFlag = true;
-                        continue;
-                    }
-                    if (token.startsWith('--')) {
-                        return makeInvalidArgs(token, `phase remove does not support ${token}`);
-                    }
-                    positional.push(token);
-                }
-                if (positional.length !== 1) {
+                const parsed = read('phase.remove');
+                if (!parsed.ok)
+                    return parsed.refused;
+                if (parsed.words.length !== 1) {
                     return makeInvalidArgs('<phase-number>', 'phase remove accepts exactly one phase number');
                 }
-                phase.cmdPhaseRemove(ctx, positional[0], { force: forceFlag }, raw);
+                phase.cmdPhaseRemove(ctx, parsed.words[0], { force: parsed.flags['force'] === true }, raw);
                 return { ok: true, data: null };
             },
             complete: (_ctx) => {
-                // #2201: accept --phase N as well as the positional form (the state
-                // family already accepts --phase). An unrecognized flag is a usage
-                // error, not "Phase --phase not found".
-                let phaseNum = null;
-                for (let i = 2; i < args.length; i++) {
-                    if (args[i] === '--phase') {
-                        phaseNum = args[++i];
-                        if (!phaseNum || phaseNum.startsWith('--'))
-                            return makeInvalidArgs('--phase', '--phase requires a value');
-                    }
-                    else if (args[i].startsWith('--phase=')) {
-                        phaseNum = args[i].slice(8);
-                    }
-                    else if (args[i] === '--raw') {
-                        continue;
-                    }
-                    else if (args[i].startsWith('--')) {
-                        return makeInvalidArgs(args[i], `phase complete does not support ${args[i]}`);
-                    }
-                    else {
-                        phaseNum = args[i];
-                    }
-                }
-                if (!phaseNum)
-                    return makeInvalidArgs('--phase', 'phase number required (positional or --phase N)');
-                phase.cmdPhaseComplete(ctx, phaseNum, raw);
+                const parsed = readPhaseNumber('phase.complete');
+                if (!parsed.ok)
+                    return parsed.refused;
+                phase.cmdPhaseComplete(ctx, parsed.phase, raw);
                 return { ok: true, data: null };
             },
             'uat-passed': (_ctx) => {
-                let requireVerification = false;
-                let uatOnly = false;
-                const positional = [];
-                for (const token of args.slice(2)) {
-                    if (token === '--require-verification') {
-                        requireVerification = true;
-                    }
-                    else if (token === '--uat-only') {
-                        // #4663: evaluate UAT rows only (verification-status blockers skipped).
-                        uatOnly = true;
-                    }
-                    else if (token === '--raw') {
-                        // --raw is handled by the outer CLI layer; accepted here silently
-                    }
-                    else if (token.startsWith('--')) {
-                        return makeInvalidArgs(token, `phase uat-passed does not support ${token}`);
-                    }
-                    else {
-                        positional.push(token);
-                    }
-                }
+                const parsed = read('phase.uat-passed');
+                if (!parsed.ok)
+                    return parsed.refused;
+                const requireVerification = parsed.flags['require-verification'] === true;
+                // #4663: evaluate UAT rows only (verification-status blockers skipped).
+                const uatOnly = parsed.flags['uat-only'] === true;
                 if (requireVerification && uatOnly) {
                     return makeInvalidArgs('--uat-only', '--uat-only and --require-verification are mutually exclusive');
                 }
-                phase.cmdPhaseUatPassed(ctx, positional[0], raw, { policy: { requireVerification, uatOnly } });
+                phase.cmdPhaseUatPassed(ctx, parsed.words[0], raw, { policy: { requireVerification, uatOnly } });
                 return { ok: true, data: null };
             },
             // #1437 — list plan files for a phase
             'list-plans': (_ctx) => {
-                // #2201: accept --phase N as well as positional.
-                let phaseNum = null;
-                for (let i = 2; i < args.length; i++) {
-                    if (args[i] === '--phase') {
-                        phaseNum = args[++i];
-                        if (!phaseNum || phaseNum.startsWith('--'))
-                            return makeInvalidArgs('--phase', '--phase requires a value');
-                    }
-                    else if (args[i].startsWith('--phase=')) {
-                        phaseNum = args[i].slice(8);
-                    }
-                    else if (args[i] === '--raw') {
-                        continue;
-                    }
-                    else if (args[i].startsWith('--')) {
-                        return makeInvalidArgs(args[i], `phase list-plans does not support ${args[i]}`);
-                    }
-                    else {
-                        phaseNum = args[i];
-                    }
-                }
-                if (!phaseNum)
-                    return makeInvalidArgs('--phase', 'phase number required (positional or --phase N)');
-                phase.cmdPhaseListPlans(ctx, phaseNum, raw);
+                const parsed = readPhaseNumber('phase.list-plans');
+                if (!parsed.ok)
+                    return parsed.refused;
+                phase.cmdPhaseListPlans(ctx, parsed.phase, raw);
                 return { ok: true, data: null };
             },
         },
@@ -276,7 +223,11 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
     if (!result.ok) {
         if (result.kind === ERROR_KINDS.UnknownCommand) {
             const available = availableSubcommands.join(', ');
-            error(`Unknown phase subcommand. Available: ${available}`);
+            error(`Unknown phase subcommand. Available: ${available}`, ERROR_REASON.SDK_UNKNOWN_COMMAND);
+            return;
+        }
+        if (result.kind === ERROR_KINDS.InvalidArgs && result.exitReason) {
+            error(result.reason, result.exitReason);
             return;
         }
         if (result.kind === ERROR_KINDS.InvalidArgs || result.kind === ERROR_KINDS.HandlerRefusal) {
@@ -284,8 +235,8 @@ function routePhaseCommand({ phase, args, cwd, raw, error, ctx }) {
             error(result.reason);
             return;
         }
-        if (result.kind === ERROR_KINDS.VerificationStatusInvalid) {
-            // #5118: typed reason survives to the CLI surface
+        if (result.kind === ERROR_KINDS.VerificationStatusInvalid || result.kind === ERROR_KINDS.LockUnavailable) {
+            // #5118, #7517: typed reason survives to the CLI surface
             error(result.message, result.reason);
             return;
         }

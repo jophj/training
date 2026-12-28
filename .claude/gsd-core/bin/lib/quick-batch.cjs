@@ -9,7 +9,7 @@
  * dependency-DAG + file-overlap wave construction, and exactly-once STATE.md
  * completion. NO agent dispatch, NO worktree creation, NO user-facing command —
  * those are Phase 4 (#3676)'s job. This module only ADDS new call sites onto
- * four existing, unmodified primitives:
+ * existing, unmodified primitives:
  *
  *   - `cmdInitQuick`'s quick-ID grammar (src/init.cts) — replicated here (NOT
  *     delegated to per-item, since that function's own 2-second granularity is
@@ -21,6 +21,8 @@
  *     durable, cross-call collision-sensitive operation here
  *     (`createBatch`/`completeQuickItem`/`resumeBatch`) runs inside exactly
  *     ONE (never nested) `withPlanningLock` transaction.
+ *   - `readModifyWriteStateMd` (src/state.cts) — reused as-is; `completeQuickItem`
+ *     appends its STATE.md row through it, under the STATE.md lock (#5120).
  *   - `partitionByFileOverlap` (src/file-overlap-partitioner.cts, #3674) —
  *     reused as-is, called per dependency-DAG layer in `computeWaves`, over
  *     PRE-NORMALIZED `planned_files` (normalization happens at THIS module's
@@ -45,9 +47,25 @@ const clock_cjs_1 = require("./clock.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
 const { withPlanningLock, planningDir, planningRoot, planningPaths, quickDirFrom } = planningWorkspace;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #5120: an export= CommonJS module (readModifyWriteStateMd)
+const stateMod = require("./state.cjs");
+const { readModifyWriteStateMd } = stateMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fileOverlapPartitioner = require("./file-overlap-partitioner.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { partitionByFileOverlap } = fileOverlapPartitioner;
+// `verifier_status` holds the verifier's own vocabulary; src/verification.cts owns that set (#5118).
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6531: `export =` module, as above
+const verificationMod = require("./verification.cjs");
+const { VERIFIER_STATUSES } = verificationMod;
+const BATCH_SCHEMA_VERSION = 2;
+/**
+ * The largest `BATCH.json` text, in UTF-16 code units, the loader and the
+ * sibling-manifest scan read (`safeJsonParse`'s `maxLength`). #6531: every
+ * writer refuses a manifest whose serialization is longer, so a write never
+ * leaves a batch it cannot read.
+ */
+const BATCH_JSON_MAX_LENGTH = 1048576;
 // ─── Quick-id grammar (replicated from cmdInitQuick, unchanged) ───────────────
 const QUICK_ID_RE = /^\d{6}-[0-9a-z]{3}$/;
 const MAX_TIME_BLOCK = 36 * 36 * 36 - 1; // 3-char base36 ceiling (46655)
@@ -115,8 +133,8 @@ function collectExistingQuickIds(quickDir) {
  * dispatched directories. A corrupt/unreadable sibling manifest is skipped,
  * never allowed to block a DIFFERENT batch's allocation.
  */
-function collectExistingBatchQuickIds(cwd, used) {
-    const batchesDir = node_path_1.default.join(planningDir(cwd), 'quick-batches');
+function collectExistingBatchQuickIds(ctx, used) {
+    const batchesDir = node_path_1.default.join(planningDir(ctx), 'quick-batches');
     let entries;
     try {
         entries = node_fs_1.default.readdirSync(batchesDir);
@@ -133,7 +151,7 @@ function collectExistingBatchQuickIds(cwd, used) {
         catch {
             continue;
         }
-        const parsed = (0, security_cjs_1.safeJsonParse)(raw, { maxLength: 1048576, label: 'sibling BATCH.json' });
+        const parsed = (0, security_cjs_1.safeJsonParse)(raw, { maxLength: BATCH_JSON_MAX_LENGTH, label: 'sibling BATCH.json' });
         if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object')
             continue;
         const obj = parsed.value;
@@ -159,16 +177,17 @@ function collectExistingBatchQuickIds(cwd, used) {
  * `allocateQuickIds` calls with no intervening persistence can still overlap.
  * Exposed standalone for direct grammar-level testability (rows 7/13/14).
  */
-function allocateQuickIds(cwd, count, options = {}) {
+function allocateQuickIds(ctx, count, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'allocateQuickIds');
     if (!Number.isInteger(count) || count < 1) {
         return { ok: false, reason: `count must be a positive integer, got ${String(count)}` };
     }
     const clock = options.clock ?? clock_cjs_1.realClock;
     try {
-        const ids = withPlanningLock(cwd, () => {
-            const quickDir = quickDirFrom(planningDir(cwd));
+        const ids = withPlanningLock(ctx, () => {
+            const quickDir = quickDirFrom(planningDir(ctx));
             const used = collectExistingQuickIds(quickDir);
-            collectExistingBatchQuickIds(cwd, used);
+            collectExistingBatchQuickIds(ctx, used);
             const { dateStr, startBlock } = dateAndStartBlock(new Date(clock.now()));
             return allocateIdsGivenUsed(dateStr, startBlock, count, used);
         }, clock);
@@ -206,8 +225,9 @@ function parseTaskList(text) {
  * root (`.planning/`) — traversal, symlink escape, and non-regular-file
  * targets (directory, socket, device, FIFO) are all rejected.
  */
-function parseTaskListFromFile(cwd, filePath) {
-    const root = planningRoot(cwd);
+function parseTaskListFromFile(ctx, filePath) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'parseTaskListFromFile');
+    const root = planningRoot(ctx);
     let safePath;
     try {
         safePath = (0, security_cjs_1.requireSafePath)(filePath, root, 'quick-batch --file', security_cjs_1.PathAcceptance.AbsoluteInsideRoot);
@@ -362,8 +382,8 @@ function computeWaves(items) {
     return { ok: true, value: waves };
 }
 // ─── BATCH.json creation ────────────────────────────────────────────────────────
-function batchManifestPath(cwd, batchId) {
-    return node_path_1.default.join(planningDir(cwd), 'quick-batches', batchId, 'BATCH.json');
+function batchManifestPath(ctx, batchId) {
+    return node_path_1.default.join(planningDir(ctx), 'quick-batches', batchId, 'BATCH.json');
 }
 /**
  * Create a new quick-batch: validates the dependency DAG, allocates N+1
@@ -373,7 +393,8 @@ function batchManifestPath(cwd, batchId) {
  * `BATCH.json` lives at `.planning/quick-batches/<batch-id>/BATCH.json`, a
  * SIBLING of `.planning/quick/` — never inside it (scanQuickTasks safety).
  */
-function createBatch(cwd, itemsInput, options = {}) {
+function createBatch(ctx, itemsInput, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'createBatch');
     if (!Array.isArray(itemsInput) || itemsInput.length === 0) {
         return { ok: false, reason: 'createBatch requires at least one item' };
     }
@@ -382,10 +403,10 @@ function createBatch(cwd, itemsInput, options = {}) {
         return dagResult;
     const clock = options.clock ?? clock_cjs_1.realClock;
     try {
-        return withPlanningLock(cwd, () => {
-            const quickDir = quickDirFrom(planningDir(cwd));
+        return withPlanningLock(ctx, () => {
+            const quickDir = quickDirFrom(planningDir(ctx));
             const used = collectExistingQuickIds(quickDir);
-            collectExistingBatchQuickIds(cwd, used);
+            collectExistingBatchQuickIds(ctx, used);
             const { dateStr, startBlock } = dateAndStartBlock(new Date(clock.now()));
             const allocated = allocateIdsGivenUsed(dateStr, startBlock, itemsInput.length + 1, used);
             const batchId = allocated[0];
@@ -408,6 +429,10 @@ function createBatch(cwd, itemsInput, options = {}) {
                 wave: -1,
                 commit: null,
                 failure_reason: null,
+                planned: false,
+                merged: false,
+                merge_in_flight: null,
+                verifier_status: null,
             }));
             const wavesResult = computeWaves(toWaveInput(items));
             if (!wavesResult.ok)
@@ -420,7 +445,7 @@ function createBatch(cwd, itemsInput, options = {}) {
             for (const it of items)
                 it.wave = waveOf.get(it.quick_id);
             const manifest = {
-                schema_version: 1,
+                schema_version: BATCH_SCHEMA_VERSION,
                 batch_id: batchId,
                 created_at: clock.nowIso(),
                 options: options.batchOptions ?? {},
@@ -428,8 +453,11 @@ function createBatch(cwd, itemsInput, options = {}) {
                 head_revision: null,
                 items,
             };
-            const manifestPath = batchManifestPath(cwd, batchId);
-            (0, shell_command_projection_cjs_1.platformWriteSync)(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+            const manifestPath = batchManifestPath(ctx, batchId);
+            const text = serializeManifest(manifest);
+            if (!text.ok)
+                return text;
+            (0, shell_command_projection_cjs_1.platformWriteSync)(manifestPath, text.value);
             return { ok: true, value: { batchId, manifestPath, manifest } };
         }, clock);
     }
@@ -445,9 +473,10 @@ function validateBatchSchema(parsed, batchId) {
         return { ok: false, reason: `BATCH.json for batch ${batchId} is not a JSON object` };
     }
     const obj = parsed;
-    if (obj.schema_version !== 1) {
+    if (obj.schema_version !== 1 && obj.schema_version !== 2) {
         return { ok: false, reason: `BATCH.json for batch ${batchId} has an unsupported or missing schema_version` };
     }
+    const schemaVersion = obj.schema_version;
     if (typeof obj.batch_id !== 'string' || obj.batch_id !== batchId) {
         return { ok: false, reason: `BATCH.json for batch ${batchId} has a mismatched or missing batch_id` };
     }
@@ -526,6 +555,14 @@ function validateBatchSchema(parsed, batchId) {
         if (it.failure_reason !== null && it.failure_reason !== undefined && typeof it.failure_reason !== 'string') {
             return { ok: false, reason: `item ${it.quick_id} has an invalid failure_reason field` };
         }
+        // #6531: a schema-1 item keeps today's shape (unknown fields are dropped, as
+        // a v1.21.0 loader drops them); a schema-2 item carries its recovery records.
+        let records = null;
+        if (schemaVersion === 2) {
+            records = validateSchemaTwoRecords(it, it.quick_id);
+            if (!records.ok)
+                return records;
+        }
         items.push({
             quick_id: it.quick_id,
             client_id: typeof it.client_id === 'string' ? it.client_id : null,
@@ -541,6 +578,7 @@ function validateBatchSchema(parsed, batchId) {
             wave: typeof it.wave === 'number' ? it.wave : -1,
             commit: typeof it.commit === 'string' ? it.commit : null,
             failure_reason: typeof it.failure_reason === 'string' ? it.failure_reason : null,
+            ...(records ? records.value : {}),
         });
     }
     for (const it of items) {
@@ -556,7 +594,7 @@ function validateBatchSchema(parsed, batchId) {
     return {
         ok: true,
         value: {
-            schema_version: 1,
+            schema_version: schemaVersion,
             batch_id: batchId,
             created_at: obj.created_at,
             options: optionsValue,
@@ -566,17 +604,110 @@ function validateBatchSchema(parsed, batchId) {
         },
     };
 }
+const isNonEmptyString = (value) => typeof value === 'string' && value !== '';
+/**
+ * #6531: validate one schema-2 item's recovery records. An absent field is its
+ * empty value (`false` or `null`). A merged record holds the item's `commit`
+ * and no merge-in-flight record, since the one write that records an item as
+ * merged sets the first and clears the second; anything else fails closed.
+ */
+function validateSchemaTwoRecords(it, quickId) {
+    if (it.planned !== undefined && typeof it.planned !== 'boolean') {
+        return { ok: false, reason: `item ${quickId} has an invalid planned field` };
+    }
+    if (it.merged !== undefined && typeof it.merged !== 'boolean') {
+        return { ok: false, reason: `item ${quickId} has an invalid merged field` };
+    }
+    let mergeInFlight = null;
+    if (it.merge_in_flight !== undefined && it.merge_in_flight !== null) {
+        const rec = it.merge_in_flight;
+        if (typeof rec !== 'object' || Array.isArray(rec)
+            || !isNonEmptyString(rec.tip)
+            || !isNonEmptyString(rec.head)) {
+            return { ok: false, reason: `item ${quickId} has an invalid merge_in_flight field` };
+        }
+        const { tip, head } = rec;
+        mergeInFlight = { tip, head };
+    }
+    if (it.verifier_status !== undefined && it.verifier_status !== null
+        && (typeof it.verifier_status !== 'string' || !VERIFIER_STATUSES.has(it.verifier_status))) {
+        return { ok: false, reason: `item ${quickId} has an invalid verifier_status field` };
+    }
+    const merged = it.merged === true;
+    if (merged && typeof it.commit !== 'string') {
+        return { ok: false, reason: `item ${quickId} is recorded as merged without a commit` };
+    }
+    if (merged && mergeInFlight !== null) {
+        return { ok: false, reason: `item ${quickId} is recorded as merged with a merge still in flight` };
+    }
+    return {
+        ok: true,
+        value: {
+            planned: it.planned === true,
+            merged,
+            merge_in_flight: mergeInFlight,
+            verifier_status: it.verifier_status ?? null,
+        },
+    };
+}
+/**
+ * #6531: the items a schema-1 manifest counts as planned when it is upgraded:
+ * every item that is not `pending`, or that has a `commit` or any
+ * `dispatched_*` field. Judged on the manifest as loaded, before the write
+ * that upgrades it changes anything; a writer that completes an item in the
+ * upgrading write adds that item itself, since a complete item is past `pending`.
+ */
+function plannedAtUpgrade(manifest) {
+    return new Set(manifest.items
+        .filter((it) => it.status !== 'pending' || it.commit !== null
+        || it.dispatched_worktree !== null || it.dispatched_branch !== null || it.dispatched_base !== null)
+        .map((it) => it.quick_id));
+}
+/**
+ * #6531: upgrade a schema-1 manifest to schema 2 in place, ahead of its first
+ * write. Each item gains its recovery records at their empty values, except
+ * `planned`, which follows the upgrade rule (`plannedAtUpgrade`, computed by
+ * default on the manifest as it stands). A schema-2 manifest is left as it is.
+ */
+function upgradeToSchemaTwo(manifest, planned = plannedAtUpgrade(manifest)) {
+    if (manifest.schema_version === BATCH_SCHEMA_VERSION)
+        return;
+    manifest.schema_version = BATCH_SCHEMA_VERSION;
+    for (const it of manifest.items) {
+        it.planned = planned.has(it.quick_id);
+        it.merged = false;
+        it.merge_in_flight = null;
+        it.verifier_status = null;
+    }
+}
+/**
+ * #6531: the write guard. Serializes `manifest` exactly as every writer writes
+ * it and refuses a text the loader could not read back (over
+ * `BATCH_JSON_MAX_LENGTH` code units), so the caller writes nothing and the
+ * previous `BATCH.json` stays intact.
+ */
+function serializeManifest(manifest) {
+    const text = JSON.stringify(manifest, null, 2) + '\n';
+    if (text.length > BATCH_JSON_MAX_LENGTH) {
+        return {
+            ok: false,
+            reason: `BATCH.json for batch ${manifest.batch_id} would be ${text.length} characters, over the ${BATCH_JSON_MAX_LENGTH} the loader reads; nothing was written`,
+        };
+    }
+    return { ok: true, value: text };
+}
 /**
  * Load and schema-validate `BATCH.json` for `batchId`. Fails closed —
  * never guesses partial state — on: missing file, corrupt/truncated JSON,
  * a schema violation, an out-of-batch dependency reference, a dependency
  * cycle, or an item referencing a worktree path absent from disk.
  */
-function loadBatch(cwd, batchId) {
+function loadBatch(ctx, batchId) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'loadBatch');
     if (typeof batchId !== 'string' || batchId === '' || !SAFE_BATCH_ID_RE.test(batchId)) {
         return { ok: false, reason: `invalid batch id: ${String(batchId)}` };
     }
-    const manifestPath = batchManifestPath(cwd, batchId);
+    const manifestPath = batchManifestPath(ctx, batchId);
     let raw;
     try {
         raw = node_fs_1.default.readFileSync(manifestPath, 'utf-8');
@@ -590,7 +721,7 @@ function loadBatch(cwd, batchId) {
                 : `unable to read BATCH.json for batch ${batchId}: ${e.message}`,
         };
     }
-    const parsed = (0, security_cjs_1.safeJsonParse)(raw, { maxLength: 1048576 });
+    const parsed = (0, security_cjs_1.safeJsonParse)(raw, { maxLength: BATCH_JSON_MAX_LENGTH });
     if (!parsed.ok) {
         return { ok: false, reason: `BATCH.json for batch ${batchId} is not valid JSON: ${parsed.error ?? 'unknown parse error'}` };
     }
@@ -628,30 +759,48 @@ function hasQuickTaskRow(stateContent, quickId) {
  * Completed" row (idempotency key = `quickId`, checked via `hasQuickTaskRow`
  * BEFORE calling `appendQuickTaskRow` — that function itself has no
  * idempotency of its own), then marks the item `complete` in `BATCH.json`.
- * Both steps run inside ONE `withPlanningLock` transaction. A repeat call for
- * an already-complete item is a no-op (no re-append, no re-write).
+ * Both steps run inside ONE `withPlanningLock` transaction; the row is read, checked and appended
+ * in `readModifyWriteStateMd` under the STATE.md lock inside it (#5120; `quick-tasks-append`'s
+ * route). A repeat call for an already-complete item is a no-op (no re-append, no re-write).
  *
  * `warnings` passes through `appendQuickTaskRow`'s advisory warnings (#5830:
  * a description over `QUICK_TASK_DESCRIPTION_MAX_CHARS` is written in full
  * but reported), so the `quick-batch complete` JSON carries them the same way
  * `quick-tasks-append`'s does. Empty when no row was appended.
  */
-function completeQuickItem(cwd, batchId, quickId, fields, options = {}) {
+function completeQuickItem(ctx, batchId, quickId, fields, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'completeQuickItem');
     const clock = options.clock ?? clock_cjs_1.realClock;
     try {
-        return withPlanningLock(cwd, () => {
-            const loaded = loadBatch(cwd, batchId);
+        return withPlanningLock(ctx, () => {
+            const loaded = loadBatch(ctx, batchId);
             if (!loaded.ok)
                 return loaded;
             const manifest = loaded.value;
             const item = manifest.items.find((it) => it.quick_id === quickId);
             if (!item)
                 return { ok: false, reason: `batch ${batchId} has no item ${quickId}` };
-            const statePath = planningPaths(cwd).state;
-            const stateContent = node_fs_1.default.existsSync(statePath) ? node_fs_1.default.readFileSync(statePath, 'utf-8') : '';
+            // #6531: the manifest write is prepared (upgraded and size-checked) before
+            // the STATE row is appended, so a refused write leaves both files as they were.
+            let manifestText = null;
+            if (item.status !== 'complete') {
+                // The item this write completes counts as planned if the write upgrades.
+                if (manifest.schema_version === 1)
+                    upgradeToSchemaTwo(manifest, plannedAtUpgrade(manifest).add(quickId));
+                item.status = 'complete';
+                item.commit = fields.commit;
+                const text = serializeManifest(manifest);
+                if (!text.ok)
+                    return text;
+                manifestText = text.value;
+            }
+            const statePath = planningPaths(ctx).state;
             let appended = false;
             let warnings = [];
-            if (!hasQuickTaskRow(stateContent, quickId)) {
+            let refused = null;
+            readModifyWriteStateMd(statePath, (stateContent) => {
+                if (hasQuickTaskRow(stateContent, quickId))
+                    return stateContent;
                 const appendResult = (0, markdown_table_cjs_1.appendQuickTaskRow)(stateContent, {
                     description: fields.description,
                     date: fields.date,
@@ -659,16 +808,20 @@ function completeQuickItem(cwd, batchId, quickId, fields, options = {}) {
                     directory: fields.directory,
                     quickId,
                 });
-                if (!appendResult.ok)
-                    return appendResult;
-                (0, shell_command_projection_cjs_1.platformWriteSync)(statePath, appendResult.value.content);
+                if (!appendResult.ok) {
+                    refused = appendResult;
+                    return stateContent;
+                }
                 appended = true;
                 warnings = appendResult.value.warnings;
-            }
-            if (item.status !== 'complete') {
-                item.status = 'complete';
-                item.commit = fields.commit;
-                (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(cwd, batchId), JSON.stringify(manifest, null, 2) + '\n');
+                return appendResult.value.content;
+            }, ctx, { resync: false });
+            // Assigned inside the transform, which TypeScript's narrowing does not follow.
+            const refusal = refused;
+            if (refusal)
+                return refusal;
+            if (manifestText !== null) {
+                (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(ctx, batchId), manifestText);
             }
             return { ok: true, value: { appended, manifest, warnings } };
         }, clock);
@@ -691,14 +844,16 @@ function completeQuickItem(cwd, batchId, quickId, fields, options = {}) {
  * a cycle — `computeWaves` (reused, not duplicated) is the single source of
  * truth for that validation, exactly as it is at `createBatch` time.
  */
-function updateBatchItems(cwd, batchId, updates, options = {}) {
+function updateBatchItems(ctx, batchId, updates, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'updateBatchItems');
     const clock = options.clock ?? clock_cjs_1.realClock;
     try {
-        return withPlanningLock(cwd, () => {
-            const loaded = loadBatch(cwd, batchId);
+        return withPlanningLock(ctx, () => {
+            const loaded = loadBatch(ctx, batchId);
             if (!loaded.ok)
                 return loaded;
             const manifest = loaded.value;
+            upgradeToSchemaTwo(manifest);
             const byId = new Map(manifest.items.map((it) => [it.quick_id, it]));
             // #6203: the batch records the HEAD it left behind after each of its own
             // HEAD-moving steps; `resumeBatch` compares the live HEAD to it. An opaque
@@ -726,6 +881,12 @@ function updateBatchItems(cwd, batchId, updates, options = {}) {
                 if (update.plannedFiles !== undefined) {
                     item.planned_files = update.plannedFiles.map(shell_command_projection_cjs_1.posixNormalize);
                 }
+                // #6531: the update that persists an item's plan (its `depends_on` and
+                // `planned_files` together, planner-wave.md step 8) is the only write that
+                // marks it planned outside the schema-1 upgrade; nothing clears the mark.
+                if (update.dependsOn !== undefined && update.plannedFiles !== undefined) {
+                    item.planned = true;
+                }
                 // #3677: durable worktree-recovery fields — persisted verbatim, no
                 // existence/shape validation (opaque identifiers this module never
                 // interprets, same as `commit`). Explicit `null` clears a field
@@ -751,7 +912,10 @@ function updateBatchItems(cwd, batchId, updates, options = {}) {
             });
             for (const it of manifest.items)
                 it.wave = waveOf.get(it.quick_id);
-            (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(cwd, batchId), JSON.stringify(manifest, null, 2) + '\n');
+            const text = serializeManifest(manifest);
+            if (!text.ok)
+                return text;
+            (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(ctx, batchId), text.value);
             return { ok: true, value: { manifest } };
         }, clock);
     }
@@ -781,11 +945,12 @@ function updateBatchItems(cwd, batchId, updates, options = {}) {
  * rebase, a fresh batch — is a caller (Phase 4) decision; this primitive only
  * detects and reports it. Omit the option to skip the check entirely.
  */
-function resumeBatch(cwd, batchId, options = {}) {
+function resumeBatch(ctx, batchId, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resumeBatch');
     const clock = options.clock ?? clock_cjs_1.realClock;
     try {
-        return withPlanningLock(cwd, () => {
-            const loaded = loadBatch(cwd, batchId);
+        return withPlanningLock(ctx, () => {
+            const loaded = loadBatch(ctx, batchId);
             if (!loaded.ok)
                 return loaded;
             const manifest = loaded.value;
@@ -808,7 +973,11 @@ function resumeBatch(cwd, batchId, options = {}) {
                         + `otherwise start a fresh batch.`,
                 };
             }
-            const statePath = planningPaths(cwd).state;
+            // #6531: a schema-1 batch is upgraded only by a resume that writes; its
+            // planned marks are judged on the batch as loaded, before any transition,
+            // plus every item this resume completes (added below).
+            const plannedIfUpgraded = manifest.schema_version === 1 ? plannedAtUpgrade(manifest) : null;
+            const statePath = planningPaths(ctx).state;
             const stateContent = node_fs_1.default.existsSync(statePath) ? node_fs_1.default.readFileSync(statePath, 'utf-8') : '';
             const transitions = [];
             const byId = new Map(manifest.items.map((it) => [it.quick_id, it]));
@@ -818,6 +987,7 @@ function resumeBatch(cwd, batchId, options = {}) {
                 if (it.status !== 'complete' && hasQuickTaskRow(stateContent, it.quick_id)) {
                     transitions.push({ quickId: it.quick_id, from: it.status, to: 'complete' });
                     it.status = 'complete';
+                    plannedIfUpgraded?.add(it.quick_id);
                 }
             }
             // Propagate blocked/failed along the DAG to a fixed point (bounded by
@@ -849,7 +1019,12 @@ function resumeBatch(cwd, batchId, options = {}) {
                 .filter((it) => it.status === 'pending' && it.depends_on.every((d) => byId.get(d)?.status === 'complete'))
                 .map((it) => it.quick_id);
             if (transitions.length > 0) {
-                (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(cwd, batchId), JSON.stringify(manifest, null, 2) + '\n');
+                if (plannedIfUpgraded !== null)
+                    upgradeToSchemaTwo(manifest, plannedIfUpgraded);
+                const text = serializeManifest(manifest);
+                if (!text.ok)
+                    return text;
+                (0, shell_command_projection_cjs_1.platformWriteSync)(batchManifestPath(ctx, batchId), text.value);
             }
             return { ok: true, value: { eligible, transitions, manifest } };
         }, clock);

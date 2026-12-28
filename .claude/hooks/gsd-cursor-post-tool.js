@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-post-tool.js — Cursor postToolUse hook (issue #777)
 //
 // Cursor invokes this script after each tool call completes.
@@ -67,7 +67,7 @@ process.stdin.on('end', () => {
     if (paths.some((p) => PLANNING_PATH_RE.test(p))) {
       process.stdout.write(JSON.stringify({
         additional_context:
-          'gsd- .planning/ artifact updated — ensure STATE.md reflects the latest phase and progress.',
+          'GSD: .planning/ artifact updated — ensure STATE.md reflects the latest phase and progress.',
       }));
       return;
     }

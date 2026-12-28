@@ -7,9 +7,18 @@
  * to a TypeScript source of truth. Behaviour is preserved byte-for-behaviour
  * from the prior hand-written .cjs; only types are added.
  */
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.KNOWN_STATUS_PATTERNS = exports.KNOWN_TEMPLATE_DEFAULTS = exports.STATUS_ANCHORED_PATTERNS = exports.STATUS_EXACT_TOKENS = exports.FIELD_LINE_BREAK_RE = void 0;
+exports.KNOWN_STATUS_PATTERNS = exports.KNOWN_TEMPLATE_DEFAULTS = exports.STATUS_ANCHORED_PATTERNS = exports.STATUS_EXACT_TOKENS = exports.NOTHING_WORDINGS = exports.FIELD_LINE_BREAK_RE = void 0;
 exports.toFiniteNumber = toFiniteNumber;
+exports.collectOpenPhases = collectOpenPhases;
+exports.findProgressPercent = findProgressPercent;
+exports.holdStatedPercent = holdStatedPercent;
+exports.readProgressPercent = readProgressPercent;
+exports.raiseToRecord = raiseToRecord;
+exports.countsToWrite = countsToWrite;
 exports.isUnfilledFieldValue = isUnfilledFieldValue;
 exports.leadingCalendarDate = leadingCalendarDate;
 exports.isRealCalendarDate = isRealCalendarDate;
@@ -23,19 +32,40 @@ exports.readableBoldLabels = readableBoldLabels;
 exports.fieldContinuationEnd = fieldContinuationEnd;
 exports.insertMissingSessionFields = insertMissingSessionFields;
 exports.stateExtractField = stateExtractField;
+exports.stateFieldRead = stateFieldRead;
 exports.stateFieldValue = stateFieldValue;
 exports.stateCurrentPositionSlice = stateCurrentPositionSlice;
+exports.stateCurrentPositionSection = stateCurrentPositionSection;
+exports.stateFieldWriteTarget = stateFieldWriteTarget;
 exports.stateReplaceField = stateReplaceField;
 exports.stateReplaceFieldWithFallback = stateReplaceFieldWithFallback;
 exports.stateReplaceFieldInSession = stateReplaceFieldInSession;
 exports.isSessionHeading = isSessionHeading;
 exports.isSessionContinuityHeading = isSessionContinuityHeading;
+exports.stateSessionSpan = stateSessionSpan;
+exports.sessionFieldScope = sessionFieldScope;
+exports.isStateEntryHeading = isStateEntryHeading;
+exports.isNothingWording = isNothingWording;
+exports.blankBlockComments = blankBlockComments;
+exports.blockCommentRanges = blockCommentRanges;
+exports.readStateDecisions = readStateDecisions;
+exports.readStateBlockers = readStateBlockers;
+exports.statusKey = statusKey;
 exports.normalizeStateStatus = normalizeStateStatus;
 exports.computeProgressPercent = computeProgressPercent;
 exports.shouldPreserveExistingProgress = shouldPreserveExistingProgress;
 exports.normalizeProgressNumbers = normalizeProgressNumbers;
 exports.isStateTemplateDefault = isStateTemplateDefault;
 exports.stateReplaceFieldIfTemplate = stateReplaceFieldIfTemplate;
+exports.isStateSectionTarget = isStateSectionTarget;
+exports.stateSectionName = stateSectionName;
+exports.stateParentLevel = stateParentLevel;
+exports.resolveStateSection = resolveStateSection;
+exports.stripPlaceholderLines = stripPlaceholderLines;
+exports.scaffoldStateListSection = scaffoldStateListSection;
+exports.appendStateEntry = appendStateEntry;
+exports.removeStateEntries = removeStateEntries;
+exports.insertStateTableRow = insertStateTableRow;
 const markdown_table_cjs_1 = require("./markdown-table.cjs");
 const phase_lifecycle_cjs_1 = require("./phase-lifecycle.cjs");
 const markdown_sectionizer_cjs_1 = require("./markdown-sectionizer.cjs");
@@ -43,6 +73,7 @@ const pattern_cjs_1 = require("./pattern.cjs");
 const planning_document_cjs_1 = require("./planning-document.cjs");
 Object.defineProperty(exports, "FIELD_LINE_BREAK_RE", { enumerable: true, get: function () { return planning_document_cjs_1.FIELD_LINE_BREAK_RE; } });
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
+const frontmatter_cjs_1 = __importDefault(require("./frontmatter.cjs"));
 const state_md_schema_cjs_1 = require("./state-md-schema.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- planning-scope.cjs is an export= CommonJS module
 const planningScopeMod = require("./planning-scope.cjs");
@@ -59,6 +90,122 @@ const { SCOPE } = planningScopeMod;
 function toFiniteNumber(value) {
     const number = Number(value);
     return Number.isFinite(number) ? number : null;
+}
+/**
+ * Join the scanned folders and the ROADMAP's completed phases, one phase at a
+ * time: a phase is complete when either side says so. Both sides name a phase by
+ * the same key. A complete phase gives no fraction. A ROADMAP key counts when
+ * the milestone declares it or has a folder for it, so a shipped milestone's row
+ * does not; with no declared phases named, only a folder's key counts.
+ * An open folder without a plan (`fraction` null) is no evidence.
+ */
+function collectOpenPhases(folders, roadmapCompleteKeys, declaredKeys = null) {
+    const scanned = new Set(folders.map((f) => f.key));
+    const completed = new Set([...roadmapCompleteKeys]
+        .filter((key) => declaredKeys?.has(key) === true || scanned.has(key)));
+    for (const f of folders)
+        if (f.complete)
+            completed.add(f.key);
+    const open = folders.filter((f) => !completed.has(f.key));
+    return {
+        completed: completed.size,
+        openFractions: open.flatMap((f) => (f.reopened || f.fraction === null ? [] : [f.fraction])),
+        reopened: open.filter((f) => f.reopened).length,
+        phaseFolders: folders.length,
+    };
+}
+// #7455: the percent of a line: an optional bar, then the number before `%` (a decimal
+// comma counts). A version run such as `v1.2-` is not part of it. The line is scanned once;
+// each character is visited a constant number of times.
+const PERCENT_NUMBER_RE = /(?:(?<![^ \t\]])-)?(?:(?<!\d)\d+(?:[.,]\d+)?|[.,]\d+)(?=%$)/;
+const isDigit = (c) => c !== undefined && c >= '0' && c <= '9';
+const isNumberRun = (c) => isDigit(c) || c === '-' || c === '+' || c === '.' || c === ',';
+function runEndFrom(line, from) {
+    let i = from;
+    while (isNumberRun(line[i]))
+        i++;
+    return i;
+}
+/** The end of the percent that the run ending at `at` leads to, through a `[bar]` if one is there; -1 without. */
+function percentEnd(line, from, at) {
+    if (line[at] !== '[')
+        return at > from && isDigit(line[at - 1]) && line[at] === '%' ? at + 1 : -1;
+    let close = at + 1;
+    while (close < line.length && !'[]\r\n'.includes(line[close]))
+        close++;
+    if (line[close] !== ']')
+        return -1;
+    let after = close + 1;
+    while (line[after] === ' ' || line[after] === '\t')
+        after++;
+    const end = runEndFrom(line, after);
+    return end > after && isDigit(line[end - 1]) && line[end] === '%' ? end + 1 : -1;
+}
+/** Where the replaced span begins within the run `[from, at]`; -1 when none of it can begin one. */
+function percentStart(line, from, at) {
+    const begins = (i) => line[i] === '-' || line[i] === '+' || line[i] === '['
+        || isDigit(line[i]) || (line[i] === '.' && isDigit(line[i + 1]));
+    // After a letter, the signed run is a version: the span begins after its last usable sign.
+    if (/\p{L}$/u.test(line.slice(Math.max(0, from - 2), from))) {
+        for (let i = at; i > from; i--) {
+            if ((line[i - 1] === '-' || line[i - 1] === '+') && begins(i))
+                return i;
+        }
+    }
+    for (let i = from; i <= at; i++) {
+        const before = line[i - 1];
+        const inside = isDigit(before) || before === '-' || before === '+' || before === '.'
+            || (before === ',' && (isDigit(line[i - 2]) || line[i - 2] === ','));
+        if (!inside && begins(i))
+            return i;
+    }
+    return -1;
+}
+/** The span a progress bar replaces in `line`, and the percent it names; null without one. */
+function findProgressPercent(line) {
+    for (let from = 0; from < line.length; from++) {
+        if (line[from] !== '[' && !isNumberRun(line[from]))
+            continue;
+        const at = runEndFrom(line, from);
+        const end = percentEnd(line, from, at);
+        const start = end < 0 ? -1 : percentStart(line, from, at);
+        if (start >= 0) {
+            const number = PERCENT_NUMBER_RE.exec(line.slice(start, end));
+            return { start, end, percent: Number(number[0].replace(',', '.')) };
+        }
+        // Go on at the character after the run; a `[` there is read on its own.
+        if (at > from)
+            from = at - 1;
+    }
+    return null;
+}
+/** #7455: a percent someone wrote, rounded and held to 0..100; null when it is not finite. */
+function holdStatedPercent(percent) {
+    return Number.isFinite(percent) ? Math.max(0, (0, phase_lifecycle_cjs_1.clampPercentFromFraction)(percent / 100)) : null;
+}
+/**
+ * #7455: what a progress value reads as: its percent by the rule above, else the integer it starts
+ * with, rounded and held to 0..100; null when neither gives a finite number.
+ */
+function readProgressPercent(value) {
+    if (value === null)
+        return null;
+    const percent = findProgressPercent(value)?.percent ?? Number.parseInt(value, 10);
+    return holdStatedPercent(percent);
+}
+/**
+ * The counts a transition writes: the ROADMAP table's, or the record's when the
+ * disk knows a completed phase the table does not. The record brings its own
+ * declared total, as that table may lack the row.
+ */
+function raiseToRecord(completed, total, record) {
+    if (!record || !(record.completed > completed))
+        return { completed, total };
+    return { completed: record.completed, total: Math.max(total ?? 0, record.total) };
+}
+/** #7455: a record that names its phases replaces the table's counts; any other can only raise them. */
+function countsToWrite(completed, total, record) {
+    return record?.named ? { completed: record.completed, total: record.total } : raiseToRecord(completed, total, record);
 }
 function existingProgressExceedsDerived(existingProgress, derivedProgress, key) {
     const existing = toFiniteNumber(existingProgress[key]);
@@ -729,23 +876,27 @@ function insertMissingSessionFields(body, fields) {
     return lines.join('\n');
 }
 function stateExtractField(content, fieldName) {
+    return stateFieldRead(content, fieldName)?.value ?? null;
+}
+/** What `stateExtractField` reads, with an offset on the line it takes it from. */
+function stateFieldRead(content, fieldName) {
     const escaped = (0, pattern_cjs_1.escapeRegex)(fieldName);
     // Bold line-start format: **FieldName:** value. Leading same-line whitespace
     // matches the writer's established indented-field tolerance.
     const boldPattern = new RegExp(`^[ \\t]*\\*\\*${escaped}:\\*\\*[ \\t]*(.+)`, 'im');
     const boldMatch = content.match(boldPattern);
     if (boldMatch)
-        return boldMatch[1].trim();
+        return { value: boldMatch[1].trim(), at: boldMatch.index ?? 0 };
     // Plain line-start format: FieldName: value
     const plainPattern = new RegExp(`^${escaped}:[ \\t]*(.+)`, 'im');
     const plainMatch = content.match(plainPattern);
     if (plainMatch)
-        return plainMatch[1].trim();
+        return { value: plainMatch[1].trim(), at: plainMatch.index ?? 0 };
     // Pipe-table format: | FieldName | value |
     // (Separator rows such as `| --- | --- |` are excluded.)
     const hit = locateFieldRow(content, fieldName);
     if (hit)
-        return hit.rawValue.trim();
+        return { value: hit.rawValue.trim(), at: hit.valueStart };
     return null;
 }
 /**
@@ -769,7 +920,11 @@ function stateExtractField(content, fieldName) {
  *
  * Fallback ladder (unchanged from every prior copy this replaces):
  *   1. `fm[fmKey]` is a non-empty (post-`.trim()`) string → that trimmed
- *      string.
+ *      string (except on `current_phase`, where YAML Core Schema null
+ *      spellings `null`/`Null`/`NULL`/`~` — bare or quoted, since
+ *      `extractFrontmatter` decodes scalars under `FAILSAFE_SCHEMA` — count as
+ *      absent via `frontmatter.cts`'s `isYamlNullScalar`, shared with
+ *      `classifyMilestoneScalar`, #7010).
  *   2. `fm[fmKey]` is a `number` or `boolean` → `String(fm[fmKey])`, so `0`
  *      and `false` are VALUES, not absence.
  *   3. Anything else (`null`, `undefined`, an object, an array, or an
@@ -805,9 +960,10 @@ function stateExtractField(content, fieldName) {
  */
 function stateFieldValue(fm, body, fmKey, bodyField, opts) {
     const v = fmKey === null ? undefined : fm[fmKey];
+    const trimmed = typeof v === 'string' ? v.trim() : '';
     let value;
-    if (typeof v === 'string' && v.trim()) {
-        value = v.trim();
+    if (trimmed && !(fmKey === 'current_phase' && frontmatter_cjs_1.default.isYamlNullScalar(trimmed))) {
+        value = trimmed;
     }
     else if (typeof v === 'number' || typeof v === 'boolean') {
         value = String(v);
@@ -843,9 +999,12 @@ function stateFieldValue(fm, body, fmKey, bodyField, opts) {
  * Returns the section body, or null (caller falls back to full-body search).
  */
 function stateCurrentPositionSlice(body) {
+    return stateCurrentPositionSection(body)?.body ?? null;
+}
+/** The Current Position section with its place in `body`. */
+function stateCurrentPositionSection(body) {
     const isCurrentPosition = (h) => (h.level === 2 || h.level === 3) && h.text.trim().toLowerCase() === 'current position';
-    const section = (0, markdown_sectionizer_cjs_1.collectSection)(body, isCurrentPosition, { levelBounded: true });
-    return section ? section.body : null;
+    return (0, markdown_sectionizer_cjs_1.collectSection)(body, isCurrentPosition, { levelBounded: true });
 }
 /**
  * Join a matched `**Field:**`/`Field:` label prefix to its new value, inserting a
@@ -866,6 +1025,25 @@ function joinFieldReplacement(prefix, newValue) {
     const value = `${newValue}`;
     const needsSeparator = value.length > 0 && !/[ \t]$/.test(prefix);
     return `${prefix}${needsSeparator ? ' ' : ''}${value}`;
+}
+/**
+ * The place `stateReplaceField` writes `fieldName`: the first bold line, else
+ * the first plain line, else the first table row. `at` is an offset on that line.
+ */
+function stateFieldWriteTarget(content, fieldName) {
+    const parsed = (0, planning_document_cjs_1.parsePlanningDoc)(content, 'STATE.md');
+    if (parsed.ok) {
+        for (const node of parsed.value.nodes) {
+            if (node.kind !== 'boldField' || node.label.toLowerCase() !== fieldName.toLowerCase())
+                continue;
+            return { kind: 'bold', at: node.labelSpan.start, field: node, source: parsed.value.source };
+        }
+    }
+    const plain = new RegExp(`^${(0, pattern_cjs_1.escapeRegex)(fieldName)}:[ \\t]*`, 'im').exec(content);
+    if (plain)
+        return { kind: 'plain', at: plain.index };
+    const row = locateFieldRow(content, fieldName);
+    return row ? { kind: 'table', at: row.valueStart, row } : null;
 }
 function stateReplaceField(content, fieldName, newValue) {
     const escaped = (0, pattern_cjs_1.escapeRegex)(fieldName);
@@ -942,32 +1120,22 @@ function stateReplaceField(content, fieldName, newValue) {
     // (`FIELD_LINE_BREAK_RE` — would forge sibling structure on splice, the
     // same hazard `setFieldValue` refuses at #4917/ADR-4910 Decision 2 & 4)
     // is refused by every rung (#4998): the function returns null.
-    const parsed = (0, planning_document_cjs_1.parsePlanningDoc)(content, 'STATE.md');
-    if (parsed.ok) {
-        let boldField = null;
-        for (const node of parsed.value.nodes) {
-            if (node.kind !== 'boldField')
-                continue;
-            if (node.label.toLowerCase() !== fieldName.toLowerCase())
-                continue;
-            boldField = node;
-            break;
-        }
-        if (boldField) {
-            // Replicates joinFieldReplacement's own `` `${newValue}` `` coercion
-            // (a caller may pass a non-string, e.g. a number, at the JS boundary
-            // even though the type signature says `string`) before the
-            // missing-separator normalization below: insert a single space when
-            // the existing label-to-value gap has none, so `**Status:**value`
-            // still becomes `**Status:** value` rather than gluing the two
-            // together.
-            const spacingText = parsed.value.source.slice(boldField.labelSpan.end, boldField.valueSpan.start);
-            const newValueStr = `${newValue}`;
-            const needsSeparator = newValueStr.length > 0 && !/[ \t]$/.test(spacingText);
-            const writeValue = `${needsSeparator ? ' ' : ''}${newValueStr}`;
-            if (!planning_document_cjs_1.FIELD_LINE_BREAK_RE.test(writeValue)) {
-                return (content.slice(0, boldField.valueSpan.start) + writeValue + content.slice(boldField.trailingSpan.end));
-            }
+    const target = stateFieldWriteTarget(content, fieldName);
+    if (target?.kind === 'bold') {
+        const boldField = target.field;
+        // Replicates joinFieldReplacement's own `` `${newValue}` `` coercion
+        // (a caller may pass a non-string, e.g. a number, at the JS boundary
+        // even though the type signature says `string`) before the
+        // missing-separator normalization below: insert a single space when
+        // the existing label-to-value gap has none, so `**Status:**value`
+        // still becomes `**Status:** value` rather than gluing the two
+        // together.
+        const spacingText = target.source.slice(boldField.labelSpan.end, boldField.valueSpan.start);
+        const newValueStr = `${newValue}`;
+        const needsSeparator = newValueStr.length > 0 && !/[ \t]$/.test(spacingText);
+        const writeValue = `${needsSeparator ? ' ' : ''}${newValueStr}`;
+        if (!planning_document_cjs_1.FIELD_LINE_BREAK_RE.test(writeValue)) {
+            return (content.slice(0, boldField.valueSpan.start) + writeValue + content.slice(boldField.trailingSpan.end));
         }
     }
     // #4998: the plain and table rungs refuse a line break too. Spliced in, it
@@ -982,9 +1150,8 @@ function stateReplaceField(content, fieldName, newValue) {
     }
     // Pipe-table format: | FieldName | value |
     // Preserve the surrounding pipe/whitespace structure; only swap the value cell.
-    const hit = locateFieldRow(content, fieldName);
-    if (hit) {
-        return content.slice(0, hit.valueStart) + newValue + content.slice(hit.valueEnd);
+    if (target?.kind === 'table') {
+        return content.slice(0, target.row.valueStart) + newValue + content.slice(target.row.valueEnd);
     }
     return null;
 }
@@ -1040,6 +1207,279 @@ function isSessionHeading(h) {
 function isSessionContinuityHeading(h) {
     return h.level === 2 && h.text.trim().toLowerCase() === 'session continuity';
 }
+/** The session section (`## Session`, else `## Session Continuity`) with its place in `body`. */
+function stateSessionSpan(body) {
+    return (0, markdown_sectionizer_cjs_1.collectSection)(body, isSessionHeading, { levelBounded: true })
+        ?? (0, markdown_sectionizer_cjs_1.collectSection)(body, isSessionContinuityHeading, { levelBounded: true });
+}
+/**
+ * #4998: where the session fields (Stopped At, Paused At) are read from — the
+ * session section, else the whole body — with fenced blocks blanked, because
+ * `state record-session` writes them outside fences (`writeOutsideFences`).
+ * A reader that still took a fenced example would sync it into frontmatter
+ * over the field the writer just wrote.
+ */
+function sessionFieldScope(body) {
+    return maskFencedLines(stateSessionSpan(body)?.body ?? body);
+}
+const ENTRY_HEADING_RE = {
+    decisions: /^(?:Decisions|Decisions Made|Accumulated.*Decisions)$/i,
+    blockers: /^(?:Blockers|Blockers\/Concerns|Concerns)$/i,
+};
+/** The headings that hold decisions or blockers, for readers and writers alike. */
+function isStateEntryHeading(kind, h) {
+    return (h.level === 2 || h.level === 3) && ENTRY_HEADING_RE[kind].test(h.text);
+}
+/** Where the readers end such a section: at a level 1-3 heading, or one of its own level or higher. */
+function endsStateEntrySection(sectionLevel, headingLevel) {
+    return headingLevel <= Math.max(3, sectionLevel);
+}
+/** Readers also take `Decisions Made` at any level, as they always have; writers do not. */
+function isReadEntryHeading(kind, h) {
+    return isStateEntryHeading(kind, h) || (kind === 'decisions' && /^Decisions Made$/i.test(h.text));
+}
+/** What `templates/state.md` and the GSD-2 importer put under these headings. */
+const SHIPPED_ENTRY_SECTION_TEXTS = new Set([
+    'Decisions are logged in PROJECT.md Key Decisions table.',
+    'Recent decisions affecting current work:',
+    '[Phase X]: [Decision summary]',
+    '[Phase Y]: [Decision summary]',
+    '[Issues that affect future work]',
+    'Migrated from GSD-2. Review PROJECT.md for key decisions.',
+]);
+/** The one list of "nothing here" wordings, for readers and writers. */
+exports.NOTHING_WORDINGS = new Set([
+    'none', 'none yet', 'none active', 'n/a', 'nothing', 'no blockers', 'no blockers yet', 'no decisions', 'no decisions yet',
+]);
+/** A "nothing here" wording, with an optional period and `()`, `_` or `*` around it. By index: linear. */
+function isNothingWording(text) {
+    let start = 0;
+    let end = text.length;
+    while (end > start && '()_*.'.includes(text[end - 1]))
+        end--;
+    while (start < end && '()_*'.includes(text[start]))
+        start++;
+    return exports.NOTHING_WORDINGS.has(text.slice(start, end).toLowerCase());
+}
+function isEntryPlaceholder(text) {
+    if (SHIPPED_ENTRY_SECTION_TEXTS.has(text))
+        return true;
+    // A text that is one comment and nothing else.
+    if (text.startsWith('<!--') && text.indexOf('-->', 2) === text.length - 3)
+        return true;
+    return isNothingWording(text);
+}
+/**
+ * Blanks block comments: a line that starts with `<!--`, through the line that
+ * holds the next `-->`. With a heading before that `-->`, or none at all, the
+ * mark is text, and so is one inside a line. Linear.
+ */
+function blankBlockComments(lines, headings) {
+    for (const [from, to] of blockCommentRanges(lines, headings))
+        lines.fill('', from, to + 1);
+    return lines;
+}
+/** First and last line of each block comment, as `blankBlockComments` takes them. */
+function blockCommentRanges(lines, headings) {
+    const ranges = [];
+    let close = 0;
+    let heading = 0;
+    for (let i = 0; i < lines.length; i++) {
+        if (!/^[ \t]*<!--/.test(lines[i]))
+            continue;
+        let end = i;
+        if (!lines[i].includes('-->', lines[i].indexOf('<!--') + 2)) {
+            close = Math.max(close, i + 1);
+            while (close < lines.length && !lines[close].includes('-->'))
+                close++;
+            end = close;
+        }
+        heading = Math.max(heading, i + 1);
+        while (heading < lines.length && !headings.has(heading + 1))
+            heading++;
+        if (end >= lines.length || heading <= end)
+            continue;
+        ranges.push([i, end]);
+        i = end;
+    }
+    return ranges;
+}
+// Where a list entry ends. The readers and `removeStateEntries` share these.
+/** Any whitespace may follow the mark; `[\s\S]` keeps U+2028 and a lone CR in the entry. */
+const STATE_ITEM_RE = /^([ \t]*)[-*+](?:\s+([\s\S]*))?$/;
+/** As in CommonMark, only a numbered list that starts at 1 interrupts. */
+const STATE_LIST_FROM_ONE_RE = /^[ \t]*0{0,8}1[.)](?:\s|$)/;
+/** A thematic break, or a mark of a comment that closes after a heading. `text` is trimmed. */
+function isStateEntryBreak(text, commentClosesLater) {
+    return text === '-->' || (text === '<!--' && commentClosesLater) || /^([-*_])(?:[ \t]*\1){2,}$/.test(text);
+}
+/**
+ * Whether a line with text goes on the entry above it. `gap`: a blank line stands
+ * between them. A placeholder wording that goes on over an indented line is an entry.
+ */
+function continuesStateEntry(item, line) {
+    const bullet = STATE_ITEM_RE.exec(line);
+    if (bullet)
+        return !item.placeholder && bullet[1].length > item.indent;
+    const indented = /^[ \t]/.test(line);
+    return item.placeholder ? indented && !item.gap : indented || !item.gap;
+}
+/** The dash between a decision's summary and its rationale. Entry text is trimmed, so a space after it means a rationale follows. */
+const RATIONALE_DASH_RE = /\s—\s/;
+function readStateSectionEntries(body, kind, fromItem, fromRow) {
+    // Headings come from the raw text, as in the writers. Fences are masked first, so a comment
+    // mark in one is text; both keep the line numbers.
+    const headings = new Map((0, markdown_sectionizer_cjs_1.tokenizeHeadings)(body).map((h) => [h.line, h]));
+    const masked = maskFencedLines(body).split('\n');
+    const lastClose = masked.map((line) => line.includes('-->')).lastIndexOf(true);
+    const visible = blankBlockComments(masked, headings);
+    const otherKind = kind === 'decisions' ? 'blockers' : 'decisions';
+    const entries = [];
+    let unreadable = null;
+    let section = null;
+    let other = null;
+    let outer = null;
+    let item = null;
+    let table = [];
+    let inTable = false;
+    let skipTable = false;
+    let hadTable = false;
+    // A subheading of `outer` has been passed.
+    let under = false;
+    const stray = () => { unreadable ??= section?.text ?? null; };
+    const flush = () => {
+        if (item !== null) {
+            const text = item.parts.map((part) => part.trim()).filter(Boolean).join(' ');
+            if (text && !isEntryPlaceholder(text))
+                entries.push(fromItem(text));
+            item = null;
+        }
+        if (table.length > 0) {
+            const parsed = (0, markdown_table_cjs_1.parseMarkdownTable)(table.join('\n'));
+            if (!parsed.ok)
+                stray();
+            else {
+                for (const row of parsed.value.rows) {
+                    const cells = parsed.value.columns.map((c) => (row[c] ?? '').trim()).filter(Boolean);
+                    if (cells.every((c) => c === '-' || c === '—' || isEntryPlaceholder(c)))
+                        continue;
+                    const entry = fromRow(cells);
+                    if (entry !== null)
+                        entries.push(entry);
+                    else
+                        stray();
+                }
+            }
+            table = [];
+        }
+    };
+    visible.forEach((line, index) => {
+        const text = line.trim();
+        const heading = headings.get(index + 1);
+        if (heading) {
+            flush();
+            inTable = false;
+            if (outer && heading.level <= outer.level)
+                outer = null;
+            if (section && (endsStateEntrySection(section.level, heading.level) || isReadEntryHeading(otherKind, heading)))
+                section = null;
+            if (other && (endsStateEntrySection(other.level, heading.level) || isReadEntryHeading(kind, heading)))
+                other = null;
+            if (!section && isReadEntryHeading(kind, heading))
+                section = heading;
+            if (!other && isReadEntryHeading(otherKind, heading))
+                other = heading;
+            if (outer)
+                under = true;
+            // Level-2 `Blockers` takes its subheadings in; so does `Decisions Made`, at any level.
+            else if (kind === 'decisions' ? /^Decisions Made$/i.test(heading.text) : heading.level === 2 && /^Blockers$/i.test(heading.text)) {
+                outer = heading;
+                under = false;
+                hadTable = false;
+            }
+            return;
+        }
+        // Under a subheading of `outer` that is no decisions or blockers heading.
+        const carried = !section && !other && outer !== null;
+        const pipe = text.startsWith('|');
+        if (pipe && !inTable) {
+            // Under a subheading, `Decisions Made` reads a table only as the section's first.
+            skipTable = kind === 'decisions' && hadTable && under && (carried || section === outer);
+            hadTable = true;
+        }
+        inTable = pipe;
+        // Carried content never counts as unreadable: `section` is null there.
+        if (!section && !carried)
+            return;
+        if (pipe) {
+            if (item !== null)
+                flush();
+            if (!skipTable)
+                table.push(text);
+            return;
+        }
+        if (table.length > 0)
+            flush();
+        if (carried && kind === 'decisions')
+            return;
+        if (!text) {
+            // A blank line: only an indented line can still continue the entry.
+            if (item !== null)
+                item.gap = true;
+            return;
+        }
+        if (isStateEntryBreak(text, index < lastClose)) {
+            flush();
+            return;
+        }
+        if (STATE_LIST_FROM_ONE_RE.test(line)) {
+            flush();
+            stray();
+            return;
+        }
+        const bullet = STATE_ITEM_RE.exec(line);
+        if (item && continuesStateEntry(item, line)) {
+            item.parts.push(bullet ? bullet[2] ?? '' : text);
+            item.gap = false;
+            item.placeholder = false;
+        }
+        else if (bullet) {
+            flush();
+            const first = bullet[2] ?? '';
+            item = { indent: bullet[1].length, parts: [first], gap: false, placeholder: isEntryPlaceholder(first.trim()) };
+        }
+        else {
+            flush();
+            if (!isEntryPlaceholder(text))
+                stray();
+        }
+    });
+    flush();
+    return { entries, unreadable: entries.length === 0 ? unreadable : null };
+}
+/** A leading `[Phase N]:`, found by index: a pattern for it backtracks over long runs. */
+function splitPhaseLabel(text) {
+    const close = /^\[Phase\s/i.test(text) ? text.indexOf(']') : -1;
+    const after = close === -1 ? '' : text.slice(close + 1).trimStart();
+    if (!after.startsWith(':'))
+        return { phase: '', rest: text };
+    return { phase: text.slice('[Phase'.length, close).trim(), rest: after.slice(1).trimStart() };
+}
+/** `- [Phase N]: summary — rationale` bullets (label and rationale optional) and three-column table rows. */
+function readStateDecisions(body) {
+    return readStateSectionEntries(body, 'decisions', (text) => {
+        const { phase, rest } = splitPhaseLabel(text);
+        const dash = RATIONALE_DASH_RE.exec(rest);
+        return {
+            phase,
+            summary: (dash ? rest.slice(0, dash.index) : rest).trim(),
+            rationale: dash ? rest.slice(dash.index + dash[0].length).trim() : '',
+        };
+    }, (cells) => (cells.length >= 3 ? { phase: cells[0], summary: cells[1], rationale: cells[2] } : null));
+}
+function readStateBlockers(body) {
+    return readStateSectionEntries(body, 'blockers', (text) => text, () => null);
+}
 /**
  * #4186: the DECLARED raw-status vocabulary `normalizeStateStatus` recognizes.
  * Keys are whole-field values, compared against the caller's input after
@@ -1068,7 +1508,9 @@ exports.STATUS_EXACT_TOKENS = Object.freeze({
     stopped: 'paused',
     executing: 'executing',
     'in progress': 'executing',
-    'ready to execute': 'executing',
+    // #7130: planned, no plan started yet. A phase with work begun is written `Executing Phase N` or `In progress`.
+    'ready to execute': 'planned',
+    planned: 'planned',
     planning: 'planning',
     'ready to plan': 'planning',
     'planning complete': 'planning',
@@ -1089,6 +1531,11 @@ exports.STATUS_EXACT_TOKENS = Object.freeze({
     // legacy STATE.md still normalizes, exactly the way KNOWN_TEMPLATE_DEFAULTS
     // keeps the other legacy Status strings.
     'milestone complete': 'completed',
+    // #6176: the terminal ARCHIVED state (ADR-2207 lifecycle). `milestoneCompleteCore`
+    // writes it to `## Current Position`'s `Status:` after `<version> milestone
+    // complete`; without an entry it passed through verbatim, so smart-entry
+    // read it as `unknown` and the statusline showed its first word.
+    'awaiting next milestone': 'completed',
     unknown: 'unknown',
 });
 /**
@@ -1118,6 +1565,10 @@ exports.STATUS_ANCHORED_PATTERNS = Object.freeze([
     // finishing a phase.
     [/^complete\s*[✓✔✅☑]?$/, 'completed'],
 ]);
+/** The vocabulary's lookup key: lowercased, trimmed, whitespace runs collapsed. */
+function statusKey(status) {
+    return status.trim().toLowerCase().replace(/\s+/g, ' ');
+}
 /**
  * Normalize a raw `Status` body-field value to the canonical status token.
  *
@@ -1142,7 +1593,7 @@ function normalizeStateStatus(status, pausedAt) {
         return 'paused';
     if (!status)
         return 'unknown';
-    const key = status.trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = statusKey(status);
     const exact = exports.STATUS_EXACT_TOKENS[key];
     if (exact)
         return exact;
@@ -1156,14 +1607,18 @@ function normalizeStateStatus(status, pausedAt) {
  * ADR-3180 §7.6 rule 4 (#3217): `scope` is the `listMilestonePhaseDirs`-owner
  * discriminator for the phase/plan set these four counts were derived from.
  * A caller that cannot vouch for `scope === SCOPE.COMPLETE` must pass the
- * scope it actually has — this function refuses to compose a percentage
- * from counts whose scope says they are not a trustworthy answer, returning
- * `null` (never `0`; see the module's already-existing "no data" `null`
- * below, which this generalizes) exactly like its pre-existing "no data"
- * case. `scope` is REQUIRED (no default) so a caller cannot silently opt out
- * of rule 4 by omission.
+ * scope it actually has: an untrusted scope returns `null` (never `0`), like
+ * the "no data" case below. `scope` is REQUIRED (no default) so a caller
+ * cannot silently opt out of rule 4 by omission.
+ *
+ * ADR-4629 §8.5 (#7455): every phase counts equally. `openPhases` is what disk
+ * and ROADMAP show about each phase; where they show anything, the percent comes
+ * from that alone and `completedPhases` gives no credit (a phase finished and
+ * then reopened counts as finished). Where they show nothing, the stored count
+ * decides. At most 99 while `completedPhases` is below the total or a phase is
+ * open. Without phase data the plan fraction is used. Only this composes it.
  */
-function computeProgressPercent(completedPlans, totalPlans, completedPhases, totalPhases, scope) {
+function computeProgressPercent(completedPlans, totalPlans, completedPhases, totalPhases, scope, openPhases) {
     if (scope !== SCOPE.COMPLETE)
         return null;
     const hasPlanData = totalPlans !== null && totalPlans > 0 && completedPlans !== null;
@@ -1172,9 +1627,18 @@ function computeProgressPercent(completedPlans, totalPlans, completedPhases, tot
         return null;
     // Use nullish coalescing to avoid non-null assertion operators (flow narrowing
     // cannot track through intermediate boolean variables).
-    const planFraction = hasPlanData ? (completedPlans ?? 0) / (totalPlans ?? 1) : 1;
-    const phaseFraction = hasPhaseData ? (completedPhases ?? 0) / (totalPhases ?? 1) : 1;
-    return (0, phase_lifecycle_cjs_1.clampPercentFromFraction)(Math.min(planFraction, phaseFraction));
+    if (!hasPhaseData)
+        return (0, phase_lifecycle_cjs_1.clampPercentFromFraction)((completedPlans ?? 0) / (totalPlans ?? 1));
+    const done = completedPhases ?? 0;
+    const total = totalPhases ?? 1;
+    const fractions = openPhases?.openFractions ?? [];
+    const finished = openPhases ? openPhases.completed + (openPhases.reopened ?? 0) : 0;
+    // With no folder and no counted mark there is no evidence, only the counter.
+    const earned = finished + fractions.length > 0
+        ? finished + fractions.reduce((sum, f) => sum + Math.min(1, Math.max(0, f)), 0)
+        : done;
+    const percent = (0, phase_lifecycle_cjs_1.clampPercentFromFraction)(earned / total);
+    return done < total || fractions.length > 0 ? Math.min(99, percent) : percent;
 }
 function shouldPreserveExistingProgress(existingProgress, derivedProgress) {
     if (!existingProgress || typeof existingProgress !== 'object')
@@ -1344,4 +1808,374 @@ function stateReplaceFieldIfTemplate(content, field, knownDefaults, newValue) {
     }
     // Executor-authored — preserve.
     return content;
+}
+const SECTION_KIND_NAMES = Object.freeze({ decisions: 'Decisions', blockers: 'Blockers/Concerns', session: 'Session' });
+function isStateSectionTarget(target) {
+    if (typeof target !== 'object' || target === null)
+        return false;
+    const t = target;
+    const named = (value) => typeof value === 'string' && value.trim() !== '';
+    if (t['kind'] !== undefined) {
+        const kind = t['kind'];
+        return t['heading'] === undefined && typeof kind === 'string' && Object.prototype.hasOwnProperty.call(SECTION_KIND_NAMES, kind);
+    }
+    const level = t['level'];
+    return named(t['heading'])
+        && (level === undefined || (typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 6))
+        && (t['within'] === undefined || named(t['within']));
+}
+/** The name a section goes by in assertions and reports, before its heading is known. */
+function stateSectionName(target) {
+    return 'kind' in target ? SECTION_KIND_NAMES[target.kind] : target.heading;
+}
+/** The level a `within` parent stands at: one above the section inside it. */
+function stateParentLevel(target) {
+    return (target.level ?? 3) - 1;
+}
+/**
+ * The one rule for where a declared section is. A list section (`kind`) ends at
+ * the next heading of level 1-3 or of its own level, as the readers end it. A
+ * heading named by text, and the session section (which its writer treats so),
+ * end at the next heading of the same or a higher level.
+ */
+function resolveStateSection(text, target) {
+    if (!isStateSectionTarget(target))
+        return null;
+    const headings = (0, markdown_sectionizer_cjs_1.tokenizeHeadings)(text);
+    let index = -1;
+    if ('kind' in target) {
+        const kind = target.kind;
+        if (kind === 'session') {
+            index = headings.findIndex(isSessionHeading);
+            if (index < 0)
+                index = headings.findIndex(isSessionContinuityHeading);
+        }
+        else {
+            index = headings.findIndex((h) => isStateEntryHeading(kind, h));
+        }
+    }
+    else {
+        const within = target.within;
+        const name = (value) => (within === undefined ? value.trim() : value.trim().replace(/\s+/g, ' ')).toLowerCase();
+        let from = 0;
+        let to = headings.length;
+        if (within !== undefined) {
+            const parent = headings.findIndex((h) => h.level === stateParentLevel(target) && name(h.text) === name(within));
+            if (parent < 0)
+                return null;
+            from = parent + 1;
+            const after = headings.findIndex((h, i) => i > parent && h.level <= headings[parent].level);
+            if (after >= 0)
+                to = after;
+        }
+        index = headings.findIndex((h, i) => i >= from && i < to
+            && name(h.text) === name(target.heading) && (target.level === undefined || h.level === target.level));
+    }
+    if (index < 0)
+        return null;
+    const heading = headings[index];
+    const listSection = 'kind' in target && target.kind !== 'session';
+    const next = headings.slice(index + 1).find((h) => (listSection ? endsStateEntrySection(heading.level, h.level) : h.level <= heading.level));
+    return {
+        heading: heading.text,
+        level: heading.level,
+        start: heading.offset,
+        bodyStart: heading.offset + text.split('\n')[heading.line - 1].length + 1,
+        end: next ? next.offset : text.length,
+    };
+}
+const STATE_LIST_ITEM_OR_TABLE_ROW_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s|\|)/;
+/**
+ * `body` without the placeholder lines an entry takes the place of: each a
+ * "nothing here" wording (`isNothingWording`) that is a paragraph of its own,
+ * with no list item and no table row before the first child heading. A
+ * description paragraph or a comment stays, and so does a wording that answers
+ * a line ending in `:` or `?` (one ending in `yet` never answers), one in a
+ * code fence, and a child section's placeholder.
+ */
+function stripPlaceholderLines(body) {
+    const lines = body.split('\n');
+    const unfenced = maskFencedLines(body).split('\n');
+    const child = unfenced.findIndex((line) => /^ {0,3}#{1,6}\s/.test(line));
+    const end = child < 0 ? lines.length : child;
+    // What the readers see: a line inside a block comment is no entry and no placeholder.
+    const visible = blankBlockComments([...unfenced], new Map((0, markdown_sectionizer_cjs_1.tokenizeHeadings)(body).map((h) => [h.line, h])));
+    if (visible.slice(0, end).some((line) => STATE_LIST_ITEM_OR_TABLE_ROW_RE.test(line)))
+        return body;
+    const blank = (i) => i < 0 || i >= end || lines[i].trim() === '';
+    // The last line with text above each line.
+    let last = '';
+    const above = lines.map((line) => {
+        const before = last;
+        if (line.trim() !== '')
+            last = line.trimEnd();
+        return before;
+    });
+    const answers = (i) => !/yet[\s()_*.]*$/i.test(lines[i]) && /[:?][*_]*$/.test(above[i]);
+    return lines
+        .filter((_, i) => !(i < end && isNothingWording(visible[i].trim()) && blank(i - 1) && blank(i + 1) && !answers(i)))
+        .join('\n');
+}
+/** `content` with a new section holding `entry` at its end. */
+function scaffoldStateListSection(content, heading, entry) {
+    return content.trimEnd() + '\n' + ['', heading, '', entry, ''].join('\n');
+}
+/** The body of a document, and where it starts in the document. */
+function stateBodyOf(content) {
+    const body = frontmatter_cjs_1.default.stripFrontmatter(content);
+    return { body, base: content.length - body.length };
+}
+/**
+ * The part of `content` a span's entries live in: from the line after the
+ * heading, without the line break before the heading that follows.
+ */
+function stateSectionBounds(content, body, base, span) {
+    return { from: base + span.bodyStart, to: span.end < body.length ? base + span.end - 1 : content.length };
+}
+/** True when `offset` of the document lies in a code fence that is never closed. */
+function insideUnclosedFence(content, offset) {
+    const { body, base } = stateBodyOf(content);
+    const line = body.slice(0, Math.max(0, offset - base)).split('\n').length - 1;
+    return markdownFencedBlocks(body.split('\n')).some((b) => b.closeLineIdx === -1 && line >= b.openLineIdx);
+}
+/** `content` changed by an addition that ends at `insertedUpTo`. */
+function stateAddition(content, target, insertedUpTo, lines, by, data = {}) {
+    const span = resolveStateSection(stateBodyOf(content).body, target);
+    return {
+        content,
+        updated: span ? [span.heading] : [],
+        skipped: [],
+        data,
+        entry: { lines, by },
+        ...(insideUnclosedFence(content, insertedUpTo) ? { unreadable: true } : {}),
+    };
+}
+function stateNothingDone(content, field, reason, data = {}) {
+    return { content, updated: [], skipped: [{ field, reason }], data };
+}
+/** The heading a missing list section is created with. */
+const SECTION_KIND_SCAFFOLDS = Object.freeze({ decisions: '## Decisions', blockers: '### Blockers', session: '## Session' });
+/** Add one entry at the end of its section, taking the place of the placeholder lines there. */
+function appendStateEntry(content, change) {
+    const { target, entry } = change;
+    const lines = entry.split(/\r?\n/);
+    const { body, base } = stateBodyOf(content);
+    const span = resolveStateSection(body, target);
+    if (span) {
+        const { from, to } = stateSectionBounds(content, body, base, span);
+        const section = content.slice(from, to);
+        if (change.ifPresent === 'skip' && section.split('\n').some((line) => line.trim() === entry.trim())) {
+            return stateNothingDone(content, stateSectionName(target), 'duplicate');
+        }
+        const head = content.slice(0, from) + stripPlaceholderLines(section).trimEnd() + '\n' + entry;
+        return stateAddition(`${head}\n${content.slice(to)}`, target, head.length - 1, lines, lines[0]);
+    }
+    if (!change.create)
+        return stateNothingDone(content, stateSectionName(target), 'no_section');
+    // A new section: `next` holds the entry `tail` characters before its end.
+    const added = (next, tail, data) => stateAddition(next, target, next.length - tail - 1, lines, lines[0], data);
+    if ('kind' in target) {
+        return added(scaffoldStateListSection(content, SECTION_KIND_SCAFFOLDS[target.kind], entry), 1, { created: true });
+    }
+    const heading = `${'#'.repeat(target.level ?? 2)} ${target.heading}`;
+    if (target.within === undefined)
+        return added(scaffoldStateListSection(content, heading, entry), 1, { created: true });
+    const parent = resolveStateSection(body, { heading: target.within, level: stateParentLevel(target), within: undefined });
+    if (parent === null) {
+        const parentHeading = `${'#'.repeat(stateParentLevel(target))} ${target.within}`;
+        return added(scaffoldStateListSection(content, `${parentHeading}\n\n${heading}`, entry), 1, { created: true, subsectionCreated: true });
+    }
+    const { from, to } = stateSectionBounds(content, body, base, parent);
+    const kept = content.slice(from, to).trimEnd();
+    const head = content.slice(0, from) + `${kept ? `${kept}\n\n` : ''}${heading}\n\n${entry}`;
+    return stateAddition(`${head}\n${content.slice(to)}`, target, head.length - 1, lines, lines[0], { subsectionCreated: true });
+}
+const STATE_BULLET_RE = /^([ \t]*)[-*+](?:\s|$)/;
+const STATE_THEMATIC_BREAK_RE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** True when a section's visible lines still hold a list entry or a table row. */
+function holdsStateEntry(visible) {
+    let rows = false;
+    return visible.some((line, i) => {
+        const text = line.trim();
+        if (!text.startsWith('|'))
+            rows = false;
+        else if (rows)
+            return true;
+        else
+            rows = i > 0 && visible[i - 1].trim().startsWith('|') && (0, markdown_table_cjs_1.isDelimiterRow)((0, markdown_table_cjs_1.splitTableRow)(text));
+        return (STATE_BULLET_RE.test(line) && !STATE_THEMATIC_BREAK_RE.test(line)) || /^[ \t]*\d+[.)]\s/.test(line);
+    });
+}
+const STATE_COMMENT_OPEN_RE = /^[ \t]*<!--/;
+/**
+ * The line after the entry that starts at `start`: where the readers end it, plus
+ * a unit of `closingLine` that opens indented under it, through its closing line;
+ * one at or left of the entry's indent ends it. For the entry that is removed
+ * (`removed`), a block quote there and a comment that never closes end it too,
+ * and stay.
+ */
+function stateEntryEnd(lines, visible, headings, closingLine, lastClose, start, removed = false, lastRawClose = -1) {
+    const opening = STATE_ITEM_RE.exec(visible[start]);
+    const indent = opening ? opening[1].length : 0;
+    const item = { indent, gap: false, placeholder: isEntryPlaceholder((opening?.[2] ?? '').trim()) };
+    let end = start + 1;
+    for (let i = start + 1; i < lines.length; i++) {
+        const close = closingLine.get(i);
+        const indented = lines[i].length - lines[i].trimStart().length > indent;
+        if (close !== undefined) {
+            if (!indented)
+                break;
+            end = close + 1;
+            i = close;
+            item.gap = true;
+            continue;
+        }
+        const text = visible[i].trim();
+        if (headings.has(i + 1) || text.startsWith('|'))
+            break;
+        if (removed && text.startsWith('>') && !indented)
+            break;
+        // A mark the readers take for text: under the entry, with nothing that
+        // closes it further down, it is the entry's; otherwise it stays.
+        if (removed && STATE_COMMENT_OPEN_RE.test(visible[i]) && !(indented && i >= lastRawClose))
+            break;
+        if (text === '') {
+            item.gap = true;
+            continue;
+        }
+        if (isStateEntryBreak(text, i < lastClose) || STATE_LIST_FROM_ONE_RE.test(visible[i])
+            || !continuesStateEntry(item, visible[i]))
+            break;
+        item.gap = false;
+        item.placeholder = false;
+        end = i + 1;
+    }
+    return end;
+}
+/**
+ * Remove each list entry whose first line holds the text after its bullet, as far
+ * as the readers take the entry to run. A bullet in front of the text is dropped.
+ * A section left without entries gets one `None`.
+ */
+function removeStateEntries(content, change) {
+    const name = stateSectionName(change.target);
+    const { body, base } = stateBodyOf(content);
+    const span = resolveStateSection(body, change.target);
+    if (!span)
+        return stateNothingDone(content, name, 'no_section', { sectionFound: false, matched: false });
+    const { from, to } = stateSectionBounds(content, body, base, span);
+    const section = content.slice(from, to);
+    const visibleOf = (text) => blankBlockComments(maskFencedLines(text).split('\n'), new Map((0, markdown_sectionizer_cjs_1.tokenizeHeadings)(text).map((h) => [h.line, h])));
+    const lines = section.split('\n');
+    const visible = visibleOf(section);
+    const pasted = STATE_BULLET_RE.exec(change.containing);
+    const needle = (pasted ? change.containing.slice(pasted[0].length).trim() : change.containing).toLowerCase();
+    const headings = new Map((0, markdown_sectionizer_cjs_1.tokenizeHeadings)(section).map((h) => [h.line, h]));
+    // An entry that stays runs as the readers have it, fences and all, so no line
+    // under it is taken for an entry of its own; the removed one stops short of
+    // what is not its own.
+    const fences = new Map(markdownFencedBlocks(lines)
+        .filter((b) => b.closeLineIdx !== -1)
+        .map((b) => [b.openLineIdx, b.closeLineIdx]));
+    // The fences and comments as the readers have them: fences first, then the
+    // comments of what is left.
+    const units = new Map([...fences, ...blockCommentRanges(maskFencedLines(section).split('\n'), headings)]);
+    const closingLines = new Set(units.values());
+    const lastRawClose = lines.map((line) => line.includes('-->')).lastIndexOf(true);
+    // Found once, not per entry: a list may run to many thousands of lines.
+    const lastClose = visible.map((line) => line.includes('-->')).lastIndexOf(true);
+    const kept = [];
+    let matched = false;
+    for (let i = 0; i < lines.length;) {
+        const bullet = STATE_THEMATIC_BREAK_RE.test(visible[i]) ? null : STATE_BULLET_RE.exec(visible[i]);
+        if (!bullet) {
+            kept.push(lines[i++]);
+            continue;
+        }
+        const match = needle !== '' && lines[i].slice(bullet[0].length).toLowerCase().includes(needle);
+        const end = stateEntryEnd(lines, visible, headings, match ? units : fences, lastClose, i, match, lastRawClose);
+        if (match) {
+            matched = true;
+            // What stays directly below must not attach to the entry above: a fence or
+            // comment that goes may be all that parts them, and a quote or an unclosed
+            // mark is read as its next line. A blank line keeps the two apart.
+            if ((kept[kept.length - 1] ?? '').trim() !== '' && (visible[end] ?? '').trim() !== '' && !STATE_ITEM_RE.test(visible[end])
+                && (closingLines.has(end - 1) || /^[ \t]*(?:>|<!--)/.test(lines[end])))
+                kept.push('');
+            i = end;
+        }
+        // Line by line: spreading a long entry into one call overflows the stack.
+        while (i < end)
+            kept.push(lines[i++]);
+    }
+    if (!matched)
+        return stateNothingDone(content, name, 'no_match', { sectionFound: true, matched: false });
+    let next = kept.join('\n');
+    const left = visibleOf(next);
+    if (!holdsStateEntry(left)) {
+        const child = left.findIndex((line) => /^ {0,3}#{1,6}\s/.test(line));
+        const own = child < 0 ? kept : kept.slice(0, child);
+        const rest = child < 0 ? [] : kept.slice(child);
+        // Behind a fence that is never closed, a `None` would be a line of its code.
+        const open = markdownFencedBlocks(own).some((b) => b.closeLineIdx === -1);
+        if (!open && !own.some((line) => isNothingWording(line.trim()) && line.trim() !== '')) {
+            const above = own.join('\n').trimEnd();
+            next = `${above ? `${above}\n` : ''}\nNone\n${rest.length > 0 ? `\n${rest.join('\n')}` : ''}`;
+        }
+    }
+    return {
+        content: content.slice(0, from) + next + content.slice(to),
+        updated: [span.heading],
+        skipped: [],
+        data: { sectionFound: true, matched: true },
+    };
+}
+/** Add one row to the section's table of these columns, or add the table. */
+function insertStateTableRow(content, change) {
+    const { target, columns, title } = change;
+    const row = `| ${change.cells.map((cell) => (0, markdown_table_cjs_1.escapeCell)(cell.split(planning_document_cjs_1.FIELD_LINE_BREAK_RE).join(' '))).join(' | ')} |`;
+    const header = `| ${columns.join(' | ')} |`;
+    const delimiter = `|${columns.map((column) => '-'.repeat(column.length + 2)).join('|')}|`;
+    const { body, base } = stateBodyOf(content);
+    const span = resolveStateSection(body, target);
+    if (!span) {
+        if (!change.create)
+            return stateNothingDone(content, stateSectionName(target), 'no_section');
+        const scaffold = ['', `## ${stateSectionName(target)}`, '', header, delimiter, row, ''].join('\n');
+        const next = content.trimEnd() + '\n' + scaffold;
+        return stateAddition(next, target, next.length - 2, [header, delimiter, row], row, { created: true });
+    }
+    const from = base + span.bodyStart;
+    const section = content.slice(from, base + span.end).trimEnd();
+    const eol = /\r\n/.test(section) ? '\r\n' : '\n';
+    const lines = section.split(/\r?\n/);
+    // This table by its header cells: another table may share the section (#2245).
+    const headerIndex = lines.findIndex((line, i) => {
+        const next = lines[i + 1]?.trim();
+        if (!line.trim().startsWith('|') || line.trim().indexOf('|', 1) === -1 || !next?.startsWith('|'))
+            return false;
+        const cells = (0, markdown_table_cjs_1.splitTableRow)(line);
+        const under = (0, markdown_table_cjs_1.splitTableRow)(lines[i + 1]);
+        return (0, markdown_table_cjs_1.isDelimiterRow)(under) && under.length === cells.length && cells.length === columns.length
+            && cells.every((cell, c) => cell.trim().toLowerCase() === columns[c].toLowerCase());
+    });
+    const spliced = (next, endOfRow, added) => stateAddition(content.slice(0, from) + next + content.slice(from + section.length), target, from + endOfRow, added, row);
+    if (headerIndex < 0) {
+        const added = [...(title === undefined ? [] : [title]), header, delimiter, row];
+        const next = [section, ...(title === undefined ? [] : [title, '']), header, delimiter, row, ''].join(eol);
+        return spliced(next, next.length - eol.length - 1, added);
+    }
+    const delimiterIndex = headerIndex + 1;
+    // Every `|` line after the delimiter is a row, ragged ones included.
+    let last = delimiterIndex;
+    while (lines[last + 1]?.trim().startsWith('|'))
+        last++;
+    if (last === delimiterIndex) {
+        // An empty table: its own "nothing here" line gives way to the row.
+        const first = lines.findIndex((line, i) => i > delimiterIndex && line.trim() !== '');
+        if (first > 0 && isNothingWording(lines[first].trim()))
+            lines.splice(first, 1);
+    }
+    lines.splice(last + 1, 0, row);
+    return spliced(lines.join(eol), lines.slice(0, last + 2).join(eol).length - 1, [row]);
 }

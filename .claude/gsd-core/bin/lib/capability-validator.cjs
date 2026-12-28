@@ -908,7 +908,7 @@ const VALID_CONFIG_FORMATS = new Set(['settings-json', 'toml', 'markdown', 'mark
 // no file-projected config directory at all.
 const VALID_CONFIG_HOME_KINDS = new Set(['dot-home', 'dot-home-nested', 'xdg', 'generic-agents-root', 'none']);
 const VALID_COMMAND_STYLES = new Set(['slash-hyphen', 'shell-var']);
-const VALID_HOOKS_SURFACES = new Set(['settings-json', 'codex-hooks-json', 'cursor-hooks-json', 'copilot-inline', 'cline-rules', 'kimi-hooks-toml', 'windsurf-hooks-json', 'none']);
+const VALID_HOOKS_SURFACES = new Set(['settings-json', 'codex-hooks-json', 'cursor-hooks-json', 'copilot-inline', 'cline-rules', 'kimi-hooks-toml', 'windsurf-hooks-json', 'antigravity-hooks-json', 'none']);
 const VALID_HOOK_EVENTS = new Set(['claude', 'gemini']);
 // extensionEvents — the plugin/extension-system event dialect (ADR-1239 amendment / #1943).
 // DISTINCT from hookEvents (managed-hook dialect): extensionEvents describes the
@@ -1106,7 +1106,7 @@ const FEATURE_FIELDS_FORBIDDEN_ON_REVIEWER = ['skills', 'agents', 'steps', 'cont
 // GATE A: installSurface → allowed hooksSurface values (DEFECT.GENERATIVE-FIX: parity invariant)
 // Derived from the actual pairings in the 16 real runtime descriptors.
 const INSTALL_SURFACE_TO_ALLOWED_HOOKS_SURFACES = new Map([
-  ['settings-json',        new Set(['settings-json', 'none'])],
+  ['settings-json',        new Set(['settings-json', 'antigravity-hooks-json', 'none'])],
   ['codex-toml',           new Set(['codex-hooks-json'])],
   ['copilot-instructions', new Set(['copilot-inline'])],
   ['cline-rules',          new Set(['cline-rules'])],
@@ -1792,6 +1792,14 @@ function validateRuntimeBody(cap) {
           'runtime.orchestratorExec.modelFlag must be a string or null (got: ' + JSON.stringify(oe.modelFlag) + ')',
         );
       }
+
+      // promptStdinArg — optional; string or null (#7147). The argument that makes the host read the
+      // executor prompt from stdin (codex: -).
+      if (oe.promptStdinArg !== undefined && oe.promptStdinArg !== null && typeof oe.promptStdinArg !== 'string') {
+        errors.push(
+          'runtime.orchestratorExec.promptStdinArg must be a string or null (got: ' + JSON.stringify(oe.promptStdinArg) + ')',
+        );
+      }
     }
   }
 
@@ -1955,8 +1963,9 @@ const REVIEWER_EFFORT_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhi
  *      step and needs its own window.
  *
  * Kept in sorted order, and `tests/reviewer-manifest-body.test.cjs` asserts this
- * set equals the keys the shipped manifests actually declare, so the list cannot
- * silently rot away from reality (DEFECT.GENERATIVE-FIX).
+ * set, less `DEPRECATED_HOST_BEHAVIORS`, equals the keys the shipped manifests
+ * actually declare, so the list cannot silently rot away from reality
+ * (DEFECT.GENERATIVE-FIX).
  */
 const KNOWN_HOST_BEHAVIORS = new Set([
   // #2586: declares runtime-level feature axes GSD does not/cannot support on
@@ -1982,6 +1991,7 @@ const KNOWN_HOST_BEHAVIORS = new Set([
   'contentRewriteProfile',
   'defaultHomeIncludeRoot',
   'doneBannerStyle',
+  'embedsAgentReferences',
   'flatCommandDir',
   'frontmatterDialect',
   'globalDirResolver',
@@ -2029,7 +2039,6 @@ const KNOWN_HOST_BEHAVIORS = new Set([
   'skillPriorityFrontmatter',
   'skillsGlobalOnboarding',
   'skillsManifestPrefix',
-  'skipCompactAgents',
   'skipHomePrefixSubstitution',
   'skipRuntimeDefaultsStamp',
   'skipSettingsUi',
@@ -2044,6 +2053,21 @@ const KNOWN_HOST_BEHAVIORS = new Set([
   'verificationStyle',
   'writeCategoryDescription',
 ]);
+
+/**
+ * `KNOWN_HOST_BEHAVIORS` keys that are deprecated: still honored, so an
+ * out-of-tree descriptor that sets one keeps working and draws no warning, but
+ * no shipped manifest declares one, and each is removed from the vocabulary in
+ * a later release. `tests/reviewer-manifest-body.test.cjs` checks both halves
+ * for every key here: it is in the vocabulary, and no shipped manifest
+ * declares it. While the set is empty that check runs on nothing; control
+ * rows with a synthetic set keep the check itself tested.
+ *
+ * Empty between deprecation windows; kept, and exported, so the next alias has
+ * a place to go. List each entry with the issue that deprecates it and the one
+ * that removes it.
+ */
+const DEPRECATED_HOST_BEHAVIORS = new Set([]);
 
 /**
  * Frozen reason codes for the non-fatal reviewer diagnostics (ADR-2782 D4.3).
@@ -4070,6 +4094,7 @@ module.exports = {
   VALID_LANE_HANDLERS,
   KNOWN_REVIEWER_FIELDS,
   KNOWN_HOST_BEHAVIORS,
+  DEPRECATED_HOST_BEHAVIORS,
   MAX_REPORTED_UNKNOWN_KEYS,
   MAX_REPORTED_KEY_CHARS,
   validateReviewerBody,

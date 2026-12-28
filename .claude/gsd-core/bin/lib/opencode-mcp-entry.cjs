@@ -31,6 +31,7 @@ function isGsdMcpEntry(entry) {
 }
 /** True when the entry already carries the no-prompts flag. */
 function hasNoPromptsFlag(entry) {
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the server command line GSD writes, not argv
     return entry.command.includes(exports.GSD_MCP_NO_PROMPTS_FLAG);
 }
 /** The entry with `--no-prompts` appended to its command (other fields untouched). */

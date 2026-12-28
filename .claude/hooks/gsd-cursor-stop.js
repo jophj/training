@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-stop.js — Cursor stop hook (ADR-1239 / #2089)
 //
 // Cursor invokes this script when the agent stops responding.
@@ -42,7 +42,7 @@ process.stdin.on('end', () => {
     if (fs.existsSync(statePath)) {
       process.stdout.write(JSON.stringify({
         additional_context:
-          'gsd- Agent stopping — run /gsd-verify-work or /gsd-progress to confirm the phase goal is met before ending the session.',
+          'GSD: Agent stopping — run /gsd-verify-work or /gsd-progress to confirm the phase goal is met before ending the session.',
       }));
     } else {
       process.stdout.write(JSON.stringify({}));

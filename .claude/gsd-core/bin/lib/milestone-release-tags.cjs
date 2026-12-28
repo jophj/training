@@ -42,12 +42,14 @@ const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const security_cjs_1 = require("./security.cjs");
 const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
 const { output, ERROR_REASON } = ioMod;
 const error = ioMod.error;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configLoaderMod = require("./config-loader.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { loadConfig } = configLoaderMod;
 // ─── Constants ────────────────────────────────────────────────────────────
 /** Maximum entries accepted in one request. Exactly this many are accepted. */
@@ -101,8 +103,8 @@ function normalizeRepoPath(raw) {
     const kept = segments.filter((seg) => seg !== '' && seg !== '.');
     return kept.length === 0 ? null : kept.join('/');
 }
-function readSubRepos(cwd) {
-    const config = loadConfig(cwd);
+function readSubRepos(ctx) {
+    const config = loadConfig(ctx);
     const raw = config['sub_repos'];
     const out = new Set();
     if (!Array.isArray(raw))
@@ -157,7 +159,8 @@ function validateRequest(entries) {
     return null;
 }
 // ─── Preflight ────────────────────────────────────────────────────────────
-function runPreflight(cwd, entries, options, phase) {
+function runPreflight(ctx, entries, options, phase) {
+    const cwd = ctx.projectRoot;
     const shape = validateRequest(entries);
     if (shape)
         return { result: shape, plans: [] };
@@ -165,7 +168,7 @@ function runPreflight(cwd, entries, options, phase) {
     const exec = options.execGit ?? shell_command_projection_cjs_1.execGit;
     const timeout = options.timeoutMs ?? RELEASE_TAG_GIT_TIMEOUT_MS;
     const run = (dir, args) => exec(args, { cwd: dir, timeout });
-    const subRepos = readSubRepos(cwd);
+    const subRepos = readSubRepos(ctx);
     if (subRepos.size === 0) {
         return { result: topLevelError('no_sub_repos', 'no sub_repos configured in .planning/config.json'), plans: [] };
     }
@@ -244,7 +247,7 @@ function runPreflight(cwd, entries, options, phase) {
             fail('repo_missing', { error: 'repo directory does not exist' });
             continue;
         }
-        const top = run(dir, ['rev-parse', '--show-toplevel']);
+        const top = (0, project_context_cjs_1.probeGitTopLevel)(dir, exec, { timeout });
         if ((0, shell_command_projection_cjs_1.isSpawnTimeout)(top)) {
             fail('git_timeout', { error: 'git rev-parse timed out' });
             continue;
@@ -347,17 +350,19 @@ function runPreflight(cwd, entries, options, phase) {
     return { result, plans };
 }
 /** Validate a request without writing anything. */
-function preflightReleaseTags(cwd, entries, options = {}) {
-    return runPreflight(cwd, entries, options, 'preflight').result;
+function preflightReleaseTags(ctx, entries, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'preflightReleaseTags');
+    return runPreflight(ctx, entries, options, 'preflight').result;
 }
 /**
  * Preflight, then (unless `dryRun`) create each annotated tag in its own repo.
  * A preflight failure returns before any write. A creation failure does not
  * stop the remaining repos; the result lists every tag already written.
  */
-function createReleaseTags(cwd, entries, options = {}) {
+function createReleaseTags(ctx, entries, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'createReleaseTags');
     const dryRun = options.dryRun === true;
-    const { result, plans } = runPreflight(cwd, entries, options, dryRun ? 'dry_run' : 'apply');
+    const { result, plans } = runPreflight(ctx, entries, options, dryRun ? 'dry_run' : 'apply');
     if (!result.ok) {
         result.phase = 'preflight';
         return result;
@@ -392,13 +397,11 @@ function createReleaseTags(cwd, entries, options = {}) {
  * tail (`['milestone', 'release-tags', ...flags]`). Prints the result as JSON
  * and sets a non-zero exit code when `ok` is false.
  */
-function cmdMilestoneReleaseTags(cwd, args, raw) {
-    const parsed = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['map'], booleanFlags: ['dry-run'], positionals: 2 }, error);
+function cmdMilestoneReleaseTags(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdMilestoneReleaseTags');
+    const parsed = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, (0, cli_surface_cjs_1.specFor)('milestone.release-tags'), error);
+    // The spec requires --map, so it is a non-empty string here.
     const mapArg = parsed['map'];
-    if (typeof mapArg !== 'string' || mapArg === '') {
-        error('--map <path-to-json-file> required for milestone release-tags', ERROR_REASON.USAGE);
-        return;
-    }
     // A relative --map is relative to the shell's working directory, not the project root.
     const mapPath = node_path_1.default.resolve(process.cwd(), mapArg);
     let mapStat = null;
@@ -432,7 +435,7 @@ function cmdMilestoneReleaseTags(cwd, args, raw) {
     }
     const json = (0, security_cjs_1.safeJsonParse)(text, { maxLength: MAX_MAP_FILE_BYTES, label: '--map file' });
     const result = json.ok
-        ? createReleaseTags(cwd, json.value, { dryRun: parsed['dry-run'] === true })
+        ? createReleaseTags(ctx, json.value, { dryRun: parsed['dry-run'] === true })
         : topLevelError('invalid_request', json.error);
     output(result, raw);
     if (!result.ok)

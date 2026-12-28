@@ -33,6 +33,7 @@ exports.readPhaseScope = readPhaseScope;
 exports.evaluateApiCoverageVerifyPre = evaluateApiCoverageVerifyPre;
 const node_path_1 = __importDefault(require("node:path"));
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspaceMod = require("./planning-workspace.cjs");
@@ -53,10 +54,12 @@ const planScanMod = require("./plan-scan.cjs");
 const { scanPhasePlans } = planScanMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningScopeMod = require("./planning-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { SCOPE } = planningScopeMod;
 // NOTE: `fs` is used as a namespace object at call time (never destructured at load) so tests can
 // monkeypatch its methods for failure injection.
-function readPhaseScope(projectDir, phaseDir, phaseNumber) {
+function readPhaseScope(ctx, phaseDir, phaseNumber) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'readPhaseScope');
     const chunks = [];
     let readError = null;
     // A MISSING phase directory is fine (no plans yet → fall through to the
@@ -109,7 +112,7 @@ function readPhaseScope(projectDir, phaseDir, phaseNumber) {
     // is non-fatal; a roadmap that exists but cannot be read is a real failure.
     if (phaseNumber) {
         try {
-            const section = getRoadmapPhaseWithFallback(projectDir, phaseNumber);
+            const section = getRoadmapPhaseWithFallback(ctx, phaseNumber);
             if (section)
                 return { text: section, readError: null };
         }
@@ -126,12 +129,17 @@ function readPhaseScope(projectDir, phaseDir, phaseNumber) {
     return { text: '', readError: null };
 }
 function evaluateApiCoverageVerifyPre(input) {
-    const { projectDir, args } = input;
-    const phaseArg = typeof args[0] === 'string' ? args[0] : '';
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateApiCoverageVerifyPre');
+    const ctx = input.ctx;
+    const projectDir = ctx.projectRoot;
+    const read = (0, gate_args_cjs_1.readGateArgs)('api-coverage-verify-pre', input.args);
+    if ('failure' in read)
+        return read;
+    const phaseArg = read.words[0] ?? '';
     if (!phaseArg) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'api-coverage.verify-pre requires a phase argument: check api-coverage.verify-pre <phase-dir-or-token>');
     }
-    const pDir = planningDir(projectDir);
+    const pDir = planningDir(ctx);
     const phasesRoot = node_path_1.default.join(pDir, 'phases');
     // SECURITY (path traversal): the phase argument is taken ONLY as a phase
     // token — its basename — and resolved by findPhaseInternal strictly under
@@ -171,7 +179,8 @@ function evaluateApiCoverageVerifyPre(input) {
     let resolvedDir = null;
     let phaseNumber = '';
     if (token) {
-        const found = findPhaseInternal(projectDir, token, undefined, phaseDirectoryOptions(projectDir));
+        const rootCtx = ctx;
+        const found = findPhaseInternal(rootCtx, token, undefined, phaseDirectoryOptions(rootCtx));
         if (found && found.directory) {
             // findPhaseInternal's `directory` is relative to the project root; anchor it to `projectDir`
             // (not the process cwd) so the gate reads the same files in-process as it does from the CLI.
@@ -265,7 +274,7 @@ function evaluateApiCoverageVerifyPre(input) {
                 // But a contradiction must be VISIBLE, not silent: re-run detection
                 // over the phase scope and surface any signals it still finds
                 // (#2365 review S-1).
-                const declScope = readPhaseScope(projectDir, resolvedDir, phaseNumber);
+                const declScope = readPhaseScope(ctx, resolvedDir, phaseNumber);
                 const declDetection = detectApiIntegration(declScope.text);
                 const declSignals = declDetection.signals.map((s) => ({ verb: s.verb, noun: s.noun }));
                 // The declaration legitimately wins even over a read error (it is the
@@ -320,7 +329,7 @@ function evaluateApiCoverageVerifyPre(input) {
         });
     }
     // (2) no matrix — detect whether this phase integrates an external API.
-    const scope = readPhaseScope(projectDir, resolvedDir, phaseNumber);
+    const scope = readPhaseScope(ctx, resolvedDir, phaseNumber);
     if (scope.readError) {
         // Fail-closed: an unreadable plan could be the one describing the
         // integration, so we cannot certify "no integration" — block and surface it. The blocking

@@ -24,10 +24,11 @@ const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const cjsCommandRouterAdapter = require("./cjs-command-router-adapter.cjs");
 const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
-const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
 const context_utilization_cjs_1 = require("./context-utilization.cjs");
 // ─── Implementation ───────────────────────────────────────────────────────────
 function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error, ctx }) {
+    const read = (verb) => (0, cli_surface_cjs_1.readVerbArgs)(args, verb, error);
     routeCjsCommandFamily({
         args,
         subcommands: command_aliases_cjs_1.VALIDATE_SUBCOMMANDS,
@@ -35,27 +36,24 @@ function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error,
         error,
         unknownMessage: (_subcommand, available) => `Unknown validate subcommand. Available: ${available.join(', ')}`,
         handlers: {
-            consistency: () => verify.cmdValidateConsistency(cwd, raw),
+            consistency: () => {
+                read('validate.consistency');
+                verify.cmdValidateConsistency(ctx, raw);
+            },
             // Keep health on CJS for now so fix hints are rendered via runtime-slash
             // helpers (codex expects $gsd-* command shape).
             health: () => {
-                const repairFlag = args.includes('--repair');
-                const backfillFlag = args.includes('--backfill');
-                verify.cmdValidateHealth(ctx, { repair: repairFlag, backfill: backfillFlag }, raw);
+                const { flags } = read('validate.health');
+                verify.cmdValidateHealth(ctx, { repair: flags['repair'] === true, backfill: flags['backfill'] === true }, raw);
             },
-            agents: () => verify.cmdValidateAgents(cwd, raw),
+            agents: () => {
+                read('validate.agents');
+                verify.cmdValidateAgents(ctx, raw);
+            },
             // context: CJS-only — complex inline logic using classifyContextUtilization
             // with custom output formatting that has no direct SDK counterpart.
             context: () => {
-                const opts = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['tokens-used', 'context-window'], booleanFlags: ['json'], positionals: 2 }, error);
-                if (opts['tokens-used'] === null) {
-                    error('--tokens-used <integer> is required for `validate context`');
-                    return;
-                }
-                if (opts['context-window'] === null) {
-                    error('--context-window <integer> is required for `validate context`');
-                    return;
-                }
+                const opts = read('validate.context').flags;
                 const threadCmd = String((0, runtime_slash_cjs_1.formatGsdSlash)('thread', (0, runtime_slash_cjs_1.resolveRuntime)(cwd)));
                 const RECOMMENDATIONS = {
                     [context_utilization_cjs_1.STATES.HEALTHY]: null,

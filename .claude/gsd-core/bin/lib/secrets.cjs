@@ -2,9 +2,7 @@
 /**
  * Secrets handling — masking convention for API keys and other
  * credentials managed via /gsd-settings-integrations (ADR-457 build-at-publish:
- * the hand-written bin/lib/secrets.cjs collapsed to a TypeScript source of
- * truth). Behaviour is preserved byte-for-behaviour from the prior hand-written
- * .cjs; only types are added.
+ * bin/lib/secrets.cjs is built from this TypeScript source).
  *
  * This module does not read the filesystem.
  */
@@ -13,22 +11,42 @@ exports.SECRET_CONFIG_KEYS = void 0;
 exports.isSecretKey = isSecretKey;
 exports.maskSecret = maskSecret;
 exports.maskIfSecret = maskIfSecret;
+exports.maskConfigSecrets = maskConfigSecrets;
+/** The config fields that accept a string API key (docs/CONFIGURATION.md, "Search API keys"). */
 exports.SECRET_CONFIG_KEYS = new Set([
     'brave_search',
     'firecrawl',
     'exa_search',
+    'tavily_search',
+    'ref_search',
+    'perplexity',
+    'jina',
+    'serply_search',
+    'keenable_search',
 ]);
+/**
+ * True when the dot path starts at a key field: a value held inside one is the key too. Key fields
+ * are top-level only, so the same name further down (`agent_skills.jina`) is a normal key.
+ */
 function isSecretKey(keyPath) {
-    return exports.SECRET_CONFIG_KEYS.has(keyPath);
+    return exports.SECRET_CONFIG_KEYS.has(keyPath.split('.')[0]);
 }
 function maskSecret(value) {
     if (value === null || value === undefined || value === '')
         return '(unset)';
+    // #7417: String() of an array or object would keep the tail of a key held inside it.
+    if (typeof value === 'object')
+        return '****';
     const s = String(value);
     if (s.length < 8)
         return '****';
     return '****' + s.slice(-4);
 }
+/** `true`/`false` on a secret key are switches, not keys, so they stay readable. */
 function maskIfSecret(keyPath, value) {
-    return isSecretKey(keyPath) ? maskSecret(value) : value;
+    return isSecretKey(keyPath) && typeof value !== 'boolean' ? maskSecret(value) : value;
+}
+/** A shallow copy of a config object, safe to print: each top-level key goes through maskIfSecret. */
+function maskConfigSecrets(config) {
+    return Object.fromEntries(Object.entries(config).map(([key, value]) => [key, maskIfSecret(key, value)]));
 }

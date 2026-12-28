@@ -21,8 +21,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.evaluateProhibitionEnforcementGate = evaluateProhibitionEnforcementGate;
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const prohibition_enforcement_cjs_1 = require("./prohibition-enforcement.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 /** Parse the request document. A document that does not parse is typed evidence, never a swallowed `null`. */
 function parseDocumentEvidence(text) {
     try {
@@ -37,15 +39,14 @@ function parseDocumentEvidence(text) {
  * Returns null when the request is absent, unreadable or does not parse (the caller surfaces a usage
  * failure, never a throw).
  */
-function parseRequest(args) {
-    const jsonFlagIdx = args.indexOf('--json');
-    const inline = args[jsonFlagIdx + 1];
+function parseRequest({ flags, words }) {
+    const inline = flags['json'];
     let payload;
-    if (jsonFlagIdx !== -1 && typeof inline === 'string') {
+    if (typeof inline === 'string') {
         payload = inline;
     }
-    else if (typeof args[0] === 'string' && args[0]) {
-        const read = (0, gate_evidence_cjs_1.readTextEvidence)(args[0]);
+    else if (words[0]) {
+        const read = (0, gate_evidence_cjs_1.readTextEvidence)(words[0]);
         if (read.kind !== 'found')
             return null;
         payload = read.value;
@@ -67,7 +68,11 @@ function parseRequest(args) {
     return { prohibition: parsed['prohibition'] ?? null, check, ...(mode ? { mode } : {}) };
 }
 function evaluateProhibitionEnforcementGate(input) {
-    const req = parseRequest(input.args);
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateProhibitionEnforcementGate');
+    const args = (0, gate_args_cjs_1.readGateArgs)('prohibition-enforcement', input.args);
+    if ('failure' in args)
+        return args;
+    const req = parseRequest(args);
     if (!req) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'prohibition-enforcement requires a JSON request: check prohibition-enforcement <request.json> | --json \'{"prohibition":{...},"check":{...}}\'');
     }

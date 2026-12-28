@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // GSD Prompt Injection Guard — PreToolUse hook
 // Scans file content being written to .planning/ for prompt injection patterns.
 // Defense-in-depth: catches injected instructions before they enter agent context.
@@ -26,6 +26,11 @@ const ON_CRASH = HOOK_ON_CRASH.ALLOW;
 // compiled lib tree. Staging of the lib helper is allowlisted in
 // GSD_HOOK_LIB_FILES (bin/install.js).
 const { INJECTION_PATTERNS, describePattern } = require('./lib/injection-patterns.js');
+
+// The invisible-character definition is shared with gsd-read-injection-scanner.js via
+// hooks/lib/invisible-chars.js (#6724); tests/invisible-char-parity.test.cjs holds it to
+// src/security.cts. Staged through GSD_HOOK_LIB_FILES (bin/install.js).
+const { listInvisibleChars } = require('./lib/invisible-chars.js');
 
 // #2304: Kimi's native hook bus delivers Kimi's tool vocabulary in the payload
 // (Write → WriteFile, Edit/MultiEdit → StrReplaceFile) while the [[hooks]]
@@ -192,7 +197,7 @@ process.stdin.on('end', () => {
     }
 
     // Check for suspicious invisible Unicode
-    if (/[\u200B-\u200F\u2028-\u202F\uFEFF\u00AD]/.test(content)) {
+    if (listInvisibleChars(content).length > 0) {
       findings.push({ ruleId: RULE_IDS.INVISIBLE_UNICODE, match: null });
     }
 

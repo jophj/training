@@ -33,7 +33,6 @@ const node_path_1 = __importDefault(require("node:path"));
 const redaction_cjs_1 = require("./redaction.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("../planning-workspace.cjs");
-const { readScopedConfigValue } = planningWorkspace;
 const AUDIT_FILE_NAME = '.gsd-trace.jsonl';
 const PLANNING_DIR = '.planning';
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -175,7 +174,7 @@ function createDefaultLogger({ cwd = process.cwd(), config } = {}) {
  * CONFIG_PARSE_FAILED); otherwise the GSD_AUDIT env var alone decides.
  */
 function _readAuditConfig(cwd) {
-    const { present, value } = readScopedConfigValue(cwd, ['audit', 'enabled']);
+    const { present, value } = planningWorkspace.readScopedConfigValueFrom(cwd, ['audit', 'enabled']);
     return { audit: { enabled: present && value === true } };
 }
 /**

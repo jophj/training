@@ -15,8 +15,9 @@
  * file I/O, and the disk-scan wrap it.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.StatePlansNoLineError = exports.STATE_MD_SECTIONS = exports.FRONTMATTER_BODY_SOURCE = exports.FIELD_CLASSIFICATION = void 0;
+exports.StatePlansNoLineError = exports.STATE_TRANSITION_POINTER_WRITES = exports.STATE_MD_SECTIONS = exports.STATE_POINTER_TARGETS = exports.FRONTMATTER_BODY_SOURCE = exports.FIELD_CLASSIFICATION = void 0;
 exports.formatProgressMachineSegment = formatProgressMachineSegment;
+exports.stateProgressLineAt = stateProgressLineAt;
 exports.stateReplaceProgressPercent = stateReplaceProgressPercent;
 exports.beginFrontmatterReassembly = beginFrontmatterReassembly;
 exports.isSessionScopedBodyField = isSessionScopedBodyField;
@@ -26,18 +27,24 @@ exports.getFieldClassification = getFieldClassification;
 exports.getPreserveWhenUnchangedFields = getPreserveWhenUnchangedFields;
 exports.openStateTransaction = openStateTransaction;
 exports.rebuildStateTransaction = rebuildStateTransaction;
+exports.stateSubjectLabel = stateSubjectLabel;
 exports.createStateWriteIntent = createStateWriteIntent;
 exports.applyPreserveWhenUnchanged = applyPreserveWhenUnchanged;
+exports.keepStoredPercentOnUnchangedCounters = keepStoredPercentOnUnchangedCounters;
 exports.applyStatePreservation = applyStatePreservation;
+exports.stateTransitionPointer = stateTransitionPointer;
 exports.transitionCore = transitionCore;
+exports.hasExecutingMarker = hasExecutingMarker;
 exports.sliceCurrentPositionSection = sliceCurrentPositionSection;
 exports.readPlanPosition = readPlanPosition;
 exports.readRecordedPlanTotal = readRecordedPlanTotal;
 exports.isStatePastPhase = isStatePastPhase;
+exports.stateReplacedFieldValue = stateReplacedFieldValue;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatter = require("./frontmatter.cjs");
 const state_document_cjs_1 = require("./state-document.cjs");
 const state_document_cjs_2 = require("./state-document.cjs");
+const state_document_cjs_3 = require("./state-document.cjs");
 const markdown_sectionizer_cjs_1 = require("./markdown-sectionizer.cjs");
 const phase_lifecycle_cjs_1 = require("./phase-lifecycle.cjs");
 const roadmap_progress_cjs_1 = require("./roadmap-progress.cjs");
@@ -53,7 +60,7 @@ const planningScopeMod = require("./planning-scope.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const stateMdSchemaMod = require("./state-md-schema.cjs");
 const { STATE_FIELD_SCHEMA } = stateMdSchemaMod;
-const { extractFrontmatter, reconstructFrontmatter, stripFrontmatter, FRONTMATTER_UNPARSEABLE } = frontmatter;
+const { extractFrontmatter, reconstructFrontmatter, stripFrontmatter, FRONTMATTER_UNPARSEABLE, propagateCommentChannel, spliceFrontmatter, frontmatterBlock, isFrontmatterWriteRefusal } = frontmatter;
 function formatProgressMachineSegment(percent) {
     // ADR-3180 Decision 7: rounding and the 100 ceiling belong to the
     // completion-ratio kernel. The floor is added here because this helper is
@@ -65,6 +72,19 @@ function formatProgressMachineSegment(percent) {
     // cannot recur here as a seventh inline copy of the rounding.
     const clamped = Math.max(0, (0, phase_lifecycle_cjs_1.clampPercentFromFraction)(percent / 100));
     return `[${(0, phase_lifecycle_cjs_1.renderProgressBar)(clamped, 10)}] ${clamped}%`;
+}
+/** The pattern of the line `stateReplaceProgressPercent` redraws in `body`, or null. */
+function progressLinePattern(body) {
+    const boldProgressPattern = /^([ \t]*\*\*Progress:\*\*[ \t]*)([^\r\n]*)$/im;
+    const plainProgressPattern = /^(Progress:[ \t]*)([^\r\n]*)/im;
+    if (boldProgressPattern.test(body))
+        return boldProgressPattern;
+    return plainProgressPattern.test(body) ? plainProgressPattern : null;
+}
+/** An offset on the line `stateReplaceProgressPercent` redraws in `body`, or null. */
+function stateProgressLineAt(body) {
+    const pattern = progressLinePattern(body);
+    return pattern ? pattern.exec(body)?.index ?? null : null;
 }
 // Consumers (a future STATE.md writer that bypasses all three reintroduces the
 // #4213 divergence class): `cmdStateUpdateProgress` and `syncCore`'s progress
@@ -97,18 +117,15 @@ function stateReplaceProgressPercent(content, percent) {
     // same-line confinement hazard). `$` is explicit-and-inert (`[^\r\n]*`
     // never crosses line terminators) and documents that the match ends at
     // end-of-line.
-    const boldProgressPattern = /^([ \t]*\*\*Progress:\*\*[ \t]*)([^\r\n]*)$/im;
-    const plainProgressPattern = /^(Progress:[ \t]*)([^\r\n]*)/im;
-    const pattern = boldProgressPattern.test(body)
-        ? boldProgressPattern
-        : plainProgressPattern.test(body)
-            ? plainProgressPattern
-            : null;
+    const pattern = progressLinePattern(body);
     if (!pattern)
         return null;
-    const machineSegment = /(?:\[[^\]\r\n]*\][ \t]*)?\d{1,3}%/;
+    // #7455: the whole number goes, sign, range and decimals included (`70-80%`, `80.[bar] 81%`).
     const progress = formatProgressMachineSegment(percent);
-    const updatedBody = body.replace(pattern, (_match, prefix, value) => (`${prefix}${machineSegment.test(value) ? value.replace(machineSegment, progress) : progress}`));
+    const updatedBody = body.replace(pattern, (_match, prefix, value) => {
+        const found = (0, state_document_cjs_2.findProgressPercent)(value);
+        return `${prefix}${found ? `${value.slice(0, found.start)}${progress}${value.slice(found.end)}` : progress}`;
+    });
     return content.slice(0, content.length - body.length) + updatedBody;
 }
 /**
@@ -396,6 +413,10 @@ function createStateTransaction(kind, init, ctorName) {
         deriveProgressKeys: init.deriveProgressKeys === true,
         bodyDeltas: init.bodyDeltas,
         explicitProgressField: init.explicitProgressField === true,
+        namedPercent: init.namedPercent,
+        openPhases: init.openPhases,
+        explicitPercentRefresh: init.explicitPercentRefresh === true,
+        percentWithheld: init.percentWithheld === true,
     });
 }
 /**
@@ -423,6 +444,55 @@ function openStateTransaction(init) {
  */
 function rebuildStateTransaction(init) {
     return createStateTransaction('rebuild', init, 'rebuildStateTransaction');
+}
+/** The fields and section that make up the global "current phase" pointer. */
+exports.STATE_POINTER_TARGETS = Object.freeze([
+    'Current Position',
+    'Phase',
+    'Current Phase',
+    'Current Phase Name',
+    'Current Plan',
+    'current_phase',
+    'current_phase_name',
+    'current_plan',
+]);
+/** The one place that makes a subject's label. Null: a milestone without a version has none. */
+function stateSubjectLabel(subject) {
+    return subject.kind === 'phase' ? `Phase ${subject.ref}` : subject.ref;
+}
+function stateWriteIntentError(code, message) {
+    const err = new Error(`createStateWriteIntent: ${message} (ADR-4629 §8.6).`);
+    err.code = code;
+    return err;
+}
+/** Validate the subject and pointer move against the transaction kind; return the frozen parts to carry. */
+function stateWriteSubjectParts(kind, init) {
+    const subject = init.subject;
+    const pointerMove = init.pointerMove;
+    if (kind === 'rebuild') {
+        if (subject !== undefined) {
+            throw stateWriteIntentError('STATE_WRITE_INTENT_SUBJECT_INVALID', 'a rebuild intent takes no subject');
+        }
+        if (pointerMove !== undefined) {
+            throw stateWriteIntentError('STATE_WRITE_INTENT_POINTER_MOVE_INVALID', 'a rebuild intent takes no pointerMove');
+        }
+        return {};
+    }
+    if (subject === undefined || subject === null) {
+        throw stateWriteIntentError('STATE_WRITE_INTENT_SUBJECT_REQUIRED', 'an open intent names its subject');
+    }
+    const { kind: subjectKind, ref } = subject;
+    const named = typeof ref === 'string' && ref.trim().length > 0;
+    if (!((subjectKind === 'phase' && named) || (subjectKind === 'milestone' && (named || ref === null)))) {
+        throw stateWriteIntentError('STATE_WRITE_INTENT_SUBJECT_INVALID', `invalid subject ${JSON.stringify(subject)}; expected { kind: 'phase', ref } or { kind: 'milestone', ref }`);
+    }
+    if (pointerMove !== undefined && ((pointerMove !== 'enter' && pointerMove !== 'leave') || subjectKind !== 'phase')) {
+        throw stateWriteIntentError('STATE_WRITE_INTENT_POINTER_MOVE_INVALID', `pointerMove ${JSON.stringify(pointerMove)} is not allowed; only 'enter' or 'leave' with a phase subject`);
+    }
+    return {
+        subject: Object.freeze({ kind: subjectKind, ref }),
+        ...(pointerMove !== undefined ? { pointerMove } : {}),
+    };
 }
 /**
  * Extend an existing StateTransaction into a StateWriteIntent. The base
@@ -465,6 +535,15 @@ function createStateWriteIntent(transaction, init = {}) {
             err.code = 'STATE_WRITE_INTENT_TARGET_INVALID';
             throw err;
         }
+        if (a.section !== undefined && (a.target !== 'section' || !(0, state_document_cjs_3.isStateSectionTarget)(a.section))) {
+            throw stateWriteIntentError('STATE_WRITE_INTENT_SECTION_INVALID', `assertion ${JSON.stringify(a.field)} has an invalid section target ${JSON.stringify(a.section)}`);
+        }
+        if (a.prior !== undefined && a.prior !== 'none') {
+            throw stateWriteIntentError('STATE_WRITE_INTENT_PRIOR_INVALID', `assertion ${JSON.stringify(a.field)} has unknown prior ${JSON.stringify(a.prior)}; expected 'none'`);
+        }
+    }
+    if (init.syncRefresh !== undefined && init.syncRefresh !== 'expected') {
+        throw stateWriteIntentError('STATE_WRITE_INTENT_SYNC_REFRESH_INVALID', `unknown syncRefresh ${JSON.stringify(init.syncRefresh)}; expected 'expected'`);
     }
     // C2 (ADR-4629 §8.2): `target` / `value` are copied only when the caller set
     // them, so a C1-shaped assertion stays exactly `{ field, requirement }`.
@@ -473,11 +552,16 @@ function createStateWriteIntent(transaction, init = {}) {
         requirement: a.requirement,
         ...(a.target !== undefined ? { target: a.target } : {}),
         ...(a.value !== undefined ? { value: a.value } : {}),
+        ...(a.labelled !== undefined ? { labelled: a.labelled } : {}),
+        ...(a.section !== undefined ? { section: Object.freeze({ ...a.section }) } : {}),
+        ...(a.prior !== undefined ? { prior: a.prior } : {}),
     })));
     return Object.freeze({
         ...transaction,
         assertions,
         scope: init.scope ?? 'narrow',
+        ...(init.syncRefresh !== undefined ? { syncRefresh: init.syncRefresh } : {}),
+        ...stateWriteSubjectParts(transaction.kind, init),
     });
 }
 /**
@@ -612,6 +696,16 @@ function preservedValuesEqual(a, b) {
     return a === b;
 }
 /**
+ * #7455: on a write that names a progress field, a stored completed counter above the total the
+ * derivation just measured counts another scope, so the derived one is taken. It needs the derived
+ * count and a total above 0. Any other write keeps the stored counter, which then gives the percent
+ * no credit (`recomputeMergedProgressPercent`).
+ */
+function exceedsMeasuredTotal(key, stored, derived) {
+    const total = (0, state_document_cjs_2.toFiniteNumber)(derived[key === 'completed_plans' ? 'total_plans' : 'total_phases']);
+    return total !== null && total > 0 && (0, state_document_cjs_2.toFiniteNumber)(derived[key]) !== null && ((0, state_document_cjs_2.toFiniteNumber)(stored) ?? 0) > total;
+}
+/**
  * #4129: the resync-arm progress merge. A resyncing write whose scan MEASURED
  * something no longer wholesale-replaces the curated block — the declared
  * `progress-ratchet` mergeStrategy ("completed_plans/completed_phases only ever
@@ -630,15 +724,16 @@ function preservedValuesEqual(a, b) {
  *   (`computeProgressPercent`), because either side's stored percent was
  *   computed against that side's counters and the merged block may mix them
  *   (curated completed, derived totals). Recomputation runs ONLY when the
- *   derived block itself carried a percent — an upstream withhold
- *   (#1761 milestone-unbounded, #3217 scope) nulled percent deliberately and
- *   this merge must not resurrect it.
+ *   derived block itself carried a percent. When it carried none (an upstream
+ *   withhold, #1761 milestone-unbounded, #3217 scope) no percent is computed;
+ *   the stored one stays only while all four counters are unchanged
+ *   (`keepStoredPercentOnUnchangedCounters`, #7266).
  *
  * Frontmatter scalars arrive as STRINGS ("2", not 2), so every comparison
  * coerces through `toFiniteNumber` — never a `typeof === 'number'` test
  * (scanMeasuredSomething's own convention).
  */
-function mergeResyncProgressRatchet(curatedRecord, derivedRecord) {
+function mergeResyncProgressRatchet(curatedRecord, derivedRecord, openPhases, namesProgressField) {
     const merged = { ...derivedRecord };
     for (const [key, value] of Object.entries(curatedRecord)) {
         if (key === 'total_plans' || key === 'total_phases' || key === 'percent')
@@ -647,7 +742,7 @@ function mergeResyncProgressRatchet(curatedRecord, derivedRecord) {
             const derivedNum = (0, state_document_cjs_2.toFiniteNumber)(derivedRecord[key]) ?? -Infinity;
             const curatedNum = (0, state_document_cjs_2.toFiniteNumber)(value) ?? -Infinity;
             // Ratchet up only (strictly greater, #2969); else keep curated.
-            if (derivedNum > curatedNum)
+            if (derivedNum > curatedNum || (namesProgressField && exceedsMeasuredTotal(key, value, derivedRecord)))
                 continue;
             // Numerically EQUAL keeps the derived value VERBATIM. The two sides
             // arrive in different scalar shapes (the re-parsed derived block
@@ -665,22 +760,65 @@ function mergeResyncProgressRatchet(curatedRecord, derivedRecord) {
             merged[key] = value;
         }
     }
-    recomputeMergedProgressPercent(merged, derivedRecord);
+    recomputeMergedProgressPercent(merged, derivedRecord, curatedRecord, openPhases);
     return merged;
+}
+/** True when a frontmatter scalar carries no value. `Number()` reads both `null` and `''` as 0. */
+function isAbsentScalar(value) {
+    if (typeof value !== 'string')
+        return value === undefined || value === null;
+    return value.trim() === '' || frontmatter.isYamlNullScalar(value);
+}
+function isNumericScalar(value) {
+    return !isAbsentScalar(value) && (0, state_document_cjs_2.toFiniteNumber)(value) !== null;
+}
+/**
+ * #7266 (maintainer decision 2026-12-22): a derivation that withheld the percent (an incomplete
+ * scope) says nothing about it, so `block` keeps the stored percent, as spelled, while all four
+ * counters are numerically equal in `block` and `stored` (absent on both sides counts as equal).
+ * In every other case `block` is left as it is. Never computes a percent. Returns true when it kept
+ * one. The caller decides whether the percent is missing because it was withheld.
+ */
+function keepStoredPercentOnUnchangedCounters(block, stored) {
+    if (isNumericScalar(block.percent) || !isNumericScalar(stored.percent))
+        return false;
+    const unchanged = ['total_phases', 'completed_phases', 'total_plans', 'completed_plans'].every((key) => (isAbsentScalar(block[key]) || isAbsentScalar(stored[key])
+        ? isAbsentScalar(block[key]) && isAbsentScalar(stored[key])
+        : isNumericScalar(block[key]) && (0, state_document_cjs_2.toFiniteNumber)(block[key]) === (0, state_document_cjs_2.toFiniteNumber)(stored[key])));
+    if (unchanged)
+        block.percent = stored.percent;
+    return unchanged;
+}
+/** #7266: the preservation arms keep a stored percent only when the derivation withheld it. */
+function keepWithheldPercent(ctx, block, stored) {
+    if (!ctx.percentWithheld || !keepStoredPercentOnUnchangedCounters(block, stored))
+        return false;
+    ctx.percentKept = true;
+    return true;
 }
 /**
  * Make `merged.percent` the progress computation over the counters `merged` actually carries (#5619,
  * #4129). Only when the derived side measured a percent: a derivation that withheld one (an incomplete
- * scope, #1761/#3217) stays withheld, never invented. Same verbatim rule as the counters: assign only
- * when the recomputed value numerically differs, so a string-spelled derived percent ("67") is not
- * churned into a number-spelled 67 (phantom-divergence noise, not a change).
+ * scope, #1761/#3217) gets none computed (see `keepStoredPercentOnUnchangedCounters`). Same
+ * verbatim rule as the counters: assign only when the recomputed value numerically differs, so a
+ * string-spelled derived percent ("67") is not churned into a number-spelled 67
+ * (phantom-divergence noise, not a change).
+ * Counters with no data to compose from leave the stored percent: the derived one is then only the
+ * body's `Progress` line (#7455).
  */
-function recomputeMergedProgressPercent(merged, derivedRecord) {
+function recomputeMergedProgressPercent(merged, derivedRecord, curatedRecord, openPhases) {
     if ((0, state_document_cjs_2.toFiniteNumber)(derivedRecord.percent) === null)
         return;
-    const recomputed = (0, state_document_cjs_2.computeProgressPercent)((0, state_document_cjs_2.toFiniteNumber)(merged.completed_plans), (0, state_document_cjs_2.toFiniteNumber)(merged.total_plans), (0, state_document_cjs_2.toFiniteNumber)(merged.completed_phases), (0, state_document_cjs_2.toFiniteNumber)(merged.total_phases), planningScopeMod.SCOPE.COMPLETE);
-    if (recomputed !== null && recomputed !== (0, state_document_cjs_2.toFiniteNumber)(merged.percent)) {
-        merged.percent = recomputed;
+    // #7455: a kept counter above the total a scan measured gives no credit; the derived one composes.
+    const credited = (key, totalKey) => {
+        const count = (0, state_document_cjs_2.toFiniteNumber)(merged[key]);
+        const derived = (0, state_document_cjs_2.toFiniteNumber)(derivedRecord[key]);
+        const total = (0, state_document_cjs_2.toFiniteNumber)(merged[totalKey]);
+        return openPhases !== undefined && derived !== null && total !== null && count !== null && count > total ? derived : count;
+    };
+    const percent = (0, state_document_cjs_2.computeProgressPercent)(credited('completed_plans', 'total_plans'), (0, state_document_cjs_2.toFiniteNumber)(merged.total_plans), credited('completed_phases', 'total_phases'), (0, state_document_cjs_2.toFiniteNumber)(merged.total_phases), planningScopeMod.SCOPE.COMPLETE, openPhases) ?? curatedRecord.percent;
+    if (percent !== undefined && (0, state_document_cjs_2.toFiniteNumber)(percent) !== (0, state_document_cjs_2.toFiniteNumber)(merged.percent)) {
+        merged.percent = percent;
     }
 }
 /**
@@ -692,24 +830,58 @@ function recomputeMergedProgressPercent(merged, derivedRecord) {
  * inline" no-op-write / aliasing bugs.
  */
 function applyPreserveAlways(field, cls, ctx) {
+    restoreCuratedProgress(field, cls, ctx);
+    // #7455: a stored percent that is no number (`abc`) is not kept.
+    const restored = ctx.postFm[field];
+    if (restored?.percent !== undefined && !isNumericScalar(restored.percent)) {
+        const block = { ...restored };
+        delete block.percent;
+        ctx.postFm[field] = block;
+        ctx.mutated = true;
+    }
+    // #7455: a stored percent this falls back to is held to 0..100. #7266 keeps a
+    // percent of an incomplete scope exactly as it is.
+    if (ctx.percentKept || ctx.percentWithheld)
+        return;
+    const kept = ctx.postFm[field];
+    const keptPercent = (0, state_document_cjs_2.toFiniteNumber)(kept?.percent);
+    if (keptPercent !== null && (keptPercent < 0 || keptPercent > 100)) {
+        ctx.postFm[field] = { ...kept, percent: Math.min(100, Math.max(0, keptPercent)) };
+        ctx.mutated = true;
+    }
+    // #7455: a percent the caller named stands when the scan saw no phase folder.
+    if (!ctx.resync || ctx.namedPercent === undefined || (ctx.openPhases?.phaseFolders ?? 0) > 0)
+        return;
+    const current = (ctx.postFm[field] ?? {});
+    if ((0, state_document_cjs_2.toFiniteNumber)(current.percent) === ctx.namedPercent)
+        return;
+    ctx.postFm[field] = { ...current, percent: ctx.namedPercent };
+    ctx.mutated = true;
+}
+function carriesOnlyStoredTotal(derived, curated) {
+    if (derived === null || typeof derived !== 'object')
+        return false;
+    const rec = derived;
+    return ['total_phases', 'completed_phases', 'completed_plans'].every((key) => rec[key] === undefined)
+        && (0, state_document_cjs_2.toFiniteNumber)(rec.total_plans) === (0, state_document_cjs_2.toFiniteNumber)(curated.total_plans);
+}
+function restoreCuratedProgress(field, cls, ctx) {
     const curated = ctx.snapshot[field];
     if (!curated)
         return;
     const derived = ctx.postFm[field];
-    const derivedMeasured = scanMeasuredSomething(cls, derived);
     const curatedMeasured = scanMeasuredSomething(cls, curated);
-    // On a resyncing write the fresh derivation is authoritative in two cases
-    // (#3756 / ADR-3473 §8.6, unchanged): when the caller EXPLICITLY named a
-    // progress-affecting field (`preserve-always`'s contract is "never
-    // overwrite unless the caller explicitly names this field" — `state update
-    // Progress` is exactly that naming, pre-existing #3242 behavior), and when
-    // the derivation measured something the curated block did not (an
-    // unmeasured CURATED block is not worth protecting). The unmeasured-DERIVED
-    // guard also stands: an incidental resync (e.g. `state add-decision`, whose
-    // `resync` defaults true for reasons that have nothing to do with
-    // `progress`) that measured nothing must not drop a real curated block
-    // (#3756's archived-milestone case) — that falls through to the wholesale
-    // restore below.
+    // #4314/#7455: with no scan, a derived block that only carries the stored
+    // plan total forward measured nothing.
+    const onlyCarried = ctx.openPhases === undefined && carriesOnlyStoredTotal(derived, curated);
+    const derivedMeasured = !onlyCarried && scanMeasuredSomething(cls, derived);
+    // On a resyncing write an UNMEASURED curated block is not worth protecting
+    // when the derivation measured something or the caller named a progress
+    // field (#3756 / ADR-3473 §8.6). Naming a field does not override a measured
+    // curated block (#7455): completed counters never fall. An incidental resync
+    // (e.g. `state add-decision`) that measured nothing must not drop a real
+    // curated block (#3756's archived-milestone case) — that falls through to the
+    // wholesale restore below.
     //
     // #4129 narrows the remaining arm. A resyncing write whose scan MEASURED
     // something while the curated block is also real previously wholesale-
@@ -722,13 +894,27 @@ function applyPreserveAlways(field, cls, ctx) {
     // mergeStrategy, finally enforced on the write path: totals derived both
     // directions (#2440), completed counters up-only (#2969), percent
     // recomputed from the merged counters.
-    if (ctx.resync && (ctx.explicitProgressField || (derivedMeasured && !curatedMeasured)))
-        return;
+    // #7266: naming another progress field (`Total Plans in Phase`, `Total Phases`) is not a refresh
+    // of the percent, so a block built from the derivation still keeps a withheld one.
+    const keepWithheld = (block) => {
+        if (!ctx.explicitPercentRefresh)
+            keepWithheldPercent(ctx, block, curated);
+    };
     let next;
-    if (cls.mergeStrategy === 'progress-ratchet' && ctx.resync && derived && derivedMeasured && curatedMeasured) {
+    if (ctx.resync && !curatedMeasured && (ctx.explicitProgressField || derivedMeasured)) {
+        if (!derived)
+            return;
+        // The derivation stands, except a percent it had no data for.
+        const block = { ...derived };
+        recomputeMergedProgressPercent(block, derived, curated, ctx.openPhases);
+        keepWithheld(block);
+        next = block;
+    }
+    else if (cls.mergeStrategy === 'progress-ratchet' && ctx.resync && derived && derivedMeasured && curatedMeasured) {
         // #4129 resync arm — see mergeResyncProgressRatchet's doc. Reached only
         // after the early-out above, so curatedMeasured is guaranteed true here.
-        next = mergeResyncProgressRatchet(curated, (derived ?? {}));
+        next = mergeResyncProgressRatchet(curated, (derived ?? {}), ctx.openPhases, ctx.explicitProgressField === true);
+        keepWithheld(next);
     }
     else if (cls.mergeStrategy === 'progress-ratchet' && ctx.deriveProgressKeys && derived && derivedMeasured) {
         // #2440: total_plans and total_phases always take the derived (post-sync)
@@ -740,44 +926,37 @@ function applyPreserveAlways(field, cls, ctx) {
         const curatedRecord = curated;
         const derivedRecord = (derived ?? {});
         const merged = { ...derivedRecord };
-        if (curatedRecord) {
-            // #2440: total_plans and total_phases always take the derived value.
-            // #2969: completed_plans and completed_phases take the derived value
-            // when it is GREATER than the curated value (gap-closure plans that
-            // completed after the plan count grew) — ratcheting UP only, never
-            // deriving downward (preserves the #3242 curated-progress protection
-            // for cases unrelated to plan-count growth, e.g. a deleted SUMMARY).
-            // percent is recomputed over the counters actually written (#5619): the
-            // disk-derived percent is only coherent with the DERIVED counters, and a
-            // stale curated percent would be incoherent against the ratcheted-up
-            // completed counts (e.g. 54/54 at 93%).
-            const ratchetUpKeys = new Set(['completed_plans', 'completed_phases']);
-            for (const [key, value] of Object.entries(curatedRecord)) {
-                if (key === 'total_plans' || key === 'total_phases' || key === 'percent')
-                    continue;
-                if (ratchetUpKeys.has(key)) {
-                    // Frontmatter scalars arrive as STRINGS ("2", not 2): coerce through
-                    // `toFiniteNumber`, never a `typeof === 'number'` test (#5619 — that
-                    // test made both sides -Infinity and the ratchet unreachable).
-                    const derivedNum = (0, state_document_cjs_2.toFiniteNumber)(derivedRecord[key]) ?? -Infinity;
-                    const curatedNum = (0, state_document_cjs_2.toFiniteNumber)(value) ?? -Infinity;
-                    // Take the derived value only when it ratchets up (strictly
-                    // greater — #2969's `>` not `>=`); else keep curated, with its
-                    // spelling, on a tie too.
-                    if (derivedNum > curatedNum)
-                        continue;
-                    merged[key] = value;
-                }
-                else {
-                    merged[key] = value;
-                }
-            }
+        // #2969: completed_plans and completed_phases take the derived value when
+        // it is GREATER than the curated value (gap-closure plans that completed
+        // after the plan count grew), never downward (the #3242 protection).
+        const ratchetUpKeys = new Set(['completed_plans', 'completed_phases']);
+        for (const [key, value] of Object.entries(curatedRecord)) {
+            if (key === 'total_plans' || key === 'total_phases' || key === 'percent')
+                continue;
+            // Frontmatter scalars arrive as STRINGS: coerce through `toFiniteNumber`
+            // (#5619). A tie keeps the curated value and its spelling.
+            if (ratchetUpKeys.has(key)
+                && ((0, state_document_cjs_2.toFiniteNumber)(derivedRecord[key]) ?? -Infinity) > ((0, state_document_cjs_2.toFiniteNumber)(value) ?? -Infinity))
+                continue;
+            merged[key] = value;
         }
-        recomputeMergedProgressPercent(merged, derivedRecord);
+        // percent is recomputed over the counters actually written (#5619).
+        recomputeMergedProgressPercent(merged, derivedRecord, curatedRecord, ctx.openPhases);
+        keepWithheld(merged);
         next = merged;
     }
     else {
         next = cloneCurated(curated);
+        // #7266: the restored block's percent is the stored one too, unless the derivation had its own.
+        const restored = next.percent;
+        const own = derived?.percent;
+        if (ctx.percentWithheld && isNumericScalar(restored) && !isNumericScalar(own)) {
+            // #7266: the refresh that names `Progress` removes it here too.
+            if (ctx.explicitPercentRefresh)
+                delete next.percent;
+            else
+                ctx.percentKept = true;
+        }
     }
     if (preservedValuesEqual(ctx.postFm[field], next))
         return;
@@ -848,7 +1027,7 @@ function applyStatePreservation(input) {
     // exist to let the body / factory-reset win, and restoring curated values
     // over that would re-lock exactly what the command was invoked to replace.
     if (transaction.kind === 'rebuild') {
-        return { postFm: input.postFm, mutated: false };
+        return { postFm: input.postFm, mutated: false, percentKept: false };
     }
     const ctx = {
         postFm: input.postFm,
@@ -858,6 +1037,11 @@ function applyStatePreservation(input) {
         bodyDeltas: transaction.bodyDeltas,
         mutated: false,
         explicitProgressField: transaction.explicitProgressField === true,
+        namedPercent: transaction.namedPercent,
+        openPhases: transaction.openPhases,
+        explicitPercentRefresh: transaction.explicitPercentRefresh === true,
+        percentWithheld: transaction.percentWithheld === true,
+        percentKept: false,
     };
     for (const field of Object.keys(exports.FIELD_CLASSIFICATION)) {
         const cls = getFieldClassification(field);
@@ -876,7 +1060,7 @@ function applyStatePreservation(input) {
             applyDerive(field, cls, ctx);
         }
     }
-    return { postFm: ctx.postFm, mutated: ctx.mutated };
+    return { postFm: ctx.postFm, mutated: ctx.mutated, percentKept: ctx.percentKept === true };
 }
 // ----------------------------------------------------------------------------
 // Body section constants (ADR-1769 §6 — single writer after migration)
@@ -898,6 +1082,30 @@ exports.STATE_MD_SECTIONS = {
     deferredItems: '## Deferred Items',
     sessionContinuity: '## Session Continuity',
 };
+const namesNoPhase = () => null;
+/** Typed over every kind, so a new one does not compile unanswered. */
+exports.STATE_TRANSITION_POINTER_WRITES = Object.freeze({
+    beginPhase: { write: true, phase: (t) => t.phaseNumber },
+    advancePlan: { write: true, phase: namesNoPhase },
+    completePhase: { write: true, phase: (t) => t.phaseNum },
+    plannedPhase: { write: false, phase: (t) => t.phaseNumber },
+    milestoneSwitch: { write: false, phase: namesNoPhase },
+    milestoneComplete: { write: false, phase: namesNoPhase },
+    patch: { write: false, phase: namesNoPhase },
+    update: { write: false, phase: namesNoPhase },
+    prune: { write: false, phase: namesNoPhase },
+    sync: { write: false, phase: namesNoPhase },
+    rebuild: { write: false, phase: namesNoPhase },
+});
+/** The table row read for one transition; a kind the dispatch will refuse says nothing. */
+function stateTransitionPointer(transition) {
+    if (!Object.prototype.hasOwnProperty.call(exports.STATE_TRANSITION_POINTER_WRITES, transition.kind)) {
+        return { write: false, phase: null };
+    }
+    const row = exports.STATE_TRANSITION_POINTER_WRITES[transition.kind];
+    const phase = row.phase(transition);
+    return { write: row.write, phase: phase === null || phase === undefined ? null : String(phase) };
+}
 // ----------------------------------------------------------------------------
 // transitionCore — pure dispatch (ADR-1769 §3)
 // ----------------------------------------------------------------------------
@@ -963,6 +1171,13 @@ function transitionCoreUnmasked(content, intent, deps) {
             return syncCore(content, intent, deps);
         case 'rebuild':
             return rebuildCore(content, intent, deps);
+        default: {
+            // The cases above are the list of known kinds; the compiler keeps it equal to the union.
+            const unknown = intent;
+            const err = new Error(`unknown state transition kind ${JSON.stringify(unknown.kind)}`);
+            err.code = 'STATE_WRITE_INTENT_CHANGE_INVALID';
+            throw err;
+        }
     }
 }
 // ----------------------------------------------------------------------------
@@ -1107,6 +1322,9 @@ function beginPhaseCore(content, intent, deps) {
         // (do not touch Plan:, Phase:, Status:, stopped_at, progress.percent).
         body = mutateCurrentPositionResume(body, intent, today, updated);
     }
+    // Deliberate (#6168): the rebuilt document is returned even when `updated` is empty, so a re-run
+    // on non-canonical frontmatter still resyncs it. This core edits body text only, through helpers
+    // that list each edit in `updated`.
     // #2736: surface the #3127 resume decision so the adapter can drop its
     // intent-first current_phase_name override on a resume — the core just
     // preserved the mid-flight name, and an override would drift frontmatter
@@ -1154,6 +1372,65 @@ function locateCurrentPosition(body) {
         }
     }
     return { start, end };
+}
+/** #6509: a phase token as the transitions compare it (`02` and `2` are one phase). */
+function samePhaseToken(a, b) {
+    const norm = (v) => String(v).trim().replace(/^phase\s+/i, '').replace(/^0+(?=\d)/, '').toUpperCase();
+    return norm(a) === norm(b);
+}
+/** Whether a `Phase:` line value carries the `— EXECUTING` marker `begin-phase` writes. */
+function hasExecutingMarker(line) {
+    return /—\s*EXECUTING\b/i.test(line);
+}
+/**
+ * #6509: the phase the Current Position `Phase:` line says is EXECUTING, when it is a different phase from
+ * `planned`; null when nothing is executing, the line is missing or unparseable, or it names the planned phase.
+ */
+function executingPhaseOtherThan(body, planned) {
+    const section = sliceCurrentPositionSection(body);
+    if (section === null)
+        return null;
+    const line = /^Phase:[ \t]*([^\r\n]*)/im.exec(section)?.[1];
+    if (line === undefined)
+        return null;
+    // Only the `— EXECUTING` marker `begin-phase` writes: a position line without one is the planning position even when
+    // the frontmatter status says `executing` (#3818's tests pin `planned-phase` advancing it there).
+    if (!hasExecutingMarker(line))
+        return null;
+    // Both sides go through the same prose parser, so a prefixed id (`M-02`) and its bare spelling are one phase.
+    const id = phaseIdMod.parsePhaseFromProse(line).phase;
+    const plannedId = phaseIdMod.parsePhaseFromProse(String(planned)).phase ?? String(planned);
+    return id === null || samePhaseToken(id, plannedId) ? null : id;
+}
+/** #6509: a value interpolated into the `Also planned:` line stays one plain, `;`-free line. */
+function plainEntryText(value) {
+    return String(value).replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').replace(/;/g, ',').trim();
+}
+/**
+ * #6509: record a planned phase beside the executing one as `Also planned: Phase 3 (Gamma) — 5 plans`, one line
+ * for every planned phase; planning a phase again replaces its entry. The Phase/Plan/Status lines are not touched.
+ */
+function recordAlsoPlanned(body, phaseNumber, phaseName, planCount) {
+    const span = locateCurrentPosition(body);
+    if (span === null)
+        return body;
+    const section = body.slice(span.start, span.end);
+    const eol = section.includes('\r\n') ? '\r\n' : '\n';
+    const counted = planCount === null || planCount === undefined ? 'planned' : `${planCount} ${planCount === 1 ? 'plan' : 'plans'}`;
+    const safeName = phaseName ? plainEntryText(phaseName) : '';
+    const entry = `Phase ${plainEntryText(phaseNumber)}${safeName ? ` (${safeName})` : ''} — ${counted}`;
+    const existing = /^Also planned:[ \t]*([^\r\n]*)/im.exec(section);
+    const others = existing === null
+        ? []
+        : existing[1].split(/;[ \t]*/).map((e) => e.trim()).filter((e) => e !== '' && !samePhaseToken(/^Phase\s+(\S+)/i.exec(e)?.[1] ?? '', phaseNumber));
+    const line = `Also planned: ${[...others, entry].join('; ')}`;
+    if (existing !== null) {
+        return body.slice(0, span.start) + section.slice(0, existing.index) + line + section.slice(existing.index + existing[0].length) + body.slice(span.end);
+    }
+    let end = section.length;
+    while (end > 0 && /\s/.test(section[end - 1]))
+        end--;
+    return body.slice(0, span.start) + section.slice(0, end) + eol + line + section.slice(end) + body.slice(span.end);
 }
 /**
  * Return the body text of the `## Current Position` section, or `null` when it
@@ -1603,7 +1880,13 @@ function advancePlanCore(content, deps) {
     // holding a value nothing had derived for it.
     const { legacyPlan, planField, legacyNMatch, legacyNofMMatch, planNofMMatch, planNMatch, current: parsedCurrent, total: parsedTotal, } = parsePlanFields(content);
     if (parsedCurrent === null || parsedTotal === null) {
-        return { content: reassemble(body), updated: [], data: { error: true } };
+        // #6168: a refusal returns the INPUT document, not `reassemble(body)`.
+        // The rebuild re-serializes the frontmatter (re-quoting scalars), so the
+        // no-op guard (`modified === content`) did not fire and the sync step then
+        // added its fields and wrote the refusal to disk.
+        // Only refusals must be no-ops; the begin, complete and planned phase cores are not refusals and
+        // rebuild on purpose (see the comment at each of their returns).
+        return { content, updated: [], data: { error: true } };
     }
     const currentPlan = parsedCurrent;
     const totalPlans = parsedTotal;
@@ -1639,7 +1922,7 @@ function advancePlanCore(content, deps) {
     // would be this transition inventing an answer to a question nobody asked it.
     if (legacyOwnCurrent !== null && planOwnCurrent !== null && legacyOwnCurrent !== planOwnCurrent) {
         return {
-            content: reassemble(body),
+            content, // #6168: input document, so the refusal is a no-op write
             updated: [],
             data: {
                 error: true,
@@ -1742,11 +2025,12 @@ function advancePlanCore(content, deps) {
     if (planField !== null && planDisplayValue !== undefined) {
         body = (0, state_document_cjs_1.stateReplaceField)(body, 'Plan', planDisplayValue) || body;
     }
-    body = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Status', statusDefaults, 'Ready to execute') || body;
+    // #7130: a plan of this phase is done, so the phase is executing; `Ready to execute` means no plan has started.
+    body = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Status', statusDefaults, 'In progress') || body;
     body = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Last Activity', lastActivityDefaults, today) || body;
     body = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Last activity', lastActivityDefaults, today) || body;
     body = mutateCurrentPositionForAdvance(body, {
-        status: 'Ready to execute',
+        status: 'In progress',
         lastActivity: today,
         // Both spellings, each with its own value. The section writes whichever
         // name it actually carries; passing only the header's name is what left
@@ -1782,7 +2066,7 @@ function nextPhaseWording(disk) {
         case 'PLANNED':
             return { status: 'Ready to execute', currentPlan: 'Not started', stoppedAt: 'ready to execute' };
         case 'IN_PROGRESS':
-            return { status: 'Ready to execute', currentPlan: String(disk.summaryCount + 1), stoppedAt: 'ready to execute' };
+            return { status: 'In progress', currentPlan: String(disk.summaryCount + 1), stoppedAt: 'ready to execute' };
         case 'EXECUTED':
         case 'NEEDS_REVIEW':
             return {
@@ -1807,12 +2091,10 @@ function nextPhaseWording(disk) {
  */
 function isStatePastPhase(content, phaseNum, sourcePath, convention) {
     const fm = extractFrontmatter(content, sourcePath);
-    const fromFm = fm['current_phase'];
-    let raw = typeof fromFm === 'string' || typeof fromFm === 'number' ? String(fromFm) : null;
-    if (raw === null || raw.trim() === '') {
-        const body = stripFrontmatter(content);
-        raw = (0, state_document_cjs_1.stateExtractField)(body, 'Current Phase') || (0, state_document_cjs_1.stateExtractField)(body, 'Phase') || null;
-    }
+    const body = stripFrontmatter(content);
+    const raw = (0, state_document_cjs_1.stateFieldValue)(fm, body, 'current_phase', 'Current Phase').value ||
+        (0, state_document_cjs_1.stateFieldValue)(fm, body, null, 'Phase').value ||
+        null;
     // `Phase 4` / `phase 4 of 9` name phase 4 as surely as `4 of 9` does.
     let id = null;
     if (raw !== null) {
@@ -2000,7 +2282,10 @@ function completePhaseCore(content, intent, deps) {
         let derivedTotalPhases = null;
         const roadmapContent = deps.roadmapProvider ? deps.roadmapProvider() : null;
         if (roadmapContent) {
-            const derived = (0, phase_lifecycle_cjs_1.deriveProgressFromRoadmap)(roadmapContent, currentMilestone);
+            const table = (0, phase_lifecycle_cjs_1.deriveProgressFromRoadmap)(roadmapContent, currentMilestone, deps.phaseIdConvention);
+            // #7455: a table without a Milestone column also holds shipped rows.
+            const written = table.completedPhases === null ? null : (0, state_document_cjs_2.countsToWrite)(table.completedPhases, table.totalPhases, deps.phasesOnRecord);
+            const derived = written ? { ...table, completedPhases: written.completed, totalPhases: written.total } : table;
             // #4901: completed counters only ratchet up, like the frontmatter twin
             // (applyAuthoritativeProgressSubkeys, completedOnlyRaise). A derivation
             // that lands BELOW the recorded counter read a narrower scope than the
@@ -2017,6 +2302,18 @@ function completePhaseCore(content, intent, deps) {
                     derivedTotalPhases = derived.totalPhases;
             }
         }
+        // #7455: a phase the disk calls complete counts too, ROADMAP row or not.
+        ({ completed: newCompleted, total: derivedTotalPhases } = (0, state_document_cjs_2.raiseToRecord)(newCompleted, derivedTotalPhases, deps.phasesOnRecord));
+        // #7455: a raise never lifts the count above the total; a stored one stays.
+        // The total is the one the body shows (this write does not change that line),
+        // or the record's when it declares more. A shown total the recorded count
+        // already reaches is stale and does not cap; the derived total does.
+        const shownTotal = parseInt((0, state_document_cjs_1.stateExtractField)(body, 'Total Phases') ?? '', 10);
+        const writtenTotal = shownTotal > 0 && !(recordedCompleted >= shownTotal)
+            ? Math.max(shownTotal, deps.phasesOnRecord?.total ?? 0)
+            : derivedTotalPhases ?? 0;
+        if (writtenTotal > 0 && newCompleted > writtenTotal)
+            newCompleted = Math.max(recordedCompleted || 0, writtenTotal);
         // #3057 B9: only mark 'Completed Phases' updated when the text actually
         // changed. `stateReplaceField` returns the full (re-)substituted content
         // whenever the field pattern matches, REGARDLESS of whether newCompleted
@@ -2045,11 +2342,39 @@ function completePhaseCore(content, intent, deps) {
             body = body.replace(/(percent:\s*)\d+/, `$1${newPercent}`);
         }
     }
+    // Deliberate (#6168): the rebuilt document is returned even when `updated` is empty, so a re-run
+    // on non-canonical frontmatter still resyncs it. Returning the input here could drop an edit: the
+    // inline `percent:` rewrite above is not listed in `updated`.
     return { content: reassemble(body), updated };
 }
 // ----------------------------------------------------------------------------
 // plannedPhase — intent implementation (Phase 4)
 // ----------------------------------------------------------------------------
+/**
+ * #7130: does the document say work on `phase` has begun? A Status of `Executing Phase <id>` alone decides, with
+ * both ids compared as written (`3-01` is not `3-02`). Otherwise the Current Position `Phase:` line names the phase
+ * and either the Status is an executing or verifying one, or the line still carries `begin-phase`'s `— EXECUTING`
+ * marker and the `Plan:` line is past the first plan.
+ */
+function phaseWorkHasBegun(body, phase) {
+    const status = (0, state_document_cjs_1.stateExtractField)(body, 'Status')?.trim() ?? '';
+    const executingId = /^Executing Phase\s+(\S+)/i.exec(status)?.[1];
+    if (executingId !== undefined)
+        return samePhaseToken(executingId, phase);
+    const plannedId = phaseIdMod.parsePhaseFromProse(String(phase)).phase ?? String(phase);
+    const section = sliceCurrentPositionSection(body);
+    const line = section === null ? undefined : /^Phase:[ \t]*([^\r\n]*)/im.exec(section)?.[1];
+    if (section === null || line === undefined)
+        return false;
+    const id = phaseIdMod.parsePhaseFromProse(line).phase;
+    if (id === null || !samePhaseToken(id, plannedId))
+        return false;
+    const token = (0, state_document_cjs_2.normalizeStateStatus)(status, null);
+    if (token === 'executing' || token === 'verifying')
+        return true;
+    const plan = (0, state_document_cjs_1.stateExtractField)(section, 'Plan') ?? (0, state_document_cjs_1.stateExtractField)(section, 'Current Plan') ?? '';
+    return /—\s*EXECUTING\b/i.test(line) && parseInt(plan, 10) > 1;
+}
 /**
  * Apply a `plannedPhase` transition to STATE.md content.
  *
@@ -2079,12 +2404,22 @@ function plannedPhaseCore(content, intent, deps) {
         }
     }
     // #1255: body-field replacements operate on body only.
-    const { existingFm, hasFrontmatter, body: initialBody, reassemble } = beginFrontmatterReassembly(content, deps.sourcePath);
+    const { existingFm, body: initialBody, reassemble } = beginFrontmatterReassembly(content, deps.sourcePath);
     let body = initialBody;
+    // #6509: another phase is executing, so the planning record must not displace it. The executing phase's Phase /
+    // Plan / Status lines, Total Plans in Phase and frontmatter stay as they are; the planned phase is recorded on an
+    // `Also planned:` line and the kept phase is reported.
+    const executing = executingPhaseOtherThan(body, intent.phaseNumber);
+    if (executing !== null) {
+        const recorded = recordAlsoPlanned(body, intent.phaseNumber, intent.phaseName, intent.planCount);
+        return { content: reassemble(recorded), updated: recorded === body ? [] : ['Also planned'], data: { current_phase_kept: executing } };
+    }
     const statusDefaults = state_document_cjs_2.KNOWN_TEMPLATE_DEFAULTS['Status'];
     const lastActivityDefaults = state_document_cjs_2.KNOWN_TEMPLATE_DEFAULTS['Last Activity'];
-    // Status — template-aware (preserve executor-authored values).
-    const statusAfter = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Status', statusDefaults, 'Ready to execute');
+    // Status — template-aware (preserve executor-authored values). #7130: re-planning a phase whose work has begun
+    // must not record it as only planned. Read before any write below.
+    const plannedStatus = phaseWorkHasBegun(body, intent.phaseNumber) ? 'In progress' : 'Ready to execute';
+    const statusAfter = (0, state_document_cjs_1.stateReplaceFieldIfTemplate)(body, 'Status', statusDefaults, plannedStatus);
     if (statusAfter !== null && statusAfter !== body) {
         body = statusAfter;
         updated.push('Status');
@@ -2131,28 +2466,168 @@ function plannedPhaseCore(content, intent, deps) {
             : null);
     body = mutateCurrentPositionForAdvance(body, {
         phase: `${intent.phaseNumber}${labelName ? ` (${labelName})` : ''} — READY TO EXECUTE`,
-        status: 'Ready to execute',
+        status: plannedStatus,
         lastActivity: `${today} — Phase ${intent.phaseNumber} planning complete`,
     }, statusDefaults, lastActivityDefaults);
     if (body !== beforePos)
         updated.push('Current Position');
-    // #2400 Bug B: sync progress.total_plans to the frontmatter when a plan count
-    // is given. This writes the explicitly-provided count — it is NOT a re-derivation
-    // from disk (#500 RC1 is about deriving from a half-planned snapshot, not about
-    // refusing to write an explicitly-passed argument).
-    if (intent.planCount !== null && intent.planCount !== undefined && hasFrontmatter) {
-        const fmProgress = existingFm['progress'] || {};
-        if (fmProgress['total_plans'] !== intent.planCount) {
-            fmProgress['total_plans'] = intent.planCount;
-            existingFm['progress'] = fmProgress;
-            updated.push('progress.total_plans');
-        }
-    }
+    // #4314: `planCount` is one phase's count, so it never goes into the project-wide
+    // `progress.total_plans`; the disk scan owns that key.
+    // Deliberate (#6168): the rebuilt document is returned even when `updated` is empty, so a re-run
+    // on non-canonical frontmatter still resyncs it.
     return { content: reassemble(body), updated };
 }
 // ----------------------------------------------------------------------------
 // milestoneSwitch — intent implementation (Phase 4)
 // ----------------------------------------------------------------------------
+// #6174: the milestone-switch and milestone-complete resets both replace the
+// whole `## Current Position` body with the four template lines. Anything else
+// an operator kept in that section (`Blocked on:`, `Carry-over:`, ...) used to
+// be deleted silently. These two helpers are the ONE shared treatment of those
+// lines, so the two intents cannot diverge: collect every line the reset does
+// not rewrite before it runs, then re-home it under `## Accumulated Context`.
+/**
+ * The labels the reset itself rewrites in `## Current Position`, lower-cased:
+ * the four template lines (`Phase`, `Plan`, `Status`, `Last activity`) and the
+ * template's `Progress`. The first line outside a fence reading as one of these
+ * is replaced by the reset; nothing else is dropped.
+ */
+const CURRENT_POSITION_RESET_LABELS = ['phase', 'plan', 'status', 'last activity', 'progress'];
+/**
+ * Every label the frontmatter sync may read from the body, lower-cased: each
+ * body label `STATE_FIELD_SCHEMA` declares as a frontmatter source, the labels
+ * `buildStateFrontmatter` (src/state.cts) reads with `stateExtractField`
+ * outside the schema (`Total Phases`, `Total Plans in Phase`, `Progress`) and
+ * the template's `Phase` and `Plan`. A moved line reading as one of these is
+ * written as a list item so the sync cannot read an old-milestone value back.
+ */
+const BODY_FIELD_LABELS = [...new Set([
+        ...Object.values(STATE_FIELD_SCHEMA).flatMap((row) => row.bodySource ?? []),
+        'Total Phases', 'Total Plans in Phase', 'Progress', 'Phase', 'Plan',
+    ].map((label) => label.toLowerCase()))];
+/** The label of `labels` that `line` reads as (as `stateExtractField` reads it), or null. */
+function labelOf(line, labels) {
+    for (const label of labels) {
+        if ((0, state_document_cjs_1.stateExtractField)(line, label) !== null)
+            return label;
+    }
+    return null;
+}
+/**
+ * How many indented lines directly below `lines[i]` wrap its value. Only an
+ * indented line that is neither a list item nor itself a `label:`, `**label:**`
+ * or table row counts: an unindented line below a field, and an indented one
+ * that reads as a field or row of its own, is operator content, and treating it
+ * as the field's continuation would delete it.
+ */
+function wrappedValueLines(lines, inFence, i) {
+    let n = 0;
+    while (i + 1 + n < lines.length && !inFence[i + 1 + n] &&
+        /^[ \t]+\S/.test(lines[i + 1 + n]) && !/^[ \t]*(?:[-*+]|\d+[.)])\s/.test(lines[i + 1 + n]) &&
+        !/^[ \t]+(?:\*\*[^*\n]+:\*\*|[A-Za-z][\w /-]{0,40}:(?:\s|$)|\|)/.test(lines[i + 1 + n]))
+        n++;
+    return n;
+}
+/**
+ * Collect the lines of `## Current Position` the reset does not rewrite, in
+ * order. `reported` holds each as the operator wrote it (the JSON result);
+ * `written` holds what goes under `## Accumulated Context`: a line that still
+ * reads as a field (the sync reads labels body-wide) becomes a list item
+ * (`- Status: ...`) so an old-milestone value cannot return. The first line
+ * outside a fence reading as each reset label is replaced by the reset and
+ * dropped with the indented lines that wrap its value; a later one is operator
+ * content. Blank lines outside a fence are layout; a fenced block moves whole,
+ * and an unclosed one gets a closing delimiter. A line ends at `\n`, `\r\n`, a
+ * lone `\r`, U+2028 or U+2029, the terminators `stateExtractField` reads a line
+ * start after, so a field cannot hide mid-line. Both lists are empty when the
+ * section is absent.
+ */
+function collectNonTemplateCurrentPositionLines(body) {
+    const none = { reported: [], written: [] };
+    const hs = (0, markdown_sectionizer_cjs_1.tokenizeHeadings)(body);
+    const posIdx = hs.findIndex((h) => h.level === 2 && /^current\s+position$/i.test(h.text));
+    if (posIdx === -1)
+        return none;
+    const h = hs[posIdx];
+    const headingLine = body.split('\n')[h.line - 1];
+    const sectionStart = h.offset + headingLine.length + 1;
+    let sectionEnd = body.length;
+    for (let j = posIdx + 1; j < hs.length; j++) {
+        if (STOP_H2_PLUS(hs[j].level)) {
+            sectionEnd = hs[j].offset - 1;
+            break;
+        }
+    }
+    if (sectionStart >= sectionEnd)
+        return none;
+    const lines = body.slice(sectionStart, sectionEnd).split(/\r\n|[\n\r\u2028\u2029]/);
+    const inFence = new Array(lines.length).fill(false);
+    let unclosedFence = '';
+    for (const block of (0, markdown_sectionizer_cjs_1.scanFencedBlocks)(lines)) {
+        const last = block.closeLineIdx === -1 ? lines.length - 1 : block.closeLineIdx;
+        for (let i = block.openLineIdx; i <= last; i++)
+            inFence[i] = true;
+        if (block.closeLineIdx === -1)
+            unclosedFence = block.char.repeat(block.len);
+    }
+    const seen = new Set();
+    const reported = [];
+    const written = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!inFence[i]) {
+            if (line.trim() === '')
+                continue;
+            const resetLabel = labelOf(line, CURRENT_POSITION_RESET_LABELS);
+            if (resetLabel !== null && !seen.has(resetLabel)) {
+                seen.add(resetLabel);
+                i += wrappedValueLines(lines, inFence, i);
+                continue;
+            }
+        }
+        reported.push(line);
+        written.push(labelOf(line, BODY_FIELD_LABELS) === null ? line : `- ${line}`);
+    }
+    if (unclosedFence !== '') {
+        // Blank lines at the end of the section belong to the layout, not the block.
+        while (reported.length > 0 && reported[reported.length - 1].trim() === '') {
+            reported.pop();
+            written.pop();
+        }
+        reported.push(unclosedFence);
+        written.push(unclosedFence);
+    }
+    return { reported, written };
+}
+/**
+ * Insert `lines` directly under the `## Accumulated Context` heading, or
+ * append a new `## Accumulated Context` section when the document has none.
+ * Every existing byte is kept: the moved lines and the newlines around them
+ * are only added. One blank line separates the heading from the moved lines,
+ * and one more separates them from the section's existing content when that
+ * content does not already start with a blank line. Added line endings follow
+ * the document (CRLF when it contains CRLF). No-op for an empty list, so a
+ * transition with nothing to move is unchanged.
+ */
+function placeUnderAccumulatedContext(body, lines) {
+    if (lines.length === 0)
+        return body;
+    const eol = body.includes('\r\n') ? '\r\n' : '\n';
+    const block = lines.map((l) => l + eol).join('');
+    const hs = (0, markdown_sectionizer_cjs_1.tokenizeHeadings)(body);
+    const idx = hs.findIndex((h) => h.level === 2 && /^accumulated\s+context\b/i.test(h.text));
+    if (idx === -1) {
+        const lead = body.endsWith('\n') ? eol : eol + eol;
+        return `${body}${lead}## Accumulated Context${eol}${eol}${block}`;
+    }
+    const h = hs[idx];
+    const headingEnd = h.offset + body.split('\n')[h.line - 1].length + 1;
+    if (headingEnd > body.length)
+        return `${body}${eol}${eol}${block}`;
+    const rest = body.slice(headingEnd);
+    const gap = rest === '' || /^\r?\n/.test(rest) ? '' : eol;
+    return `${body.slice(0, headingEnd)}${eol}${block}${gap}${rest}`;
+}
 /**
  * Apply a `milestoneSwitch` transition to STATE.md content.
  *
@@ -2194,6 +2669,8 @@ function milestoneSwitchCore(content, intent, deps) {
         `Plan: —\n` +
         `Status: Defining requirements\n` +
         `Last activity: ${today} — Milestone ${intent.version} started\n\n`;
+    // #6174: operator lines in the section the reset is about to replace.
+    const moved = collectNonTemplateCurrentPositionLines(body);
     let newBody;
     const hs = (0, markdown_sectionizer_cjs_1.tokenizeHeadings)(body);
     const posIdx = hs.findIndex((h) => h.level === 2 && /^current\s+position$/i.test(h.text));
@@ -2215,8 +2692,14 @@ function milestoneSwitchCore(content, intent, deps) {
         const preface = body.trim().length > 0 ? body : '# Project State\n';
         newBody = `${preface.trimEnd()}\n\n## Current Position\n${resetPositionBody}`;
     }
+    if (moved.written.length > 0) {
+        newBody = placeUnderAccumulatedContext(newBody, moved.written);
+        updated.push('Accumulated Context');
+    }
     // Rebuilt frontmatter — curated fields are intentionally reset (milestone
-    // boundary). gsd_state_version is preserved.
+    // boundary). gsd_state_version is preserved, and so is every key
+    // FIELD_CLASSIFICATION does not know (#6174: a custom `team_owner`); the
+    // classified curated keys are still dropped, as before.
     const fm = {
         gsd_state_version: existingFm['gsd_state_version'] || '1.0',
         milestone: intent.version,
@@ -2232,9 +2715,35 @@ function milestoneSwitchCore(content, intent, deps) {
             percent: 0,
         },
     };
-    const yamlStr = reconstructFrontmatter(fm);
-    const assembled = `---\n${yamlStr}\n---\n\n${newBody.replace(/^\n+/, '')}`;
-    return { content: assembled, updated };
+    for (const [key, value] of Object.entries(existingFm)) {
+        if (!Object.prototype.hasOwnProperty.call(fm, key) && getFieldClassification(key) === null) {
+            // defineProperty, not `fm[key] =`: a `__proto__` key must be data, not a prototype swap.
+            Object.defineProperty(fm, key, { value, enumerable: true, writable: true, configurable: true });
+        }
+    }
+    // Splice, not rebuild: a key the switch carries keeps its original lines
+    // byte for byte, so its full-line and inline comments survive (#6174), and
+    // only the reset keys are regenerated. When the splice refuses (a block it
+    // cannot match key for key), rebuild as before, carrying the full-line
+    // comments of the kept keys over to the fresh object. An unparseable block
+    // is not rebuilt: that refusal propagates and STATE.md stays as it was.
+    let fmBlock;
+    try {
+        const spliced = spliceFrontmatter(content, fm);
+        fmBlock = frontmatterBlock(spliced)?.block ?? `---\n${reconstructFrontmatter(fm)}\n---`;
+    }
+    catch (err) {
+        if (!isFrontmatterWriteRefusal(err) || err.code === 'FRONTMATTER_UNPARSEABLE')
+            throw err;
+        propagateCommentChannel(existingFm, fm);
+        fmBlock = `---\n${reconstructFrontmatter(fm)}\n---`;
+    }
+    // One line ending across the seam: the document's, for the block and the gap alike.
+    const eol = content.includes('\r\n') ? '\r\n' : '\n';
+    const assembled = `${fmBlock.replace(/\r?\n/g, eol)}${eol}${eol}${newBody.replace(/^\n+/, '')}`;
+    return moved.reported.length > 0
+        ? { content: assembled, updated, data: { moved_current_position_lines: moved.reported } }
+        : { content: assembled, updated };
 }
 // ----------------------------------------------------------------------------
 // milestoneComplete — intent implementation (Phase 5)
@@ -2333,6 +2842,12 @@ function milestoneCompleteCore(content, intent, deps) {
     // #1255: body-field replacements operate on body only.
     const { body: initialBody, reassemble } = beginFrontmatterReassembly(content, deps.sourcePath);
     let body = initialBody;
+    // #6174: operator lines in the section the reset is about to replace, read
+    // BEFORE the field replacements below: their first-match `Status:` /
+    // `Last activity:` rewrite is not fence-aware, so a fenced example above the
+    // live line would be the one edited, and the two intents would move
+    // different text for the same input.
+    const moved = collectNonTemplateCurrentPositionLines(body);
     // Status — `<version> milestone complete`.
     const statusAfter = (0, state_document_cjs_1.stateReplaceFieldWithFallback)(body, 'Status', null, `${version} milestone complete`);
     if (statusAfter !== body) {
@@ -2365,6 +2880,10 @@ function milestoneCompleteCore(content, intent, deps) {
         body = `${body.trimEnd()}\n\n## Current Position\n${closedPositionBody}`;
     }
     updated.push('Current Position');
+    if (moved.written.length > 0) {
+        body = placeUnderAccumulatedContext(body, moved.written);
+        updated.push('Accumulated Context');
+    }
     // ## Operator Next Steps — normalize stale tails that can persist after close.
     const operatorReset = resetSectionVerbatim(body, (h) => h.level === 2 && /^operator\s+next\s+steps$/i.test(h.text), `\n- Start the next milestone with ${intent.nextMilestoneCommand}\n\n`);
     if (operatorReset !== null) {
@@ -2374,7 +2893,43 @@ function milestoneCompleteCore(content, intent, deps) {
         body = `${body.trimEnd()}\n\n## Operator Next Steps\n\n- Start the next milestone with ${intent.nextMilestoneCommand}\n`;
     }
     updated.push('Operator Next Steps');
-    return { content: reassemble(body), updated };
+    return moved.reported.length > 0
+        ? { content: reassemble(body), updated, data: { moved_current_position_lines: moved.reported } }
+        : { content: reassemble(body), updated };
+}
+/**
+ * The value on the very line `stateReplaceField` would rewrite, or null when it
+ * would rewrite nothing. Found by replacing it with a marker, so the read cannot
+ * pick a different line than the write (#6922).
+ */
+function stateReplacedFieldValue(content, field) {
+    // Frontmatter is never the line written, so it is never the line read.
+    const body = stripFrontmatter(content);
+    const probe = (0, state_document_cjs_1.stateReplaceField)(body, field, '\u0000');
+    if (probe === null)
+        return null;
+    let start = 0;
+    while (start < body.length && body[start] === probe[start])
+        start++;
+    let tail = 0;
+    while (tail < body.length - start && body[body.length - 1 - tail] === probe[probe.length - 1 - tail])
+        tail++;
+    return body.slice(start, body.length - tail).trim();
+}
+/**
+ * #6922: the `Last Activity` line holds the date and the description, so a bare
+ * date written to it keeps the description. Shared by `patch` and `update`.
+ * A time belongs to the old date and is dropped. The separator is written as the
+ * spaced form the description readers split on, an en dash as an em dash; a
+ * plain hyphen separates only when spaced.
+ */
+function keepActivityDescription(body, field, value) {
+    const date = value.trim();
+    if (field.toLowerCase() !== 'last activity' || (0, state_document_cjs_1.leadingCalendarDate)(date) !== date)
+        return value;
+    const kept = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{1,2}:\d{2}(?::\d{2})?(?:Z| UTC)?)?(?:\s*([—–]{1,2})\s*|\s+(-{1,2})\s+)(\S.*)$/
+        .exec(stateReplacedFieldValue(body, field) ?? '');
+    return kept ? `${date} ${(kept[1] ?? kept[2]).replace('–', '—')} ${kept[3]}` : value;
 }
 // ----------------------------------------------------------------------------
 // patch — intent implementation (Phase 6)
@@ -2442,7 +2997,11 @@ function patchCore(content, intent) {
     const fm = { ...existingFm };
     const updated = [];
     const failed = [];
+    // #6922: the value each field really got, which is what the adapter compares
+    // with the persisted line — it can be longer than the requested one.
+    const written = {};
     for (const [field, value] of Object.entries(intent.patches)) {
+        written[field] = value;
         // Body-first: a key that resolves against a body field is the
         // legitimate, documented case (display-cased body fields — Status,
         // Current Plan, Phase — are never frontmatter keys) and wins
@@ -2463,7 +3022,8 @@ function patchCore(content, intent) {
             replaced = inSession !== body || sessionSourceExists(body, sessionWriteLabels) ? inSession : null;
         }
         else {
-            replaced = (0, state_document_cjs_1.stateReplaceField)(body, field, value);
+            written[field] = keepActivityDescription(body, field, value);
+            replaced = (0, state_document_cjs_1.stateReplaceField)(body, field, written[field]);
         }
         if (replaced !== null) {
             body = replaced;
@@ -2493,14 +3053,14 @@ function patchCore(content, intent) {
         // formatting), which would falsely defeat `readModifyWriteStateMd`'s
         // #948 no-op write guard for every patch that updates nothing, not just
         // a frontmatter-shaped one.
-        return { content, updated, data: { updated, failed } };
+        return { content, updated, data: { updated, failed, written } };
     }
     const result = hasFrontmatter
         ? `---\n${reconstructFrontmatter(fm)}\n---\n\n${body}`
         : unparseableFm
             ? `${fmPrefix}${body}`
             : body;
-    return { content: result, updated, data: { updated, failed } };
+    return { content: result, updated, data: { updated, failed, written } };
 }
 // ----------------------------------------------------------------------------
 // update — intent implementation (Phase 7)
@@ -2529,6 +3089,7 @@ function updateCore(content, intent) {
     // rule for the other writer; this one had not adopted it.
     const sessionWriteLabels = sessionLabelsForBodyField(intent.field);
     let result;
+    let written = intent.value;
     if (sessionWriteLabels) {
         // Replace-only by contract: the session writer never inserts a missing field.
         const replaced = (0, state_document_cjs_1.stateReplaceFieldInSession)(body, sessionWriteLabels.primary, sessionWriteLabels.fallback, intent.value);
@@ -2536,7 +3097,8 @@ function updateCore(content, intent) {
         result = replaced !== body || sessionSourceExists(body, sessionWriteLabels) ? replaced : null;
     }
     else {
-        result = (0, state_document_cjs_1.stateReplaceField)(body, intent.field, intent.value);
+        written = keepActivityDescription(body, intent.field, intent.value);
+        result = (0, state_document_cjs_1.stateReplaceField)(body, intent.field, written);
     }
     if (result === null) {
         // #3699 case D — the frontmatter fallback.
@@ -2585,10 +3147,10 @@ function updateCore(content, intent) {
         return { content, updated: [], data: { updated: false } };
     }
     const reassembled = reassemble(result);
-    return { content: reassembled, updated: [intent.field], data: { updated: true } };
+    return { content: reassembled, updated: [intent.field], data: { updated: true, written } };
 }
 // Stop predicate for prune section slicing: a level-2 OR level-3 heading ends
-// the section (mirrors state.cts STOP_H2_H3 — Decisions / Recently Completed /
+// the section (Decisions / Recently Completed /
 // Blockers / Performance Metrics live at H2 or H3).
 const STOP_H2_H3 = (lv) => lv === 2 || lv === 3;
 /**
@@ -2852,9 +3414,8 @@ function reconcileCurrentPosition(content, timestamp, log, sourcePath) {
     // by other transitions (beginPhase / completePhase) and reconstructed from
     // total-phase counts; rebuild reconciles only the `**Current Phase:**` body
     // field that frontmatter is the canonical source for.
-    const fmPhase = fm.current_phase;
-    if (typeof fmPhase === 'string' || typeof fmPhase === 'number') {
-        const canonicalPhase = String(fmPhase);
+    const canonicalPhase = (0, state_document_cjs_1.stateFieldValue)(fm, '', 'current_phase', null).value;
+    if (canonicalPhase !== null) {
         const existing = (0, state_document_cjs_1.stateExtractField)(modified, 'Current Phase');
         if (existing !== null && existing !== canonicalPhase) {
             const replaced = (0, state_document_cjs_1.stateReplaceField)(modified, 'Current Phase', canonicalPhase);

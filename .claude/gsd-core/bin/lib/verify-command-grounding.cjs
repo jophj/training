@@ -8,9 +8,13 @@
  * successively-wrong replacement paths.
  *
  * This module answers "can this `<automated>` verify command's target directory be
- * grounded?" WITHOUT ever executing the command. PLAN.md is LLM-authored untrusted
- * text, so this module never `exec`s, `spawn`s, or otherwise shells out — it reads
- * only via `fs.statSync`, `fs.existsSync`, `fs.readFileSync`, `fs.readdirSync`.
+ * grounded?" WITHOUT ever executing the command. PLAN.md and tracker content are
+ * untrusted text, so no command in them is ever run: the module reads the
+ * filesystem, and the only process is the installed task-content resolver, spawned
+ * through the `tracker` the caller passes in (ADR-3646).
+ *
+ * #7291: the probes and the harvest read one plan set (`scheduledPlanFiles`, the
+ * one `phase-plan-index` schedules), and name every part of it they could not read.
  *
  * It is a RECOGNIZER, not a shell interpreter (deliberate, per Greenspun's Tenth
  * Rule — the fix for #2401 is refusing to guess, not writing a bigger shell
@@ -36,6 +40,27 @@ const security_cjs_1 = require("./security.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-id.cjs is an export= CommonJS module
 const phaseIdMod = require("./phase-id.cjs");
 const { stripProjectCodePrefix, extractPhaseToken, comparePhaseNum } = phaseIdMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7131: plan-scan.cjs is an export= CommonJS module
+const scanPhasePlans = require("./plan-scan.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7291: planning-scope.cjs is an export= CommonJS module
+const planningScopeMod = require("./planning-scope.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7291: io.cjs is an export= CommonJS module
+const ioMod = require("./io.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7291: task-content-resolution.cjs is an export= CommonJS module
+const taskContentResolutionMod = require("./task-content-resolution.cjs");
+const { scheduledPlanFiles } = scanPhasePlans;
+const { SCOPE } = planningScopeMod;
+const { formatDiagnosticToken } = ioMod;
+const { commentHidingTrackerTask, fenceHidingTrackerTask, listTrackerTasks, NO_RESOLVER_REASON } = taskContentResolutionMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7291: code-unit-cap.cjs is a compiled CommonJS module
+const codeUnitCapMod = require("./code-unit-cap.cjs");
+const { capCodeUnits } = codeUnitCapMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7131: core-utils.cjs is an export= CommonJS module
+const coreUtilsMod = require("./core-utils.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7131: plan-dependency-graph.cjs is an export= CommonJS module
+const planDependencyGraphMod = require("./plan-dependency-graph.cjs");
+const { countMatchedSummaries } = coreUtilsMod;
+const { isSummaryFileCompleted } = planDependencyGraphMod;
 // ─── Extraction ───────────────────────────────────────────────────────────────
 const TASK_NAME_RE = /<name>([\s\S]*?)<\/name>/;
 /**
@@ -108,18 +133,145 @@ function extractAutomatedFromText(text, task, out, guard) {
 function extractAutomatedCommands(planText) {
     if (typeof planText !== 'string' || planText.length === 0)
         return [];
-    const out = [];
+    return commandsIn(scanUnits(planText)).commands;
+}
+/** One `MAX_BLOCK_WALK` guard spans every unit of a plan. `complete` is false when blocks were left unread. */
+function commandsIn(units) {
+    const commands = [];
     const guard = { n: 0 };
-    const taskBodies = (0, markdown_sectionizer_cjs_1.extractTaggedBlocks)(planText, 'task', true);
-    for (const body of taskBodies) {
-        const nameMatch = TASK_NAME_RE.exec(body);
-        const task = nameMatch ? nameMatch[1].trim() : '';
-        if (!extractAutomatedFromText(body, task, out, guard))
-            return out;
+    const complete = units.every((u) => {
+        const from = commands.length;
+        const read = extractAutomatedFromText(u.text, u.task, commands, guard);
+        if (u.fromTracker)
+            for (const command of commands.slice(from))
+                command.fromTracker = true;
+        return read;
+    });
+    return { commands, complete };
+}
+/** Every `<task>` body in document order, then the task-stripped remainder with task `''`. */
+function scanUnits(text) {
+    // Any case, as the plan index counts a `<task>`: the two helpers must agree, or a block falls between them.
+    const units = (0, markdown_sectionizer_cjs_1.extractTaggedBlocks)(text, 'task', true, false).map((body) => ({
+        task: TASK_NAME_RE.exec(body)?.[1].trim() ?? '',
+        text: body,
+    }));
+    units.push({ task: '', text: (0, markdown_sectionizer_cjs_1.stripTaggedBlocks)(text, 'task', true) });
+    return units;
+}
+/**
+ * The units of one plan, with each tracker task read from its tracker. A resolved or failed task's inline text is
+ * cut out and a resolved `verify` is a unit of its own. Inline units come first, then those of tracker tasks, all
+ * of which are marked `fromTracker`.
+ */
+function planUnits(text, plan, tracker, incomplete) {
+    const resolved = [];
+    const inline = [];
+    const kept = [];
+    let from = 0;
+    const hidingFence = fenceHidingTrackerTask(text);
+    if (hidingFence !== null) {
+        incomplete.push(`${plan}: the code fence opened on line ${hidingFence} hides tracker tasks and is no example ` +
+            '(it is never closed, or its <task> tags do not balance), so they were not read');
     }
-    const remainder = (0, markdown_sectionizer_cjs_1.stripTaggedBlocks)(planText, 'task', true);
-    extractAutomatedFromText(remainder, '', out, guard);
-    return out;
+    const hidingComment = commentHidingTrackerTask(text);
+    if (hidingComment !== null) {
+        incomplete.push(`${plan}: the comment opened on line ${hidingComment} hides tracker tasks and is no real comment ` +
+            '(it runs into or out of a code fence, or its <task> tags do not balance), so they were not read');
+    }
+    for (const task of listTrackerTasks(text)) {
+        kept.push(text.slice(from, task.start));
+        from = task.blockEnd;
+        // What the plan itself says about this task: all of it, or what follows the part its tracker replaces.
+        const readInline = (at) => {
+            if (at < task.blockEnd) {
+                inline.push(...scanUnits(text.slice(at, task.blockEnd)).map((unit) => ({ ...unit, fromTracker: true })));
+            }
+        };
+        const unread = (reason) => {
+            incomplete.push(`${plan}: tracker task ${formatDiagnosticToken(task.trackerId)}: ${reason}`);
+        };
+        let result;
+        try {
+            result = tracker?.resolve(task.trackerId) ?? { kind: 'no-resolver', reason: 'its content was not resolved' };
+        }
+        catch (err) {
+            // The gates let an unexpected error through; here it is one more thing that was not read.
+            result = { kind: 'failed', reason: formatDiagnosticToken(toMessage(err)) };
+        }
+        if (result.kind === 'empty' || result.kind === 'no-resolver') {
+            if (result.kind === 'no-resolver')
+                unread(result.reason);
+            readInline(task.start);
+            continue;
+        }
+        readInline(task.end);
+        if (result.kind === 'failed')
+            unread(result.reason);
+        if (result.kind === 'resolved' && result.content.verify !== null && result.content.verify.trim() !== '') {
+            const { verify } = result.content;
+            // A `verify` of only `<human-check>` blocks has no command to miss, as when it is written in the plan.
+            if (verify.search(AUTOMATED_BLOCK_RE) === -1 && (0, markdown_sectionizer_cjs_1.stripTaggedBlocks)(verify, 'human-check', true).trim() !== '') {
+                unread('its verify has no <automated> block');
+            }
+            resolved.push({ task: task.name, text: verify, fromTracker: true });
+        }
+    }
+    kept.push(text.slice(from));
+    return [...scanUnits(kept.join('\n')), ...inline, ...resolved];
+}
+/** The one plan reader of the two probes and the harvest: the scheduled plans, and what could not be read. */
+function readPhasePlans(phaseDir, tracker, includeSuperseded = false) {
+    try {
+        node_fs_1.default.readdirSync(phaseDir);
+    }
+    catch (err) {
+        return { plans: [], summaryFiles: [], incomplete: [toMessage(err)] };
+    }
+    const scan = scanPhasePlans(phaseDir);
+    const incomplete = [];
+    if (scan.scope !== SCOPE.COMPLETE)
+        incomplete.push(`${phaseDir}: not every plan directory could be read`);
+    const plans = [];
+    for (const plan of scheduledPlanFiles(scan, includeSuperseded)) {
+        let text;
+        try {
+            text = node_fs_1.default.readFileSync(node_path_1.default.join(phaseDir, plan), 'utf-8');
+        }
+        catch (err) {
+            incomplete.push(toMessage(err));
+            continue;
+        }
+        plans.push({ plan, text, units: planUnits(text, plan, tracker, incomplete) });
+    }
+    return { plans, summaryFiles: scan.summaryFiles, incomplete };
+}
+function overLimit(plan) {
+    return `${plan}: more than ${MAX_BLOCK_WALK} verify blocks; the rest were not read`;
+}
+const MAX_READ_ERRORS = 20;
+const MAX_CAUSE_LENGTH = 500;
+const CUT_MARK = '…[cut]…';
+/** Keeps both ends: a cause starts with what was not read and ends with the resolver's own error. */
+function cutCause(cause) {
+    if (cause.length <= MAX_CAUSE_LENGTH)
+        return cause;
+    const kept = MAX_CAUSE_LENGTH - CUT_MARK.length;
+    const tail = Math.floor(kept / 2);
+    return `${capCodeUnits(cause, kept - tail, 'head')}${CUT_MARK}${capCodeUnits(cause, tail, 'tail')}`;
+}
+/**
+ * `readError` text, or `null`. Every tracker task without a resolver adds a cause, so they are capped in number
+ * and in length, and those go last: a failed tracker or an unread plan is named before them.
+ */
+function joinReadErrors(errors) {
+    if (errors.length === 0)
+        return null;
+    const missing = errors.filter((cause) => cause.includes(NO_RESOLVER_REASON));
+    const ordered = [...errors.filter((cause) => !cause.includes(NO_RESOLVER_REASON)), ...missing];
+    const named = ordered.slice(0, MAX_READ_ERRORS).map(cutCause);
+    const more = errors.length - MAX_READ_ERRORS;
+    return [...named, ...(more > 0 ? [`and ${more} more`] : [])].join('; ');
 }
 /**
  * Ordered alternation with a backreference so `<automated>` and `<fails_when>`
@@ -231,62 +383,36 @@ function extractFailingFromText(text, task, out, guard) {
  * filename they read.
  *
  * Walks the SAME text units, in the SAME order, as `extractAutomatedCommands`
- * (every `<task>` body first in document order, then the task-stripped
- * remainder as a final unit with task `''`) so pairing never crosses a task
- * boundary, and shares ONE `{n:0}` guard across every unit so
- * `MAX_BLOCK_WALK` bounds the whole document.
+ * (`scanUnits`) so pairing never crosses a task boundary.
  */
 function extractFailingDirections(planText) {
     if (typeof planText !== 'string' || planText.length === 0)
         return [];
-    const out = [];
+    return directionsIn(scanUnits(planText)).entries;
+}
+/** One `MAX_BLOCK_WALK` guard spans every unit of a plan. `complete` is false when blocks were left unread. */
+function directionsIn(units) {
+    const entries = [];
     const guard = { n: 0 };
-    const taskBodies = (0, markdown_sectionizer_cjs_1.extractTaggedBlocks)(planText, 'task', true);
-    for (const body of taskBodies) {
-        const nameMatch = TASK_NAME_RE.exec(body);
-        const task = nameMatch ? nameMatch[1].trim() : '';
-        if (!extractFailingFromText(body, task, out, guard))
-            return out;
-    }
-    const remainder = (0, markdown_sectionizer_cjs_1.stripTaggedBlocks)(planText, 'task', true);
-    extractFailingFromText(remainder, '', out, guard);
-    return out;
+    const complete = units.every((u) => extractFailingFromText(u.text, u.task, entries, guard));
+    return { entries, complete };
 }
 /**
  * Probe every `<automated>` command's stated failing direction across a
- * phase directory's `-PLAN.md` files. Never throws — a read failure degrades
- * to `readError` with the offending file skipped, and an empty result with a
- * populated `readError` means "could not look", which must never render as
- * "nothing to report".
+ * phase's scheduled plans. An empty result with a populated `readError` means
+ * "could not look", which must never render as "nothing to report".
  */
 function probePhaseFailingDirections(options) {
-    const { phaseDir } = options;
-    let entries;
-    try {
-        entries = node_fs_1.default.readdirSync(phaseDir);
-    }
-    catch (err) {
-        return {
-            status: 'unresolvable',
-            commands: [],
-            counts: { blocker: 0, warning: 0, total: 0 },
-            readError: toMessage(err),
-        };
-    }
-    const planFiles = entries.filter(f => PLAN_FILE_RE.test(f)).sort();
+    const { phaseDir, tracker } = options;
+    const read = readPhasePlans(phaseDir, tracker);
     const commands = [];
-    const readErrors = [];
-    for (const file of planFiles) {
-        let text;
-        try {
-            text = node_fs_1.default.readFileSync(node_path_1.default.join(phaseDir, file), 'utf-8');
-        }
-        catch (err) {
-            readErrors.push(toMessage(err));
-            continue;
-        }
-        for (const entry of extractFailingDirections(text)) {
-            commands.push({ ...entry, plan: file });
+    const readErrors = read.incomplete;
+    for (const { plan, units } of read.plans) {
+        const extracted = directionsIn(units);
+        if (!extracted.complete)
+            readErrors.push(overLimit(plan));
+        for (const entry of extracted.entries) {
+            commands.push({ ...entry, plan });
         }
     }
     const counts = { blocker: 0, warning: 0, total: commands.length };
@@ -296,7 +422,7 @@ function probePhaseFailingDirections(options) {
         else if (c.severity === 'warning')
             counts.warning += 1;
     }
-    const readError = readErrors.length > 0 ? readErrors.join('; ') : null;
+    const readError = joinReadErrors(readErrors);
     // A populated readError can never yield 'ok' — "could not look" must never
     // render as "nothing to report" (#3172 review self-finding: with the old
     // `commands.length === 0 && readError !== null` precedence, a phase where
@@ -579,15 +705,41 @@ function resolveVerifyCommandTarget(command, options) {
     }
     const norm = toSlash(stripQuotes(rawTarget));
     const isAbs = node_path_1.default.isAbsolute(norm);
-    const target = isAbs ? node_path_1.default.normalize(norm) : node_path_1.default.resolve(base, norm);
+    // #6045: the command executes in the worktree, so a relative target resolves from it and containment is judged
+    // against it. Under a linked worktree the project root is the main checkout, which would count a main-checkout
+    // target as inside. Two spellings of one directory (a symlink alias such as /tmp vs /private/tmp) are the same
+    // checkout, not a linked worktree: then the project root stays the one base, exactly as before.
+    const realOrResolved = (p) => {
+        try {
+            return node_fs_1.default.realpathSync(p);
+        }
+        catch {
+            return node_path_1.default.resolve(p);
+        }
+    };
+    const worktreeOpt = typeof opts.worktreeRoot === 'string' && opts.worktreeRoot !== '' ? opts.worktreeRoot : base;
+    const execRootDiffers = node_path_1.default.resolve(worktreeOpt) !== node_path_1.default.resolve(base) && realOrResolved(worktreeOpt) !== realOrResolved(base);
+    const execRoot = execRootDiffers ? worktreeOpt : base;
+    const target = isAbs ? node_path_1.default.normalize(norm) : node_path_1.default.resolve(execRoot, norm);
     result.form = form;
     result.rawTarget = rawTarget;
     result.target = target;
     if (isAbs) {
-        // #4767: an absolute target outside projectRoot is `outside_root`, same
+        // #4767: an absolute target outside the execution root is `outside_root`, same
         // as the bare climb — see isPureAncestorClimb's doc for why existence is
         // not evidence here and the filesystem is deliberately not consulted.
-        if ((0, security_cjs_1.tryWithinRootLexical)(target, base) === null) {
+        if ((0, security_cjs_1.tryWithinRootLexical)(target, execRoot) === null) {
+            result.status = 'ok';
+            result.severity = 'warning';
+            result.reason = 'outside_root';
+            return result;
+        }
+    }
+    else if (execRootDiffers) {
+        // #6045: any lexical escape from the execution root warns, including a sibling (`cd ../x`): from a linked worktree a
+        // relative climb that lands in the main checkout is exactly the shape #4767 describes. Deliberately stricter than
+        // the non-linked arm below, which warns only for a bare ancestor climb (#2401).
+        if ((0, security_cjs_1.tryWithinRootLexical)(target, execRoot) === null) {
             result.status = 'ok';
             result.severity = 'warning';
             result.reason = 'outside_root';
@@ -682,7 +834,6 @@ function resolveVerifyCommandTarget(command, options) {
     return result;
 }
 // ─── Phase probing ────────────────────────────────────────────────────────────
-const PLAN_FILE_RE = /-PLAN\.md$/i;
 const ARTIFACTS_HEADING_RE = /^##[ \t]+Artifacts this phase produces\s*$/m;
 const NEXT_HEADING_RE = /^##[ \t]+/m;
 const FILES_BLOCK_RE = /<files>([\s\S]*?)<\/files>/g;
@@ -724,41 +875,22 @@ function extractDeclaredPaths(text) {
 }
 const STATUS_PRIORITY = ['broken', 'unresolvable', 'pending_creation', 'ok', 'not_applicable'];
 /**
- * Probe every `<automated>` command in a phase directory's `-PLAN.md` files
- * against the filesystem. Never throws — a read failure degrades to
- * `readError` with the offending file skipped.
+ * Probe every `<automated>` command of a phase's scheduled plans against the
+ * filesystem. An incomplete read is named in `readError`, never reported as ok.
  */
 function probePhaseVerifyCommands(options) {
-    const { phaseDir, projectRoot } = options;
-    let entries;
-    try {
-        entries = node_fs_1.default.readdirSync(phaseDir);
-    }
-    catch (err) {
-        return {
-            status: 'unresolvable',
-            commands: [],
-            counts: { blocker: 0, warning: 0, total: 0 },
-            readError: toMessage(err),
-        };
-    }
-    const planFiles = entries.filter(f => PLAN_FILE_RE.test(f)).sort();
+    const { phaseDir, projectRoot, worktreeRoot, tracker, includeSuperseded } = options;
+    const read = readPhasePlans(phaseDir, tracker, includeSuperseded);
     const commands = [];
-    const readErrors = [];
-    for (const file of planFiles) {
-        let text;
-        try {
-            text = node_fs_1.default.readFileSync(node_path_1.default.join(phaseDir, file), 'utf-8');
-        }
-        catch (err) {
-            readErrors.push(toMessage(err));
-            continue;
-        }
+    const readErrors = read.incomplete;
+    for (const { plan, text, units } of read.plans) {
         const declaredPaths = extractDeclaredPaths(text);
-        const extracted = extractAutomatedCommands(text);
-        for (const cmd of extracted) {
-            const resolved = resolveVerifyCommandTarget(cmd.command, { projectRoot, declaredPaths });
-            commands.push({ ...resolved, plan: file, task: cmd.task });
+        const extracted = commandsIn(units);
+        if (!extracted.complete)
+            readErrors.push(overLimit(plan));
+        for (const cmd of extracted.commands) {
+            const resolved = resolveVerifyCommandTarget(cmd.command, { projectRoot, worktreeRoot, declaredPaths });
+            commands.push({ ...resolved, plan, task: cmd.task });
         }
     }
     const counts = { blocker: 0, warning: 0, total: commands.length };
@@ -768,16 +900,17 @@ function probePhaseVerifyCommands(options) {
         else if (c.severity === 'warning')
             counts.warning += 1;
     }
-    let status = 'ok';
-    if (commands.length > 0) {
-        const present = new Set(commands.map(c => c.status));
-        status = STATUS_PRIORITY.find(s => present.has(s)) ?? 'ok';
-    }
+    const readError = joinReadErrors(readErrors);
+    // A proven broken command is the stronger signal; otherwise an incomplete read can never be 'ok'.
+    const present = new Set(commands.map(c => c.status));
+    let status = STATUS_PRIORITY.find(s => present.has(s)) ?? 'ok';
+    if (readError !== null && !present.has('broken'))
+        status = 'unresolvable';
     return {
         status,
         commands,
         counts,
-        readError: readErrors.length > 0 ? readErrors.join('; ') : null,
+        readError,
     };
 }
 // ─── Prior-phase harvesting ───────────────────────────────────────────────────
@@ -787,7 +920,8 @@ const DEFAULT_LOOKBACK = 3;
  * Walk backward from `beforePhase` (descending, at most `lookback` phase
  * directories) looking for the nearest prior phase whose plans carry any
  * `<automated>` command. Returns that phase's commands, deduped by command
- * text (first-seen order) and capped at `limit`. Never throws.
+ * text (first-seen order) and capped at `limit`. A directory, plan or tracker task that cannot be read,
+ * including an unexpected resolver error, is named in `readError` rather than thrown.
  *
  * Phase directories are enumerated and ordered via the canonical grammar in
  * `phase-id.cjs` (#2401 review fix) rather than a bespoke `phase-N-slug`
@@ -801,13 +935,15 @@ const DEFAULT_LOOKBACK = 3;
  * `999.1`) compare correctly instead of via lossy `Number()` parsing.
  */
 function harvestPriorVerifyCommands(options) {
-    const { planningDir, beforePhase, limit = DEFAULT_LIMIT, lookback = DEFAULT_LOOKBACK } = options;
+    const { planningDir, beforePhase, limit = DEFAULT_LIMIT, lookback = DEFAULT_LOOKBACK, tracker } = options;
     let entries;
     try {
         entries = node_fs_1.default.readdirSync(planningDir, { withFileTypes: true });
     }
     catch (err) {
-        return { commands: [], readError: toMessage(err) };
+        // #7291: a new project has no phases directory yet, so there is no earlier command to miss.
+        const absent = err.code === 'ENOENT';
+        return { commands: [], readError: absent ? null : toMessage(err) };
     }
     const beforePhaseStr = String(beforePhase);
     const candidates = [];
@@ -834,50 +970,73 @@ function harvestPriorVerifyCommands(options) {
     candidates.sort((a, b) => comparePhaseNum(b.token, a.token));
     const readErrors = [];
     let examined = 0;
+    // A failing tracker will most likely fail again, so after the first failure `init` pays for no further resolve.
+    let failed = false;
+    let skipped = false;
+    const harvestTracker = tracker && {
+        resolve(trackerId) {
+            if (failed) {
+                skipped = true;
+                return { kind: 'skipped' };
+            }
+            try {
+                const result = tracker.resolve(trackerId);
+                failed = result.kind === 'failed';
+                return result;
+            }
+            catch (err) {
+                failed = true;
+                throw err;
+            }
+        },
+    };
+    const harvestError = () => {
+        const joined = joinReadErrors(readErrors);
+        // Said after the cap, which would otherwise drop it.
+        return skipped ? [joined, 'the tracker tasks after the first failed one were not resolved'].filter(Boolean).join('; ') : joined;
+    };
     for (const candidate of candidates) {
         if (examined >= lookback)
             break;
         examined += 1;
         const phaseDirPath = node_path_1.default.join(planningDir, candidate.dir);
-        let planFiles;
-        try {
-            planFiles = node_fs_1.default.readdirSync(phaseDirPath).filter(f => PLAN_FILE_RE.test(f)).sort();
-        }
-        catch (err) {
-            readErrors.push(toMessage(err));
-            continue;
-        }
-        const seen = new Set();
+        const read = readPhasePlans(phaseDirPath, harvestTracker);
+        readErrors.push(...read.incomplete.map((reason) => `${candidate.dir}: ${reason}`));
+        const runSummaries = read.summaryFiles.filter((f) => isSummaryFileCompleted(node_path_1.default.join(phaseDirPath, f)));
+        const seen = new Map();
         const found = [];
-        for (const file of planFiles) {
-            let text;
-            try {
-                text = node_fs_1.default.readFileSync(node_path_1.default.join(phaseDirPath, file), 'utf-8');
-            }
-            catch (err) {
-                readErrors.push(toMessage(err));
-                continue;
-            }
-            for (const cmd of extractAutomatedCommands(text)) {
-                if (seen.has(cmd.command))
+        for (const { plan: file, units } of read.plans) {
+            const completed = countMatchedSummaries([file], runSummaries) > 0;
+            const extracted = commandsIn(units);
+            if (!extracted.complete)
+                readErrors.push(`${candidate.dir}: ${overLimit(file)}`);
+            for (const cmd of extracted.commands) {
+                const ran = completed && !cmd.fromTracker;
+                const at = seen.get(cmd.command);
+                // Deduped in first-seen order; a later run plan's record replaces an unrun one.
+                if (at !== undefined && (found[at].ran || !ran))
                     continue;
-                seen.add(cmd.command);
-                found.push({
+                const entry = {
                     phase: candidate.token,
                     plan: node_path_1.default.join(phaseDirPath, file),
                     task: cmd.task,
                     command: cmd.command,
-                });
+                    ran,
+                };
+                if (at !== undefined)
+                    found[at] = entry;
+                else
+                    seen.set(cmd.command, found.push(entry) - 1);
             }
         }
         if (found.length > 0) {
             return {
                 commands: found.slice(0, limit),
-                readError: readErrors.length > 0 ? readErrors.join('; ') : null,
+                readError: harvestError(),
             };
         }
     }
-    return { commands: [], readError: readErrors.length > 0 ? readErrors.join('; ') : null };
+    return { commands: [], readError: harvestError() };
 }
 module.exports = {
     extractAutomatedCommands,

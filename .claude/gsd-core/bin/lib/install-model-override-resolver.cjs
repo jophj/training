@@ -51,13 +51,13 @@ function readInstallConfigText(absPath, label) {
             return readConfigFileBounded(absPath);
         const unbounded = unboundedConfigFileReason(absPath);
         if (unbounded !== null) {
-            process.stderr.write(`gsd: warning — could not read ${label} (${printablePath(absPath)}): ${unbounded}\n`);
+            installEffortResolver._warnConfigReadOnce(absPath, `gsd: warning — could not read ${label} (${printablePath(absPath)}): ${unbounded}\n`);
             return null;
         }
         return installFs().readFileSync(absPath, 'utf-8');
     }
     catch (err) {
-        process.stderr.write(`gsd: warning — could not read ${label} (${printablePath(absPath)}): ${printablePath(err.message)}\n`);
+        installEffortResolver._warnConfigReadOnce(absPath, `gsd: warning — could not read ${label} (${printablePath(absPath)}): ${printablePath(err.message)}\n`);
         return null;
     }
 }

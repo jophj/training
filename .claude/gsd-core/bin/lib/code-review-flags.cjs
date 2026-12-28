@@ -26,21 +26,46 @@ function parseCodeReviewFlags(argv) {
         depth: '',
         files: '',
     };
-    for (const arg of argv) {
+    // #6235/#6240: the command documents `--files <list>` and `--depth <level>` with a space as
+    // well as the `=` spelling. A bare flag takes the next token as its value unless that token
+    // is itself a `--flag` (or absent), in which case the value stays empty, as for `--files=`.
+    const takeValue = (index) => {
+        const next = argv[index + 1];
+        return next !== undefined && !next.startsWith('--') ? next : '';
+    };
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
         if (arg === '--fix') {
             flags.fix = true;
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
         }
         else if (arg === '--all') {
             flags.all = true;
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
         }
         else if (arg === '--auto') {
             flags.auto = true;
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
         }
         else if (arg.startsWith('--depth=')) {
             flags.depth = arg.slice('--depth='.length);
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
+        }
+        else if (arg === '--depth') {
+            flags.depth = takeValue(i);
+            if (flags.depth !== '')
+                i++;
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
         }
         else if (arg.startsWith('--files=')) {
             flags.files = arg.slice('--files='.length);
+            // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the arguments of the code-review command's own text, not a gsd-tools verb's flags
+        }
+        else if (arg === '--files') {
+            flags.files = takeValue(i);
+            if (flags.files !== '')
+                i++;
         }
     }
     // --all and --auto imply --fix

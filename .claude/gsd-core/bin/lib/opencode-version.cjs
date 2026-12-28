@@ -274,6 +274,7 @@ function adaptOrchestratorExecForGeneration(orchestratorExec, generation) {
         return orchestratorExec;
     if (!orchestratorExec || typeof orchestratorExec !== 'object')
         return orchestratorExec;
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: a field of a dispatch descriptor, not argv
     if (orchestratorExec.cwdFlag !== '--dir')
         return orchestratorExec;
     return { ...orchestratorExec, cwdFlag: null };
@@ -344,6 +345,7 @@ function adaptLanePlanForGeneration(result, generation) {
     // that outlives the review, serves whichever config it booted with, and fails when another
     // process holds the port. A review is one-shot, so it gets its own server.
     const runIdx = next.indexOf('run');
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: opencode's own command line, not argv
     if (runIdx !== -1 && !next.includes('--standalone')) {
         next = [...next.slice(0, runIdx + 1), '--standalone', ...next.slice(runIdx + 1)];
     }

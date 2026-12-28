@@ -30,9 +30,12 @@ const planningWorkspace = require("./planning-workspace.cjs");
 const { planningDir } = planningWorkspace;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatter = require("./frontmatter.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { reconstructFrontmatter } = frontmatter;
 // ─── cmdTemplateSelect ────────────────────────────────────────────────────────
-function cmdTemplateSelect(cwd, planPath, raw) {
+function cmdTemplateSelect(ctx, planPath, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdTemplateSelect');
+    const cwd = ctx.projectRoot;
     if (!planPath) {
         error('plan-path required');
     }
@@ -73,14 +76,16 @@ function cmdTemplateSelect(cwd, planPath, raw) {
     }
 }
 // ─── cmdTemplateFill ──────────────────────────────────────────────────────────
-function cmdTemplateFill(cwd, templateType, options, raw) {
+function cmdTemplateFill(ctx, templateType, options, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdTemplateFill');
+    const cwd = ctx.projectRoot;
     if (!templateType) {
         error('template type required: summary, plan, or verification');
     }
     if (!options.phase) {
         error('--phase required');
     }
-    const phaseInfo = findPhaseInternal(cwd, options.phase, undefined, phaseDirectoryOptions(cwd));
+    const phaseInfo = findPhaseInternal(ctx, options.phase, undefined, phaseDirectoryOptions(ctx));
     if (!phaseInfo || !phaseInfo.found) {
         output({ error: 'Phase not found', phase: options.phase }, raw, undefined);
         return;
@@ -156,7 +161,7 @@ function cmdTemplateFill(cwd, templateType, options, raw) {
                 must_haves: { truths: [], artifacts: [], key_links: [] },
                 ...fields,
             };
-            const planBase = planningDir(cwd);
+            const planBase = planningDir(ctx);
             const projectRef = toPosixPath(node_path_1.default.relative(cwd, node_path_1.default.join(planBase, 'PROJECT.md')));
             const roadmapRef = toPosixPath(node_path_1.default.relative(cwd, node_path_1.default.join(planBase, 'ROADMAP.md')));
             const stateRef = toPosixPath(node_path_1.default.relative(cwd, node_path_1.default.join(planBase, 'STATE.md')));

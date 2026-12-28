@@ -827,6 +827,7 @@ exports.DOCS_PARITY_VIOLATION = Object.freeze({
  * arm would fire on correct documentation — the gate failing on a doc that is right is the fastest
  * way to get a gate deleted.
  */
+// eslint-disable-next-line local/named-args-spec-from-registry -- #6090: a documented flag of the review command, not argv
 const NON_LANE_SIGNATURE_FLAGS = new Set(['--all']);
 /**
  * Is `flag` documented in `text` under one of the two structural shapes docs actually use?

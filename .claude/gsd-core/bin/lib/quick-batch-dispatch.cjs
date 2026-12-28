@@ -27,6 +27,7 @@
  * ADR-457 build-at-publish: compiled by tsc to gsd-core/bin/lib/quick-batch-dispatch.cjs.
  */
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+const dispatch_isolation_cjs_1 = require("./dispatch-isolation.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planDocumentMod = require("./plan-document.cjs");
 const { parsePlanDocument } = planDocumentMod;
@@ -42,13 +43,16 @@ function parseQuickBatchArgs(args) {
     if (!Array.isArray(args)) {
         return { ok: false, reason: 'quick-batch args must be an array' };
     }
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     if (args.includes('--discuss')) {
         return { ok: false, reason: `quick-batch does not support --discuss in v1 — use ${(0, runtime_slash_cjs_1.runtimeCommand)(null, 'quick --discuss')} per item instead` };
     }
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     if (args.includes('--full')) {
         return { ok: false, reason: 'quick-batch does not support --full in v1' };
     }
     let jobs = 'auto';
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     const jobsIdx = args.indexOf('--jobs');
     if (jobsIdx !== -1) {
         const raw = args[jobsIdx + 1];
@@ -66,9 +70,12 @@ function parseQuickBatchArgs(args) {
             jobs = n;
         }
     }
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     const validate = args.includes('--validate');
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     const research = args.includes('--research');
     let resume = null;
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the argument text of the quick-batch command, not a gsd-tools verb's flags
     const resumeIdx = args.indexOf('--resume');
     if (resumeIdx !== -1) {
         const raw = args[resumeIdx + 1];
@@ -81,15 +88,17 @@ function parseQuickBatchArgs(args) {
 }
 /**
  * `--jobs auto` (or omitted) → capacity alone (rows 3,10). `--jobs N` →
- * `min(taskCount, N, capacity)` (row 4). When `isolation === 'none'` and the
- * wave is `mutating`, concurrency is forced to 1 regardless of `--jobs`/
- * capacity (row 6) — a non-mutating wave is unaffected (row 12).
+ * `min(taskCount, N, capacity)` (row 4). When the isolation is not one of the
+ * modes that isolate and the wave is `mutating`, concurrency is forced to 1
+ * regardless of `--jobs`/capacity (row 6) — a non-mutating wave is unaffected
+ * (row 12).
  */
 function computeEffectiveConcurrency(input) {
     let concurrency = input.jobs === 'auto'
         ? input.capacity
         : Math.min(input.taskCount, input.jobs, input.capacity);
-    if (input.isolation === 'none' && input.mutating) {
+    // #6089: only a mode that isolates lifts the cap: an unset shell variable or an unknown value must not.
+    if (!(0, dispatch_isolation_cjs_1.isBaseCheckIsolationMode)(input.isolation) && input.mutating) {
         concurrency = Math.min(concurrency, 1);
     }
     return Math.max(concurrency, 0);

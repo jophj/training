@@ -23,13 +23,14 @@
  *   2. Estimate and actual share ONE measurement scale — estimateTokens() from
  *      prompt-budget. A ratio between two different measurement methods would
  *      measure the methods, not the miss. measureTokens() below is the single
- *      re-export so no consumer reaches for a second estimator.
+ *      re-export so no consumer reaches for a second estimator. The two also
+ *      cover the same parts, not only the same scale (#7268).
  *
  * ADR-457 build-at-publish: source here, compiled to
  * gsd-core/bin/lib/phase-estimation.cjs (gitignored).
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CALIBRATION_SCHEMA_VERSION = exports.CALIBRATION_FACTOR_MAX = exports.CALIBRATION_FACTOR_MIN = exports.CONFIDENCE_HIGH_MIN_SAMPLES = exports.CONFIDENCE_MED_MIN_SAMPLES = exports.MIN_CALIBRATION_SAMPLES = exports.CONFIDENCE_VALUES = void 0;
+exports.ACTUALS_BASIS_TOUCHED = exports.CALIBRATION_SCHEMA_VERSION = exports.CALIBRATION_FACTOR_MAX = exports.CALIBRATION_FACTOR_MIN = exports.CONFIDENCE_HIGH_MIN_SAMPLES = exports.CONFIDENCE_MED_MIN_SAMPLES = exports.MIN_CALIBRATION_SAMPLES = exports.CONFIDENCE_VALUES = void 0;
 exports.asRawTokens = asRawTokens;
 exports.asCalibratedTokens = asCalibratedTokens;
 exports.measureTokens = measureTokens;
@@ -75,7 +76,10 @@ exports.CONFIDENCE_HIGH_MIN_SAMPLES = 6;
 exports.CALIBRATION_FACTOR_MIN = 0.5;
 exports.CALIBRATION_FACTOR_MAX = 3.0;
 /** Schema version for the persisted calibration document. */
-exports.CALIBRATION_SCHEMA_VERSION = 1;
+// 2 (#7268): version 1 samples measured actuals over the diff alone, so their ratio means something else.
+exports.CALIBRATION_SCHEMA_VERSION = 2;
+/** `actuals.basis` value: `tokens` covers the diff, the files each task read and the verification output. */
+exports.ACTUALS_BASIS_TOUCHED = 'touched';
 /**
  * A positive, finite, safe integer. Rejects NaN, Infinity, negatives, zero,
  * non-integers, and anything past MAX_SAFE_INTEGER (where integer arithmetic
@@ -323,7 +327,10 @@ function parseActuals(input) {
         return null;
     if (typeof commits !== 'number' || !Number.isSafeInteger(commits) || commits < 0)
         return null;
-    return { tokens, tasks, commits };
+    // Any other basis is left out, not rejected: the actuals stay valid and only calibration skips them.
+    return record['basis'] === exports.ACTUALS_BASIS_TOUCHED
+        ? { tokens, tasks, commits, basis: exports.ACTUALS_BASIS_TOUCHED }
+        : { tokens, tasks, commits };
 }
 /**
  * Render an estimate as the YAML block that lands in PLAN.md frontmatter.
@@ -362,6 +369,7 @@ function renderActuals(actuals) {
         `  tokens: ${actuals.tokens}`,
         `  tasks: ${actuals.tasks}`,
         `  commits: ${actuals.commits}`,
+        ...(actuals.basis === undefined ? [] : [`  basis: ${actuals.basis}`]),
     ].join('\n');
 }
 /**

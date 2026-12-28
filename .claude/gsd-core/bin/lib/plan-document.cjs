@@ -135,6 +135,17 @@ function collapseWhitespace(value) {
     const trimmed = value.replace(/\s+/g, ' ').trim();
     return trimmed.length > 0 ? trimmed : null;
 }
+/** Where each `<task>` block of `content` lies, index-aligned with the XML rows `parsePlanDocument` returns (#7291). */
+function taskBlockSpans(content) {
+    const openings = xmlTaskOpenings(content);
+    return openings.map((match, i) => {
+        const start = match.index;
+        const nextStart = i + 1 < openings.length ? openings[i + 1].index : content.length;
+        const close = /<\/task\s*>/i.exec(content.slice(start, nextStart));
+        const bodyEnd = close ? start + close.index : nextStart;
+        return { start, openEnd: start + match[0].length, bodyEnd, end: close ? bodyEnd + close[0].length : nextStart };
+    });
+}
 /**
  * Parse the `<task>` blocks. Each opening tag found by `xmlTaskOpenings` yields
  * exactly one row — the block runs from that tag to its `</task>`, or to the
@@ -143,14 +154,9 @@ function collapseWhitespace(value) {
  * siblings, so the row count still equals the opening count.
  */
 function parseXmlTasks(content) {
-    const openings = xmlTaskOpenings(content);
-    return openings.map((match, i) => {
-        const start = match.index;
-        const openTag = match[0];
-        const nextStart = i + 1 < openings.length ? openings[i + 1].index : content.length;
-        const window = content.slice(start, nextStart);
-        const closeIdx = window.search(/<\/task\s*>/i);
-        const block = closeIdx === -1 ? window : window.slice(0, closeIdx);
+    return taskBlockSpans(content).map(({ start, openEnd, bodyEnd }, i) => {
+        const openTag = content.slice(start, openEnd);
+        const block = content.slice(start, bodyEnd);
         const type = tagAttribute(openTag, 'type');
         const kind = type !== null && type.toLowerCase().startsWith('checkpoint')
             ? TASK_KIND.CHECKPOINT
@@ -385,7 +391,7 @@ function parsePlanDocument(content, _planPath = '') {
         taskCount: tasks.length,
     };
 }
-const planDocument = { TASK_KIND, parsePlanDocument, planIdFromFile, extractThreatRegisterIds };
+const planDocument = { TASK_KIND, parsePlanDocument, taskBlockSpans, planIdFromFile, extractThreatRegisterIds };
 /**
  * #4683 — first-cell IDs of the STRIDE register rows inside every
  * `<threat_model>` block. The register is a markdown table (the

@@ -33,6 +33,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const project_context_cjs_1 = require("./project-context.cjs");
 // A resolved test command is never realistically this long; anything larger is
 // not a real runner invocation. We skip normalization above this bound (the
 // gate's own timeout still bounds the actual run) so no regex ever scans an
@@ -76,7 +77,8 @@ function isScriptInvocation(cmd) {
  * Resolve the package.json directory for a command that may target a different
  * working dir via `--dir <p>` (pnpm), `-C <p>` (pnpm), or `--prefix <p>` (npm).
  */
-function resolvePackageDir(cmd, cwd) {
+function resolvePackageDir(cmd, ctx) {
+    const cwd = ctx.projectRoot;
     const m = cmd.match(/(?:--dir|--prefix|-C)[=\s]+(\S+)/);
     if (m && m[1]) {
         const p = m[1].replace(/^['"]|['"]$/g, '');
@@ -90,9 +92,9 @@ function resolvePackageDir(cmd, cwd) {
  * Only ever reads `scripts.test` as a STRING for classification — it is never
  * executed or spliced into the output.
  */
-function scriptTestRunner(cmd, cwd) {
+function scriptTestRunner(cmd, ctx) {
     try {
-        const pkgPath = node_path_1.default.join(resolvePackageDir(cmd, cwd), 'package.json');
+        const pkgPath = node_path_1.default.join(resolvePackageDir(cmd, ctx), 'package.json');
         // Only read a REGULAR file — never block on a FIFO/socket/dir named
         // "package.json" reachable via --dir (#1857 security review).
         let stat;
@@ -139,7 +141,8 @@ function stripWatchFlags(cmd) {
  * @returns A one-shot command, or `rawCmd` unchanged when it is already
  *   one-shot / not a recognised watch runner / too long to be a real runner.
  */
-function normalizeTestCommand(rawCmd, cwd) {
+function normalizeTestCommand(rawCmd, ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'normalizeTestCommand');
     const cmd = (rawCmd ?? '').trim();
     if (!cmd || cmd === 'true')
         return rawCmd;
@@ -165,7 +168,7 @@ function normalizeTestCommand(rawCmd, cwd) {
     //    the CI env — robust across --dir and pnpm/yarn `--` propagation quirks
     //    (vitest & jest both switch to run/non-interactive mode when CI is set).
     if (isScript) {
-        const runner = scriptTestRunner(cmd, cwd);
+        const runner = scriptTestRunner(cmd, ctx);
         if (runner === 'vitest' || runner === 'jest') {
             return `CI=true ${cmd}`;
         }
@@ -177,8 +180,9 @@ function normalizeTestCommand(rawCmd, cwd) {
  * CLI handler for `gsd-tools query normalize-test-command <raw-cmd>`: prints the
  * normalized one-shot command to stdout (the gates capture it via `$(…)`).
  */
-function cmdNormalizeTestCommand(cwd, rawCmd) {
-    process.stdout.write(normalizeTestCommand(rawCmd ?? '', cwd));
+function cmdNormalizeTestCommand(ctx, rawCmd) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdNormalizeTestCommand');
+    process.stdout.write(normalizeTestCommand(rawCmd ?? '', ctx));
 }
 const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 // Lockfile order only matters when a project somehow carries several; the
@@ -195,7 +199,8 @@ const SCRIPT_NAME = /^[A-Za-z0-9_][A-Za-z0-9:_-]{0,63}$/;
 // Same bounded-read stance as the rest of this module: a package.json larger
 // than this is not a real manifest, so it is not parsed.
 const MAX_PACKAGE_JSON_BYTES = 1024 * 1024;
-function packageManagerFromField(cwd) {
+function packageManagerFromField(ctx) {
+    const cwd = ctx.projectRoot;
     try {
         const pkgPath = node_path_1.default.join(cwd, 'package.json');
         const stat = node_fs_1.default.statSync(pkgPath);
@@ -214,8 +219,9 @@ function packageManagerFromField(cwd) {
         return null;
     }
 }
-function detectPackageManager(cwd) {
-    const declared = packageManagerFromField(cwd);
+function detectPackageManager(ctx) {
+    const cwd = ctx.projectRoot;
+    const declared = packageManagerFromField(ctx);
     if (declared)
         return declared;
     for (const [lockfile, manager] of LOCKFILE_MANAGERS) {
@@ -227,23 +233,36 @@ function detectPackageManager(cwd) {
     }
     return 'npm';
 }
+// #6511: the manager's install from the lockfile as written, never rewriting it. The post-merge gate runs this when a
+// wave's merge changed a lockfile, so the build and tests see the merged dependencies.
+const FROZEN_INSTALL = {
+    npm: 'npm ci',
+    pnpm: 'pnpm install --frozen-lockfile',
+    yarn: 'yarn install --immutable',
+    bun: 'bun install --frozen-lockfile',
+};
 /**
  * Command that runs package script `script` with the project's package manager.
  * `test` uses the manager's short form where it has one; `bun test` is bun's
  * own runner, not the package script, so bun always goes through `bun run`.
- * Returns '' for a script name that is not a plain identifier.
+ * The name `install` is not a script: it asks for the manager's frozen-lockfile
+ * install (#6511). Returns '' for a script name that is not a plain identifier.
  */
-function resolvePackageManagerCommand(script, cwd) {
+function resolvePackageManagerCommand(script, ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePackageManagerCommand');
     if (typeof script !== 'string' || !SCRIPT_NAME.test(script))
         return '';
-    const manager = detectPackageManager(cwd);
+    const manager = detectPackageManager(ctx);
+    if (script === 'install')
+        return FROZEN_INSTALL[manager];
     if (script === 'test' && manager !== 'bun')
         return `${manager} test`;
     return `${manager} run ${script}`;
 }
 /** CLI handler for `gsd-tools query resolve-package-manager <script>`. */
-function cmdResolvePackageManager(cwd, script) {
-    process.stdout.write(resolvePackageManagerCommand(script ?? '', cwd));
+function cmdResolvePackageManager(ctx, script) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdResolvePackageManager');
+    process.stdout.write(resolvePackageManagerCommand(script ?? '', ctx));
 }
 module.exports = {
     normalizeTestCommand,

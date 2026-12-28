@@ -16,6 +16,7 @@
  *           | { ok: false, kind: 'HandlerRefusal',  reason: string }
  *           | { ok: false, kind: 'HandlerFailure',  message: string, cause?: Error }
  *           | { ok: false, kind: 'VerificationStatusInvalid', message: string, reason: string, file: string }
+ *           | { ok: false, kind: 'LockUnavailable', message: string, reason: string }
  *
  * Invariants:
  *   - Hub always routes through CJS handlers. There is no SDK path (#175).
@@ -70,6 +71,15 @@ function asVerificationStatusError(err) {
         return null;
     return err;
 }
+/**
+ * #7517: a handler that could not take a `.planning` lock (planning-workspace's LockUnavailableError). Required lazily,
+ * like the owner above.
+ */
+function asLockUnavailableError(err) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #7517: lazy, like the owner above
+    const { LockUnavailableError } = require('./planning-workspace.cjs');
+    return err instanceof LockUnavailableError ? err : null;
+}
 // ─── Error kind constants ─────────────────────────────────────────────────────
 /**
  * Closed error-kind enum. Export as a frozen object so callers can switch on
@@ -96,6 +106,11 @@ const ERROR_KINDS = Object.freeze({
      * fails with `error(message, reason)` and restates nothing.
      */
     VerificationStatusInvalid: 'VerificationStatusInvalid',
+    /**
+     * #7517: a handler could not take a `.planning` lock. `reason` is the error's own ERROR_REASON, which the CLI
+     * adapter fails with.
+     */
+    LockUnavailable: 'LockUnavailable',
 });
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 /**
@@ -153,6 +168,11 @@ function makeHandlerFailure(message, cause) {
 function makeVerificationStatusInvalid(message, reason, file) {
     return Object.freeze({ ok: false, kind: ERROR_KINDS.VerificationStatusInvalid, message, reason, file });
 }
+function makeLockUnavailable(message) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #7517: lazy, as above
+    const { ERROR_REASON } = require('./io.cjs');
+    return Object.freeze({ ok: false, kind: ERROR_KINDS.LockUnavailable, message, reason: ERROR_REASON.LOCK_UNAVAILABLE });
+}
 // ─── Handler-return shape validator (Finding 1) ───────────────────────────────
 /**
  * Required payload fields per ok:false kind.
@@ -180,6 +200,10 @@ const _VARIANT_SCHEMA = {
     [ERROR_KINDS.VerificationStatusInvalid]: {
         required: ['message', 'reason', 'file'],
         allowed: new Set(['ok', 'kind', 'message', 'reason', 'file']),
+    },
+    [ERROR_KINDS.LockUnavailable]: {
+        required: ['message', 'reason'],
+        allowed: new Set(['ok', 'kind', 'message', 'reason']),
     },
 };
 /**
@@ -306,8 +330,13 @@ function createHub({ cjsRegistry, manifest, logger } = {}) {
             // carrying the error's own reason — never a reason-less HandlerFailure,
             // never a rethrow.
             const statusError = asVerificationStatusError(err);
+            const lockError = asLockUnavailableError(err);
             if (statusError) {
                 result = makeVerificationStatusInvalid(statusError.message, statusError.reason, statusError.file);
+            }
+            else if (lockError) {
+                // #7517: likewise, so `--json-errors` names the lock rather than `unknown`.
+                result = makeLockUnavailable(lockError.message);
             }
             else if (err instanceof Error) {
                 result = makeHandlerFailure(err.message, err);

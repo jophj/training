@@ -25,6 +25,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #5120: an export= CommonJS module (withStateLock)
+const stateMod = require("./state.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7517: an export= CommonJS module (withConfigFileLock)
+const planningWorkspace = require("./planning-workspace.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const clock_cjs_1 = require("./clock.cjs");
 const phase_lifecycle_cjs_1 = require("./phase-lifecycle.cjs");
@@ -34,6 +38,9 @@ const coreUtilsMod = require("./core-utils.cjs");
 const ioMod = require("./io.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 const frontmatterMod = require("./frontmatter.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cjs is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
 const { output } = ioMod;
 const { transliterateForSlug } = coreUtilsMod;
 const { stripFrontmatter } = frontmatterMod;
@@ -414,12 +421,23 @@ function buildPreview(gsd2Data, artifacts, projectDir) {
 }
 // ─── Writer ───────────────────────────────────────────────────────────────────
 /**
- * Write all artifacts to the .planning/ directory.
+ * Write all artifacts to the .planning/ directory. STATE.md is written under the STATE.md lock
+ * (#5120). Its directory is made first, because the lock file sits beside it.
  */
 function writePlanningDir(artifacts, planningRoot) {
     for (const [rel, content] of artifacts) {
         const absPath = node_path_1.default.join(planningRoot, rel);
-        (0, shell_command_projection_cjs_1.platformWriteSync)(absPath, content);
+        if (node_path_1.default.basename(absPath) === 'STATE.md') {
+            (0, shell_command_projection_cjs_1.platformEnsureDir)(node_path_1.default.dirname(absPath));
+            stateMod.withStateLock(absPath, () => (0, shell_command_projection_cjs_1.platformWriteSync)(absPath, content));
+        }
+        else if (node_path_1.default.basename(absPath) === 'config.json') {
+            // #7517: the lock every config.json writer takes.
+            planningWorkspace.withConfigFileLock(absPath, () => (0, shell_command_projection_cjs_1.platformWriteSync)(absPath, content));
+        }
+        else {
+            (0, shell_command_projection_cjs_1.platformWriteSync)(absPath, content);
+        }
     }
 }
 // ─── Command Handler ──────────────────────────────────────────────────────────
@@ -427,13 +445,13 @@ function writePlanningDir(artifacts, planningRoot) {
  * Entry point called from gsd-tools.cjs.
  * Supports: --force, --dry-run, --path <dir>
  */
-function cmdFromGsd2(args, cwd, raw) {
-    const force = args.includes('--force');
-    const dryRun = args.includes('--dry-run');
-    const pathIdx = args.indexOf('--path');
-    const projectDir = pathIdx >= 0 && args[pathIdx + 1]
-        ? node_path_1.default.resolve(cwd, args[pathIdx + 1])
-        : cwd;
+function cmdFromGsd2(args, ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFromGsd2');
+    const cwd = ctx.projectRoot;
+    const { flags } = cliSurface.readVerbArgs(['from-gsd2', ...args], 'from-gsd2', ioMod.error, 1);
+    const force = flags.force;
+    const dryRun = flags['dry-run'];
+    const projectDir = flags.path ? node_path_1.default.resolve(cwd, flags.path) : cwd;
     const gsdDir = findGsd2Root(projectDir);
     if (!gsdDir) {
         output({ success: false, error: `No .gsd/ directory found in ${projectDir}` }, raw, undefined);

@@ -11,7 +11,7 @@ const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const coreUtils = require("./core-utils.cjs");
-const { countMatchedSummaries } = coreUtils;
+const { countMatchedSummaries, findUnsummarizedPlans } = coreUtils;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatterMod = require("./frontmatter.cjs");
 const { extractFrontmatter } = frontmatterMod;
@@ -21,6 +21,9 @@ const { SCOPE } = planningScopeMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planDependencyGraphMod = require("./plan-dependency-graph.cjs");
 const { isSummaryFileBlocked } = planDependencyGraphMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #7392: CommonJS import of the shared escape set
+const ioMod = require("./io.cjs");
+const { INVISIBLE_OR_BIDI_RE, escapeInvisible } = ioMod;
 // Excluded derivative files
 const PLAN_OUTLINE_RE = /-OUTLINE\.md$/i;
 const PLAN_PRE_BOUNCE_RE = /\.pre-bounce\.md$/i;
@@ -175,7 +178,8 @@ function scanPhasePlans(phaseDir) {
     let hasNestedPlans = false;
     let scope = SCOPE.COMPLETE;
     const nestedDir = (0, node_path_1.join)(phaseDir, 'plans');
-    if ((0, node_fs_1.existsSync)(nestedDir)) {
+    // #7392: listed but not there is a link that leads nowhere: a directory that cannot be listed.
+    if ((0, node_fs_1.existsSync)(nestedDir) || rootFiles.includes('plans')) {
         try {
             const nestedFiles = (0, node_fs_1.readdirSync)(nestedDir);
             nestedPlanFiles = nestedFiles.filter(isNestedPlanFile).map((file) => `plans/${file}`);
@@ -255,7 +259,51 @@ function scanPhasePlans(phaseDir) {
         scope,
     };
 }
+/**
+ * The plans execution schedules: the live plan set narrowed to canonical names, sorted. `phase-plan-index`
+ * and the verify-command readers list plans through this, so they cannot disagree (#7291).
+ */
+function scheduledPlanFiles(scan, includeSuperseded = false) {
+    return (includeSuperseded ? scan.allPlanFiles : scan.planFiles).filter(isCanonicalPlanFile).sort();
+}
+/**
+ * #7392: which of `planFiles` have no completion record, for every reader that lists or gates on
+ * them. A SUMMARY that declares `status: blocked` is not a completion record; `status: halted` is.
+ * Each SUMMARY is read once per call. `blockedPlans` are the incomplete plans whose SUMMARY is the
+ * blocked one, so a message can say that and not "no SUMMARY".
+ */
+function planCompletion(phaseDir, planFiles, summaryFiles) {
+    const completionSummaries = [];
+    const blockedSummaries = [];
+    for (const file of summaryFiles) {
+        (isSummaryFileBlocked((0, node_path_1.join)(phaseDir, file)) ? blockedSummaries : completionSummaries).push(file);
+    }
+    const incompletePlans = findUnsummarizedPlans(planFiles, completionSummaries);
+    const withoutSummary = new Set(findUnsummarizedPlans(incompletePlans, blockedSummaries));
+    const blockedPlans = incompletePlans.filter((plan) => !withoutSummary.has(plan));
+    return { completionSummaries, incompletePlans, blockedPlans };
+}
+/**
+ * A file or directory name as a message prints it. Names come raw from readdirSync and are repository
+ * content: a C0 control or DEL could spoof the terminal (#2648) and reads `?`; a C1 control, line or
+ * paragraph separator, or invisible or bidi mark could hide or reorder the text and reads `\uXXXX`.
+ */
+function printableName(name) {
+    return name
+        .replace(/[\u0000-\u001f\u007f]/g, '?')
+        .replace(INVISIBLE_OR_BIDI_RE, escapeInvisible);
+}
+/** #7392: what every refusal over an unlistable plan directory says, with the repair for each cause. */
+function unlistablePlansAdvice(phaseDir) {
+    return `The plan directory ${printableName(phaseDir)} (or its plans/) could not be listed, so its plans are not known. `
+        + 'Restore read access; or, if plans is a broken link or not a directory, repair or remove it '
+        + '(removing it drops any plans it was meant to hold). Then retry.';
+}
 module.exports = Object.assign(scanPhasePlans, {
+    planCompletion,
+    printableName,
+    unlistablePlansAdvice,
+    scheduledPlanFiles,
     scanPhasePlans,
     isRootPlanFile,
     isNestedPlanFile,

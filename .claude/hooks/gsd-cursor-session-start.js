@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-session-start.js — Cursor sessionStart hook (issue #777)
 //
 // Cursor invokes this script at the start of each agent session.
@@ -26,9 +26,9 @@ const fs = require('fs');
 const { allow } = require('./lib/hook-exit.js');
 
 const MSG_PRESENT =
-  'gsd- .planning/STATE.md is present — review the current phase and any blockers before acting.';
+  'GSD: .planning/STATE.md is present — review the current phase and any blockers before acting.';
 const MSG_ABSENT =
-  'gsd- no .planning/ workflow found — run /gsd-new-project to start a tracked workflow.';
+  'GSD: no .planning/ workflow found — run /gsd-new-project to start a tracked workflow.';
 
 // Workspace resolution is shared across the Cursor hooks (#2587) — see
 // hooks/lib/cursor-workspace.js. Staged next to these scripts by

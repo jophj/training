@@ -8,7 +8,8 @@
  *   $ARGUMENTS
  *   GSD_ARGS_END
  *
- * and `/gsd-quick-batch` feeds `parse-args` through the same shape with `GSD_QUICK_BATCH_ARGS_END`.
+ * and `/gsd-quick-batch` feeds `parse-args` through the same shape with `GSD_QUICK_BATCH_ARGS_END`,
+ * `/gsd-graphify query` its term with `GSD_TERM_END` (#6089).
  * The harness replaces `$ARGUMENTS` with the typed text before the shell parses the fence, so typed
  * text with a terminator line of its own closes the heredoc early and the lines after it run as
  * shell. A literal in a shipped file cannot be made unforgeable, so each install replaces it with
@@ -27,7 +28,7 @@ const node_crypto_1 = require("node:crypto");
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
 /** The canonical terminators the shipped workflows and commands carry. */
-exports.ARGS_TERMINATORS = Object.freeze(['GSD_ARGS_END', 'GSD_QUICK_BATCH_ARGS_END']);
+exports.ARGS_TERMINATORS = Object.freeze(['GSD_ARGS_END', 'GSD_QUICK_BATCH_ARGS_END', 'GSD_TERM_END']);
 /** The terminator every workflow carries. */
 exports.ARGS_TERMINATOR = 'GSD_ARGS_END';
 /** A nonce is 128 random bits as 32 lowercase hex characters. */

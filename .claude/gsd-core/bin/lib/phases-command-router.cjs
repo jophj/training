@@ -15,8 +15,10 @@ const command_aliases_cjs_1 = require("./command-aliases.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const cjsCommandRouterAdapter = require("./cjs-command-router-adapter.cjs");
 const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
+const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
 // ─── Implementation ───────────────────────────────────────────────────────────
-function routePhasesCommand({ phase, milestone, args, cwd, raw, error, ctx }) {
+function routePhasesCommand({ phase, milestone, args, raw, error, ctx }) {
     routeCjsCommandFamily({
         args,
         // #2684: `phases archive` is deliberately excluded — it is an internal
@@ -26,16 +28,21 @@ function routePhasesCommand({ phase, milestone, args, cwd, raw, error, ctx }) {
         unknownMessage: (_subcommand, available) => `Unknown phases subcommand. Available: ${available.join(', ')}`,
         handlers: {
             list: () => {
-                const typeIndex = args.indexOf('--type');
-                const phaseIndex = args.indexOf('--phase');
+                const { flags } = (0, cli_surface_cjs_1.readVerbArgs)(args, 'phases.list', error);
+                // Two different --phase values are refused, not read as the first.
+                const named = (0, command_arg_projection_cjs_1.phaseFlagArg)(args, (0, cli_surface_cjs_1.specFor)('phases.list'), 'phase');
+                if (!named.ok) {
+                    error(named.reason, named.exitReason);
+                    return;
+                }
                 const options = {
-                    type: typeIndex !== -1 ? args[typeIndex + 1] : null,
-                    phase: phaseIndex !== -1 ? args[phaseIndex + 1] : null,
-                    includeArchived: args.includes('--include-archived'),
+                    type: flags['type'],
+                    phase: named.phase,
+                    includeArchived: flags['include-archived'] === true,
                 };
-                phase.cmdPhasesList(cwd, options, raw);
+                phase.cmdPhasesList(ctx, options, raw);
             },
-            clear: () => milestone.cmdPhasesClear(ctx, raw, args.slice(2)),
+            clear: () => milestone.cmdPhasesClear(ctx, raw, (0, cli_surface_cjs_1.readVerbArgs)(args, 'phases.clear', error).flags),
         },
     });
 }

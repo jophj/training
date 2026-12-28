@@ -9,6 +9,7 @@ const coreUtils = require("./core-utils.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- planning-workspace.cjs is an export= CommonJS module
 const planningWorkspace = require("./planning-workspace.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { pathExistsInternal, toPosixPath } = coreUtils;
 const { planningDir, planningRoot } = planningWorkspace;
 const CODE_EXTENSIONS = new Set([
@@ -56,10 +57,13 @@ function hasCodeFilesInternal(dir, depth = 0) {
     }
     return false;
 }
-function hasPackageFileInternal(cwd) {
-    return PACKAGE_FILES.some((file) => pathExistsInternal(cwd, file));
+function hasPackageFileInternal(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'hasPackageFileInternal');
+    return PACKAGE_FILES.some((file) => pathExistsInternal(ctx, file));
 }
-function listPlanningDocCandidates(cwd) {
+function listPlanningDocCandidates(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'listPlanningDocCandidates');
+    const cwd = ctx.projectRoot;
     const roots = ['docs', 'adr', 'adrs', 'prd', 'prds', 'spec', 'specs', 'rfc', 'rfcs'];
     const candidates = new Set();
     function isPlanningDocCandidate(rel, name) {
@@ -116,12 +120,13 @@ function listPlanningDocCandidates(cwd) {
     }
     return [...candidates].sort();
 }
-function listCodebaseMapFiles(cwd) {
+function listCodebaseMapFiles(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'listCodebaseMapFiles');
     // #3964: project-scoped, agreeing with init's map-codebase surface and
     // verify.cts's codebase drift check — a flat-root read made
     // has_codebase_map/needs_codebase_map answer for the wrong project under
     // GSD_PROJECT.
-    const codebaseDir = node_path_1.default.join(planningDir(cwd), 'codebase');
+    const codebaseDir = node_path_1.default.join(planningDir(ctx), 'codebase');
     if (!node_fs_1.default.existsSync(codebaseDir))
         return [];
     return REQUIRED_CODEBASE_MAP_FILES.filter((file) => node_fs_1.default.existsSync(node_path_1.default.join(codebaseDir, file)));
@@ -214,7 +219,8 @@ function nextAction(params) {
         reason: 'Onboarding summary already exists.',
     };
 }
-function buildHandoffCommands(cwd) {
+function buildHandoffCommands(ctx) {
+    const cwd = ctx.projectRoot;
     const runtime = (0, runtime_slash_cjs_1.resolveRuntime)(cwd);
     return {
         ingest_docs: (0, runtime_slash_cjs_1.formatGsdSlash)('ingest-docs', runtime),
@@ -225,14 +231,16 @@ function buildHandoffCommands(cwd) {
         onboard: (0, runtime_slash_cjs_1.formatGsdSlash)('onboard', runtime),
     };
 }
-function buildOnboardProjection(cwd, options) {
-    const handoffCommands = buildHandoffCommands(cwd);
-    const codebaseMapFiles = listCodebaseMapFiles(cwd);
+function buildOnboardProjection(ctx, options) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'buildOnboardProjection');
+    const cwd = ctx.projectRoot;
+    const handoffCommands = buildHandoffCommands(ctx);
+    const codebaseMapFiles = listCodebaseMapFiles(ctx);
     const missingCodebaseMapFiles = REQUIRED_CODEBASE_MAP_FILES.filter((file) => !codebaseMapFiles.includes(file));
     const missingFastCodebaseMapFiles = FAST_CODEBASE_MAP_FILES.filter((file) => !codebaseMapFiles.includes(file));
-    const docCandidates = listPlanningDocCandidates(cwd);
+    const docCandidates = listPlanningDocCandidates(ctx);
     const hasCode = hasCodeFilesInternal(cwd);
-    const hasPackageFile = hasPackageFileInternal(cwd);
+    const hasPackageFile = hasPackageFileInternal(ctx);
     const isBrownfield = hasCode || hasPackageFile;
     const hasCodebaseMap = codebaseMapFiles.length === REQUIRED_CODEBASE_MAP_FILES.length;
     const hasFastCodebaseMap = missingFastCodebaseMapFiles.length === 0;
@@ -240,13 +248,13 @@ function buildOnboardProjection(cwd, options) {
     const needsCodebaseMap = isBrownfield && !hasCodebaseMap;
     const needsFastCodebaseMap = isBrownfield && !hasFastCodebaseMap;
     const needsOnboardCodebaseMap = options.fast ? needsFastCodebaseMap : needsCodebaseMap;
-    const projectRootPath = node_path_1.default.join(planningRoot(cwd), 'PROJECT.md');
-    const projectScopedPath = node_path_1.default.join(planningDir(cwd), 'PROJECT.md');
+    const projectRootPath = node_path_1.default.join(planningRoot(ctx), 'PROJECT.md');
+    const projectScopedPath = node_path_1.default.join(planningDir(ctx), 'PROJECT.md');
     const projectExists = node_fs_1.default.existsSync(projectRootPath) || node_fs_1.default.existsSync(projectScopedPath);
-    const requirementsExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(cwd), 'REQUIREMENTS.md'));
-    const roadmapExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(cwd), 'ROADMAP.md'));
-    const stateExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(cwd), 'STATE.md'));
-    const onboardingSummaryPath = node_path_1.default.join(planningRoot(cwd), 'onboarding', 'SUMMARY.md');
+    const requirementsExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(ctx), 'REQUIREMENTS.md'));
+    const roadmapExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(ctx), 'ROADMAP.md'));
+    const stateExists = node_fs_1.default.existsSync(node_path_1.default.join(planningDir(ctx), 'STATE.md'));
+    const onboardingSummaryPath = node_path_1.default.join(planningRoot(ctx), 'onboarding', 'SUMMARY.md');
     const onboardingSummaryExists = node_fs_1.default.existsSync(onboardingSummaryPath);
     const hasPlanningArtifacts = projectExists || requirementsExists || roadmapExists || stateExists;
     const missingPlanningFiles = planningMissing(projectExists, requirementsExists, roadmapExists, stateExists);
@@ -254,11 +262,11 @@ function buildOnboardProjection(cwd, options) {
         commit_docs: options.commitDocs,
         text_mode: options.textMode,
         project_exists: projectExists,
-        planning_exists: node_fs_1.default.existsSync(planningRoot(cwd)),
+        planning_exists: node_fs_1.default.existsSync(planningRoot(ctx)),
         requirements_exists: requirementsExists,
         roadmap_exists: roadmapExists,
         state_exists: stateExists,
-        config_exists: node_fs_1.default.existsSync(node_path_1.default.join(planningDir(cwd), 'config.json')),
+        config_exists: node_fs_1.default.existsSync(node_path_1.default.join(planningDir(ctx), 'config.json')),
         handoff_commands: handoffCommands,
         has_existing_code: hasCode,
         has_package_file: hasPackageFile,
@@ -284,7 +292,7 @@ function buildOnboardProjection(cwd, options) {
         needs_fast_codebase_map: needsFastCodebaseMap,
         has_codebase_map: hasCodebaseMap,
         has_fast_codebase_map: hasFastCodebaseMap,
-        codebase_dir_exists: node_fs_1.default.existsSync(node_path_1.default.join(planningRoot(cwd), 'codebase')),
+        codebase_dir_exists: node_fs_1.default.existsSync(node_path_1.default.join(planningDir(ctx), 'codebase')),
         fast_codebase_map_files_required: FAST_CODEBASE_MAP_FILES,
         codebase_map_files_present: codebaseMapFiles,
         missing_codebase_map_files: missingCodebaseMapFiles,
@@ -298,11 +306,11 @@ function buildOnboardProjection(cwd, options) {
         // #2376: absolute — see comment on onboardingSummaryPath above.
         onboarding_summary_path: toPosixPath(onboardingSummaryPath),
         project_path: toPosixPath(node_fs_1.default.existsSync(projectRootPath) ? projectRootPath : projectScopedPath),
-        requirements_path: toPosixPath(node_path_1.default.join(planningDir(cwd), 'REQUIREMENTS.md')),
-        roadmap_path: toPosixPath(node_path_1.default.join(planningDir(cwd), 'ROADMAP.md')),
-        state_path: toPosixPath(node_path_1.default.join(planningDir(cwd), 'STATE.md')),
-        codebase_dir: toPosixPath(node_path_1.default.join(planningRoot(cwd), 'codebase')),
-        onboarding_dir: toPosixPath(node_path_1.default.join(planningRoot(cwd), 'onboarding')),
+        requirements_path: toPosixPath(node_path_1.default.join(planningDir(ctx), 'REQUIREMENTS.md')),
+        roadmap_path: toPosixPath(node_path_1.default.join(planningDir(ctx), 'ROADMAP.md')),
+        state_path: toPosixPath(node_path_1.default.join(planningDir(ctx), 'STATE.md')),
+        codebase_dir: toPosixPath(node_path_1.default.join(planningDir(ctx), 'codebase')),
+        onboarding_dir: toPosixPath(node_path_1.default.join(planningRoot(ctx), 'onboarding')),
     };
 }
 module.exports = {

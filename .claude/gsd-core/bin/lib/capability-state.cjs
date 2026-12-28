@@ -36,7 +36,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const node_fs_1 = __importDefault(require("node:fs"));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
-const { output: coreOutput, error: coreError } = ioMod;
+const { output: coreOutput, error: coreError, printableArg } = ioMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const activationMod = require("./capability-activation.cjs");
 const { _resolveActivationValue, _resolvePointGate } = activationMod;
@@ -50,6 +50,7 @@ const { readActiveProfile, loadSkillsManifest, resolveProfile, parseRequires, pa
 const ledgerMod = require("./capability-ledger.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const surfaceMod = require("./surface.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { resolveSurface } = surfaceMod;
 // ─── Prototype-pollution guard (inline literal, CodeQL barrier) ───────────────
 function _isSafePropKey(key) {
@@ -432,7 +433,9 @@ function _resolveManifest(commandsGsdDir, configDir) {
  * @param raw              Whether to emit raw JSON (io.output raw mode)
  * @param _options         Reserved for future use
  */
-function resolveCapabilityRuntimeState(cwd, runtimeConfigDir, configOverride, runtimeOverride) {
+function resolveCapabilityRuntimeState(ctx, runtimeConfigDir, configOverride, runtimeOverride) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveCapabilityRuntimeState');
+    const cwd = ctx.projectRoot;
     const warnings = [];
     // Resolve runtimeConfigDir using the canonical runtime-homes resolver.
     // When not provided, the active runtime is detected via the canonical
@@ -470,7 +473,7 @@ function resolveCapabilityRuntimeState(cwd, runtimeConfigDir, configOverride, ru
                     // (e.g. "cluade") or runtimes known to runtime-homes but not yet to
                     // the alias manifest (e.g. "grok"). The warning surfaces via the
                     // `warnings[]` channel consumed by cmdCapabilityState/cmdLoopRenderHooks.
-                    warnings.push(`--runtime "${runtimeOverride}" is not a known runtime; falling back to auto-detected/persisted runtime resolution`);
+                    warnings.push(`--runtime "${printableArg(runtimeOverride)}" is not a known runtime; falling back to auto-detected/persisted runtime resolution`);
                 }
             }
             if (!resolvedConfigDir) {
@@ -555,7 +558,7 @@ function resolveCapabilityRuntimeState(cwd, runtimeConfigDir, configOverride, ru
     }
     else {
         try {
-            config = loadConfig(cwd);
+            config = loadConfig(ctx);
         }
         catch {
             config = {};
@@ -575,11 +578,12 @@ function resolveCapabilityRuntimeState(cwd, runtimeConfigDir, configOverride, ru
         capabilities: result.capabilities,
     };
 }
-function cmdCapabilityState(cwd, runtimeConfigDir, raw, options = {}) {
+function cmdCapabilityState(ctx, runtimeConfigDir, raw, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdCapabilityState');
     // #2003: thread an explicit --runtime override so the config-dir resolution
     // bypasses the persisted-runtime fallback (GSD_RUNTIME → config.runtime).
     const runtimeOverride = typeof options['runtime'] === 'string' ? options['runtime'] : undefined;
-    const result = resolveCapabilityRuntimeState(cwd, runtimeConfigDir, undefined, runtimeOverride);
+    const result = resolveCapabilityRuntimeState(ctx, runtimeConfigDir, undefined, runtimeOverride);
     for (const warning of result.warnings) {
         coreError(`capability state: ${warning}`);
     }
@@ -606,8 +610,9 @@ function cmdCapabilityState(cwd, runtimeConfigDir, raw, options = {}) {
  * @param capId  Capability identifier (e.g. 'graphify', 'intel')
  * @param cwd    Project root directory for config resolution
  */
-function isCapabilityActive(capId, cwd) {
-    const result = resolveCapabilityRuntimeState(cwd, undefined);
+function isCapabilityActive(capId, ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'isCapabilityActive');
+    const result = resolveCapabilityRuntimeState(ctx, undefined);
     const entry = result.capabilities.find((c) => c.id === capId);
     return entry !== undefined ? entry.active : false;
 }

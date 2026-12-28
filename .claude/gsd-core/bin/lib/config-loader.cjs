@@ -19,6 +19,7 @@
  *   - ./unusable-input.cjs   (warnUnusableInput, UNUSABLE_REASON — #3760)
  *   - ./config-schema.cjs    (VALID_CONFIG_KEYS, DYNAMIC_KEY_PATTERNS)
  *   - ./planning-workspace.cjs (planningDir, planningRoot)
+ *   - ./project-context.cjs  (requireProjectContext, ProjectContext — the loader takes the resolved context, #6934)
  *   - ./shell-command-projection.cjs (execGit, platformWriteSync)
  *   - ./config-file-read.cjs (CONFIG_MAX_BYTES, readConfigFileBounded — bounded regular-file read, #5759)
  *   - ./core-utils.cjs       (detectSubRepos)
@@ -32,7 +33,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configFileReadMod = require("./config-file-read.cjs");
-const { CONFIG_MAX_BYTES, readConfigFileBounded, printablePath } = configFileReadMod;
+const { CONFIG_MAX_BYTES, readConfigFileBounded, readConfigFileForWrite, printablePath, jsonErrorMessage, configShapeError, NOT_A_JSON_OBJECT } = configFileReadMod;
 // #4717: runtime-identity fill — env rung + per-install marker rung.
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const runtime_homes_cjs_1 = require("./runtime-homes.cjs");
@@ -49,6 +50,7 @@ const configuration_cjs_1 = require("./configuration.cjs");
 const configSchema = require("./config-schema.cjs");
 const { VALID_CONFIG_KEYS, DYNAMIC_KEY_PATTERNS, isCentralConfigKey: _isCentralConfigKeyFn } = configSchema;
 const model_catalog_cjs_1 = require("./model-catalog.cjs");
+const git_commit_timeout_cjs_1 = require("./git-commit-timeout.cjs");
 // #3760: the ADR-1411 out-of-band diagnostic seam. loadConfig returns `.config`
 // alone, so an in-band `skipped` record would be unreachable to nearly every
 // caller — "a reason no caller reads is an unreachable field" (ADR-1411).
@@ -63,7 +65,7 @@ const { mergeFederatedConfig } = federatedConfigModule;
 // Both config-loader.cjs and capability-registry.cjs land in gsd-core/bin/lib/ at build time.
 // This is the FROZEN first-party registry — used as the test-seam default and the
 // fallback. Overlay (installed third-party) config-key federation is cwd-dependent
-// and composed PER loadConfig CALL by _federatedConfigSchema(cwd) below (ADR-1244 D2),
+// and composed PER loadConfig CALL by _federatedConfigSchema(ctx) below (ADR-1244 D2),
 // never eagerly at module load.
 // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
 const _capabilityRegistryReal = require('./capability-registry.cjs');
@@ -141,7 +143,7 @@ const BLOCKED_SECTION_PROJECTIONS = Object.freeze({
     ],
     git: [
         'git', 'branching_strategy', 'base_branch', 'protected_branches',
-        'allow_default_branch_commits', 'repo_tagging', 'phase_branch_template',
+        'allow_default_branch_commits', 'commit_timeout_ms', 'repo_tagging', 'phase_branch_template',
         'milestone_branch_template', 'quick_branch_template',
     ],
     planning: ['planning', 'commit_docs', 'search_gitignored', 'sub_repos', 'pr_strict'],
@@ -196,7 +198,8 @@ function _removeBlockedSectionDefaults(parsed, assembled, flatReadKeys = _ALIAS_
  * #5470: every key the project-config branch of the loader reads from two
  * spellings — the flat top-level key and its nested `<section>.<field>` alias.
  * (With no `.planning/`, the global-defaults branch below projects its own
- * keys from `~/.gsd/defaults.json` and does not use this table.) The flat key
+ * keys from `~/.gsd/defaults.json`; each key it projects that NESTED_TWINS lists
+ * is read under either spelling, flat first (#5681).) The flat key
  * wins, except for `branching_strategy`, `base_branch` and `sub_repos`:
  * normalizeLegacyKeys hoists those legacy flat keys under their section first,
  * and an existing nested value wins there. `_baseConfig` reads them through
@@ -237,7 +240,7 @@ const CONFIG_KEY_ALIASES = Object.freeze([
     { key: 'max_prompt_tokens', section: 'review', field: 'max_prompt_tokens', resolvedAt: 'review.max_prompt_tokens', configGet: 'resolver' },
     { key: 'parallelization', section: 'parallelization', field: 'enabled', resolvedAt: 'parallelization', configGet: 'resolver' },
 ]);
-/** The flat spellings the loader reads; the blocked-section barrier keeps only these. */
+/** The flat spellings the loader reads: the blocked-section barrier keeps only these, and the unknown-key warning accepts them. */
 const _ALIAS_KEYS = new Set(CONFIG_KEY_ALIASES.map((alias) => alias.key));
 /**
  * The global-defaults branch (no project config) also reads `research_before_questions` flat
@@ -266,6 +269,40 @@ function readResolvedAlias(config, alias) {
             : undefined;
     }
     return value;
+}
+/** The NESTED_TWINS entry for a flat key, or undefined when it has no nested spelling. */
+function nestedTwinOf(key) {
+    return NESTED_TWINS.find((twin) => twin.key === key);
+}
+/**
+ * A NESTED_TWINS setting as `defaults.json` gives it: the flat spelling as
+ * stored (a null included), else the nested spelling (not a null), else
+ * undefined. For FLAT_WRITTEN_TWIN_KEYS a nested value of another type than
+ * the setting's default is no setting. A twin outside FLAT_WRITTEN_TWIN_KEYS
+ * is read as stored (#5681).
+ */
+function _getGlobalTwinValue(parsed, twin) {
+    if (parsed[twin.key] !== undefined)
+        return parsed[twin.key];
+    const nested = _getConfigNested(parsed, twin.section, twin.field);
+    if (nested === undefined || nested === null)
+        return undefined;
+    if (!FLAT_WRITTEN_TWIN_KEYS.includes(twin.key))
+        return nested;
+    return typeof nested === typeof _getConfigDefault(twin.key) ? nested : undefined;
+}
+/**
+ * The `parallelization` setting a config gives: a boolean as it is, an object's
+ * `enabled` field when it has one, else the default. Both branches of the
+ * loader resolve it this way, so a `{"enabled":false,…}` in `defaults.json` is
+ * off outside a project as it is in one (#5681).
+ */
+function resolveParallelization(val) {
+    if (typeof val === 'boolean')
+        return val;
+    if (typeof val === 'object' && val !== null && 'enabled' in val)
+        return val['enabled'];
+    return _getConfigDefault('parallelization');
 }
 const CONFIG_DEFAULTS = {
     model_profile: _getConfigDefault('model_profile'),
@@ -361,7 +398,9 @@ function _deepMergeConfig(base, overlay) {
 const _warnedUnknownConfigKeys = new Set();
 // ─── Git utilities ────────────────────────────────────────────────────────────
 const _gitIgnoredCache = new Map();
-function isGitIgnored(cwd, targetPath, env) {
+function isGitIgnored(ctx, targetPath, env) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'isGitIgnored');
+    const cwd = ctx.projectRoot;
     // #2206: strip trailing slashes — `git check-ignore` has a quirk where a
     // CRLF .gitignore with blank lines falsely reports a trailing-slash path
     // (e.g. `.planning/`) as ignored. Normalizing here protects every call site.
@@ -382,6 +421,24 @@ function isGitIgnored(cwd, targetPath, env) {
 // concrete tier, never the adaptive sentinel.
 const RUNTIME_OVERRIDE_TIERS = model_catalog_cjs_1.ADAPTIVE_TIER_VALUES;
 const _warnedConfigKeys = new Set();
+/**
+ * #5231 (ADR-1411): an invalid `git.commit_timeout_ms` falls back to the default at the commit sites,
+ * so the loader says so once per value. Returns true when it wrote; the stored value is never changed.
+ */
+function _warnInvalidCommitTimeout(value, configLabel) {
+    if (value === undefined || (0, git_commit_timeout_cjs_1.isValidCommitTimeoutMs)(value))
+        return false;
+    const key = `${configLabel}::git.commit_timeout_ms::${JSON.stringify(value)}`;
+    if (_warnedConfigKeys.has(key))
+        return false;
+    _warnedConfigKeys.add(key);
+    try {
+        process.stderr.write(`gsd: warning — config key "git.commit_timeout_ms" has invalid value ${JSON.stringify(value)} ` +
+            `(expected an integer from 1 to ${git_commit_timeout_cjs_1.COMMIT_TIMEOUT_MAX_MS}). Commits use the default ${git_commit_timeout_cjs_1.COMMIT_TIMEOUT_DEFAULT_MS} ms. (#5231)\n`);
+    }
+    catch { /* stderr might be closed in some test harnesses */ }
+    return true;
+}
 function _warnUnknownProfileOverrides(parsed, configLabel) {
     if (!parsed || typeof parsed !== 'object')
         return;
@@ -500,6 +557,7 @@ function _resetRuntimeWarningCacheForTests() {
 // re-reads a .gitignore that changed.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- invocation-scope.cjs is an export= CommonJS module
 const invocationScopeMod = require("./invocation-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 invocationScopeMod.registerInvocationReset('config-loader.warnings', _resetRuntimeWarningCacheForTests);
 invocationScopeMod.registerInvocationReset('config-loader.gitIgnoredCache', () => { _gitIgnoredCache.clear(); });
 // ─── #4071: the global defaults layer (the #3532 shadow warning it replaced is gone) ─────
@@ -521,6 +579,48 @@ const _NESTED_ONLY_GLOBAL_KEYS = Object.freeze({
     research_before_questions: { section: 'workflow', field: 'research_before_questions' },
 });
 /**
+ * Every setting a flat key and a nested `<section>.<field>` spelling both name
+ * in `~/.gsd/defaults.json`: each CONFIG_KEY_ALIASES entry whose nested field
+ * sits in another section, and each _NESTED_ONLY_GLOBAL_KEYS entry, a nested
+ * spelling read only from the global defaults (#3894). `parallelization` is not
+ * one: its nested field lives under the flat key itself. The global-defaults
+ * branch and the global layer under a project find a setting's nested twin here,
+ * `config-save-defaults` keeps one spelling of each, and new-project creation
+ * resolves the two its template writes flat (TEMPLATE_FLAT_TWINS) from it (#5681).
+ */
+const NESTED_TWINS = Object.freeze([
+    ...CONFIG_KEY_ALIASES
+        .filter((alias) => alias.section !== alias.key)
+        .map(({ key, section, field }) => ({ key, section, field })),
+    ...Object.entries(_NESTED_ONLY_GLOBAL_KEYS).map(([key, { section, field }]) => ({ key, section, field })),
+]);
+/**
+ * The flat settings a new project's template starts with (config.cts's
+ * TEMPLATE_FLAT_SETTINGS, each at its CONFIG_DEFAULTS value). config.cts builds
+ * TEMPLATE_FLAT_SETTINGS from this list and FLAT_WRITTEN_TWIN_KEYS is derived
+ * from it, so the two do not keep separate lists of the twins (#5681).
+ */
+const TEMPLATE_FLAT_KEYS = Object.freeze(['model_profile', 'commit_docs', 'parallelization', 'search_gitignored']);
+/**
+ * The twins the template writes under their flat key: the TEMPLATE_FLAT_KEYS
+ * settings that have a NESTED_TWINS entry. New-project
+ * creation copies a layer's nested value into that flat key, so their nested
+ * value is read only when it has the setting's default type: copied flat, a
+ * string "false" reads as false to config-get but as true to check-commit.
+ * config.cts derives TEMPLATE_FLAT_TWINS from this list.
+ */
+const FLAT_WRITTEN_TWIN_KEYS = Object.freeze(NESTED_TWINS.map(({ key }) => key).filter((key) => TEMPLATE_FLAT_KEYS.includes(key)));
+/**
+ * A `parallelization` value in ~/.gsd/defaults.json that is neither a boolean nor an object (a
+ * string, a number, an array or null), which the global-defaults branch reads as no setting. The
+ * global layer under a project skips it, and so does the config value resolver's global-defaults
+ * layer, so `config-get parallelization` and `loadConfig` read such a store alike (#5681).
+ */
+function isUnreadGlobalDefault(key, value) {
+    return key === 'parallelization' && value !== undefined
+        && !(0, configuration_cjs_1.isConfigSection)(value) && typeof value !== 'boolean';
+}
+/**
  * #4071: the part of ~/.gsd/defaults.json that sits under a project config, restated in the
  * canonical nested spelling so a flat global key can never outrank a nested project key.
  * `runtime` is left out: the installer stamps it with whichever runtime installed first, which
@@ -539,9 +639,16 @@ function _globalDefaultsLayer(globalDefaults) {
                 layer = _deepMergeConfig(layer, { [key]: globalDefaults[key] });
             continue;
         }
-        const value = _getConfigValue(globalDefaults, key, { section: alias.section, field: alias.field });
+        // A setting with a nested twin is read through _getGlobalTwinValue, as Branch D's globalGet reads it (#5681).
+        const twin = nestedTwinOf(key);
+        const value = twin
+            ? _getGlobalTwinValue(globalDefaults, twin)
+            : _getConfigValue(globalDefaults, key, { section: alias.section, field: alias.field });
         // A null alias value is "not set", as Branch D's `??` reads it.
         if (value === undefined || value === null)
+            continue;
+        // A `parallelization` that is neither a boolean nor an object is no setting, as Branch D reads it (#5681).
+        if (isUnreadGlobalDefault(key, value))
             continue;
         // `parallelization` is a boolean or an object holding `enabled`; the object is already nested.
         const nested = key === 'parallelization' && (0, configuration_cjs_1.isConfigSection)(value)
@@ -570,7 +677,8 @@ function globalDefaultsPath(home = (0, runtime_homes_cjs_1.resolveGsdHome)()) {
  * as `loadConfig` does. An unusable file never throws: it is named in `configError`, and an absent
  * one is silent.
  */
-function readConfigFilesQuiet(cwd, ws) {
+function readConfigFilesQuiet(ctx, ws) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'readConfigFilesQuiet');
     let configError;
     const readConfig = (file) => {
         try {
@@ -587,15 +695,15 @@ function readConfigFilesQuiet(cwd, ws) {
         }
         catch (cause) {
             if (cause.code !== 'ENOENT')
-                configError = { path: file, message: cause.message };
+                configError = { path: file, message: jsonErrorMessage(cause, 'file') };
             return null;
         }
     };
     const activeWs = ws === undefined ? planningWorkspace.resolveEnvWorkstream() : ws?.trim() || null;
-    const root = activeWs ? readConfig(planningWorkspace.rootConfigPath(cwd)) : null;
-    const scoped = readConfig(planningWorkspace.projectConfigPath(cwd, activeWs));
+    const root = activeWs ? readConfig(planningWorkspace.rootConfigPath(ctx)) : null;
+    const scoped = readConfig(planningWorkspace.projectConfigPath(ctx, activeWs));
     const config = scoped ? (root ? _deepMergeConfig(root, scoped) : scoped)
-        : root ? readConfig(planningWorkspace.projectConfigPath(cwd, null)) : null;
+        : root ? readConfig(planningWorkspace.projectConfigPath(ctx, null)) : null;
     return configError ? { config, configError } : { config };
 }
 /**
@@ -613,8 +721,9 @@ function claudeSettingsPath(claudeDir, kind = 'shared') {
  * a reader that must show or combine them takes the order from here and applies its own semantics
  * to each file, so the precedence is named once.
  */
-function claudeSettingsLayers(projectDir, userDir) {
-    const dir = node_path_1.default.join(projectDir, '.claude');
+function claudeSettingsLayers(ctx, userDir) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'claudeSettingsLayers');
+    const dir = node_path_1.default.join(ctx.projectRoot, '.claude');
     const layers = [
         { scope: 'projectLocal', file: claudeSettingsPath(dir, 'local') },
         { scope: 'project', file: claudeSettingsPath(dir) },
@@ -715,16 +824,18 @@ function _applyFederatedValues(obj, values, validKeys) {
  * mutating shared CONFIG_DEFAULTS/module constants.
  */
 // Resolve the federated capability config-schema for a project (ADR-1244 D2).
-// A test override (via _setFederatedRegistryForTests) wins; otherwise, when a
-// project cwd is available, compose the installed overlay for THAT project —
+// A test override (via _setFederatedRegistryForTests) wins; otherwise
+// compose the installed overlay for THAT project —
 // LAZILY (never at module load, so a bare require never scans the filesystem and
 // the result is never cached for the wrong cwd) — falling back to the frozen
-// first-party schema when there is no cwd or the loader is unavailable.
-function _federatedConfigSchema(cwd) {
+// first-party schema when the loader is unavailable.
+function _federatedConfigSchema(ctx) {
+    const cwd = ctx.projectRoot;
     if (_capabilityRegistry !== _capabilityRegistryReal) {
         return _capabilityRegistry.configSchema; // explicit test override
     }
-    if (typeof cwd === 'string' && cwd) {
+    // projectRoot is always a non-empty string for a resolved context; the check keeps an empty root on the first-party schema.
+    if (cwd) {
         try {
             // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
             const loaderMod = require('./capability-loader.cjs');
@@ -738,8 +849,8 @@ function _federatedConfigSchema(cwd) {
     }
     return _capabilityRegistryReal.configSchema;
 }
-function _applyFederatedOverlay(baseConfig, userConfig, cwd) {
-    const _fedRegistrySchema = _federatedConfigSchema(cwd);
+function _applyFederatedOverlay(baseConfig, userConfig, ctx) {
+    const _fedRegistrySchema = _federatedConfigSchema(ctx);
     if (!_fedRegistrySchema || typeof _fedRegistrySchema !== 'object')
         return baseConfig;
     const _fedOverlay = mergeFederatedConfig({
@@ -783,7 +894,7 @@ const CONFIG_REASON = Object.freeze({
     CONFIGURED_EMPTY: 'configured_empty',
     /** A workstream was requested but had no config; fell back to root. */
     WORKSTREAM_FALLBACK: 'workstream_fallback',
-    /** The file exists but is not valid JSON — settings were NOT applied. */
+    /** The file exists but is not valid JSON, or not a JSON object — settings were NOT applied. */
     CONFIG_UNPARSEABLE: 'config_unparseable',
     /** The file exists but could not be read (EACCES/EIO/…) — NOT applied. */
     CONFIG_UNREADABLE: 'config_unreadable',
@@ -822,10 +933,25 @@ function _readConfigFile(filePath) {
     // parse "ok", then throw downstream, and be reported not_configured by the
     // outer catch — a corrupt file indistinguishable from an absent one, which is
     // the exact defect this change closes. Caught by the fast-check property.
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return { kind: 'fault', fault: { reason: CONFIG_REASON.CONFIG_UNPARSEABLE, path: filePath, code: '' } };
+    if (configShapeError(parsed) !== null) {
+        return { kind: 'fault', fault: { reason: CONFIG_REASON.CONFIG_UNPARSEABLE, path: filePath, code: '', notAnObject: true } };
     }
-    return { kind: 'ok', data: parsed };
+    return { kind: 'ok', data: parsed, raw };
+}
+/**
+ * #7517: save migrated legacy keys on a read. Only when the file's lock is free (tried once, never waited on) and the
+ * file still holds `readRaw`, so a write made in between is not replaced. `readRaw` is decoded text, so the file is read
+ * again as a writer reads it: bytes that are not UTF-8 throw there and are not written over. A skipped or failed write
+ * changes nothing.
+ */
+function _writeBackConfig(configPath, readRaw, data) {
+    try {
+        planningWorkspace.tryWithConfigFileLock(configPath, () => {
+            if (readConfigFileForWrite(configPath) === readRaw)
+                (0, shell_command_projection_cjs_1.platformWriteSync)(configPath, JSON.stringify(data, null, 2));
+        });
+    }
+    catch { /* ignore */ }
 }
 /**
  * Dedup set for the unusable-config diagnostic. Keyed on resolved path + errno
@@ -846,7 +972,7 @@ function _warnUnusableConfig(fault, fallback = 'defaults') {
         return;
     _warnedUnusableConfig.add(key);
     const what = fault.reason === CONFIG_REASON.CONFIG_UNPARSEABLE
-        ? 'is not valid JSON'
+        ? (fault.notAnObject ? NOT_A_JSON_OBJECT : 'is not valid JSON')
         : `could not be read (${fault.code})`;
     const instead = fallback === 'root' ? '; using the root config instead'
         : fallback === 'defaults' ? '; using defaults instead'
@@ -883,7 +1009,7 @@ function _warnUnusableConfig(fault, fallback = 'defaults') {
  * cannot dirty the working tree; the ~30 callers that omit it keep persisting, so
  * a legacy config is still migrated exactly once by ordinary use.
  */
-function loadConfigResolvedInternal(cwd, options = {}) {
+function loadConfigResolvedInternal(ctx, options = {}) {
     // Opt-OUT, not opt-in: omitting the option must preserve the historical
     // write-back for every existing caller.
     const persist = options['persist'] !== false;
@@ -903,7 +1029,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
     let cachedSubRepos;
     const getDetectedSubRepos = () => {
         if (cachedSubRepos === undefined)
-            cachedSubRepos = detectSubRepos(cwd);
+            cachedSubRepos = detectSubRepos(ctx);
         return cachedSubRepos.slice();
     };
     // Faults are captured, not thrown: the existing control flow (one broad catch
@@ -929,7 +1055,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
     };
     let rootParsed = null;
     if (ws) {
-        const rootConfigPath = node_path_1.default.join(planningRoot(cwd), 'config.json');
+        const rootConfigPath = node_path_1.default.join(planningRoot(ctx), 'config.json');
         try {
             const rootRead = _readConfigFile(rootConfigPath);
             if (rootRead.kind === 'fault') {
@@ -966,10 +1092,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
                 }
                 rootParsed = rootNormalized;
                 if (persist) {
-                    try {
-                        (0, shell_command_projection_cjs_1.platformWriteSync)(rootConfigPath, JSON.stringify(rootParsed, null, 2));
-                    }
-                    catch { /* ignore */ }
+                    _writeBackConfig(rootConfigPath, rootRead.raw, rootParsed);
                 }
             }
             else {
@@ -980,7 +1103,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             // Root config missing or unparseable — workstream config stands alone
         }
     }
-    const configPath = node_path_1.default.join(planningDir(cwd, ws), 'config.json');
+    const configPath = node_path_1.default.join(planningDir(ctx, ws), 'config.json');
     const defaults = CONFIG_DEFAULTS;
     try {
         const read = _readConfigFile(configPath);
@@ -1037,10 +1160,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             }
         }
         if (configDirty && persist) {
-            try {
-                (0, shell_command_projection_cjs_1.platformWriteSync)(configPath, JSON.stringify(fileData, null, 2));
-            }
-            catch { /* ignore */ }
+            _writeBackConfig(configPath, read.raw, fileData);
         }
         const projectParsed = rootParsed
             ? (_deepMergeConfig(rootParsed, fileData) ?? fileData)
@@ -1053,11 +1173,12 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             ...[...VALID_CONFIG_KEYS].map((k) => k.split('.')[0]),
             ...DYNAMIC_KEY_PATTERNS.map(p => p.topLevel),
             'model_overrides', 'context_window', 'resolve_model_ids', 'claude_md_path', 'effort', 'fast_mode',
-            'depth', 'multiRepo', 'branching_strategy', 'research',
+            'depth', 'multiRepo',
+            ..._ALIAS_KEYS,
         ]);
         let _preWarningFedValidKeys = [];
         try {
-            const _fedRegistrySchemaEarly = _federatedConfigSchema(cwd);
+            const _fedRegistrySchemaEarly = _federatedConfigSchema(ctx);
             if (_fedRegistrySchemaEarly && typeof _fedRegistrySchemaEarly === 'object') {
                 const _earlyOverlay = mergeFederatedConfig({
                     configSchema: _fedRegistrySchemaEarly,
@@ -1105,14 +1226,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             const { section, field } = CONFIG_KEY_ALIASES.find((alias) => alias.key === key);
             return _getConfigValue(parsed, key, { section, field });
         };
-        const parallelization = (() => {
-            const val = getAliased('parallelization');
-            if (typeof val === 'boolean')
-                return val;
-            if (typeof val === 'object' && val !== null && 'enabled' in (val))
-                return val['enabled'];
-            return defaults.parallelization;
-        })();
+        const parallelization = resolveParallelization(getAliased('parallelization'));
         const _baseConfig = {
             model_profile: get('model_profile') ?? defaults.model_profile,
             commit_docs: (() => {
@@ -1121,7 +1235,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
                 const projectExplicit = _getConfigValue(projectParsed, 'commit_docs', { section: 'planning', field: 'commit_docs' });
                 if (projectExplicit !== undefined)
                     return projectExplicit;
-                if (isGitIgnored(cwd, '.planning/'))
+                if (isGitIgnored(ctx, '.planning/'))
                     return false;
                 return getAliased('commit_docs') ?? defaults.commit_docs;
             })(),
@@ -1130,6 +1244,11 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             base_branch: getAliased('base_branch'),
             protected_branches: getNested('git', 'protected_branches'),
             allow_default_branch_commits: getNested('git', 'allow_default_branch_commits'),
+            commit_timeout_ms: (() => {
+                const configured = getNested('git', 'commit_timeout_ms');
+                _warnInvalidCommitTimeout(configured, '.planning/config.json');
+                return configured;
+            })(),
             repo_tagging: resolveRepoTagging(getNested('git', 'repo_tagging')),
             phase_branch_template: getAliased('phase_branch_template') ?? defaults.phase_branch_template,
             milestone_branch_template: getAliased('milestone_branch_template') ?? defaults.milestone_branch_template,
@@ -1194,7 +1313,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
         // ADR-857 phase 3b: federated config overlay
         try {
             if (_preWarningFedValidKeys.length > 0) {
-                const _fedRegistrySchema = _federatedConfigSchema(cwd);
+                const _fedRegistrySchema = _federatedConfigSchema(ctx);
                 if (_fedRegistrySchema && typeof _fedRegistrySchema === 'object') {
                     const _fedOverlay = mergeFederatedConfig({
                         configSchema: _fedRegistrySchema,
@@ -1243,20 +1362,20 @@ function loadConfigResolvedInternal(cwd, options = {}) {
         // `workstream: null` still wins the `hasOwnProperty` check at the top of this
         // function, so spreading cannot let `workstreamContext` reintroduce a workstream.
         if (wsRequested && rootParsed) {
-            const fb = loadConfigResolvedInternal(cwd, { ...options, workstream: null });
+            const fb = loadConfigResolvedInternal(ctx, { ...options, workstream: null });
             return fallback({ config: fb.config, source: 'root', degraded: true });
         }
         // Branch B, C, D, E
-        if (node_fs_1.default.existsSync(planningDir(cwd, ws))) {
+        if (node_fs_1.default.existsSync(planningDir(ctx, ws))) {
             if (rootParsed) {
                 // Branch B: workstream requested but ws config.json absent; root config present.
                 // (Only reached when wsRequested is false — e.g. ws='' with .planning/workstreams//config.json)
-                const fb = loadConfigResolvedInternal(cwd, { ...options, workstream: null });
+                const fb = loadConfigResolvedInternal(ctx, { ...options, workstream: null });
                 return fallback({ config: fb.config, source: 'root', degraded: true });
             }
             // Branch C: .planning/ exists but no config.json and no root config — federated/builtin defaults
             try {
-                return fallback({ config: _applyFederatedOverlay(defaults, {}, cwd), source: 'builtin-defaults', degraded: false });
+                return fallback({ config: _applyFederatedOverlay(defaults, {}, ctx), source: 'builtin-defaults', degraded: false });
             }
             catch {
                 return fallback({ config: defaults, source: 'builtin-defaults', degraded: false });
@@ -1276,28 +1395,33 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             if (globalRead.kind !== 'ok')
                 throw new Error('global defaults absent or unusable');
             const globalDefaults = globalRead.data;
+            // A setting below that is read through `globalGet` is read by its flat
+            // key, then by its nested twin (NESTED_TWINS) when it has one
+            // (_getGlobalTwinValue).
+            // `config-save-defaults` keeps the spelling a save gives
+            // and drops its twin (#5681), so a flat-only read lost a saved
+            // `workflow.research`. #3894 added `research_before_questions`, which was
+            // silently dropped from global defaults, so it was unavailable at user
+            // scope AND inert at project scope on the /gsd-quick path.
+            const globalGet = (key) => {
+                const twin = nestedTwinOf(key);
+                return twin ? _getGlobalTwinValue(globalDefaults, twin) : globalDefaults[key];
+            };
             const _globalBaseCfg = {
                 ...defaults,
-                model_profile: (globalDefaults['model_profile']) ?? defaults.model_profile,
-                commit_docs: (globalDefaults['commit_docs']) ?? defaults.commit_docs,
-                research: (globalDefaults['research']) ?? defaults.research,
-                plan_checker: (globalDefaults['plan_checker']) ?? defaults.plan_checker,
-                verifier: (globalDefaults['verifier']) ?? defaults.verifier,
-                nyquist_validation: (globalDefaults['nyquist_validation']) ?? defaults.nyquist_validation,
-                post_planning_gaps: (globalDefaults['post_planning_gaps'])
-                    ?? globalDefaults['workflow']?.['post_planning_gaps']
-                    ?? defaults.post_planning_gaps,
-                // #3894: same nested-alias shape as post_planning_gaps above — the key
-                // was silently dropped from global defaults, so it was unavailable at
-                // user scope AND inert at project scope on the /gsd-quick path.
-                research_before_questions: (globalDefaults['research_before_questions'])
-                    ?? globalDefaults['workflow']?.['research_before_questions']
-                    ?? defaults.research_before_questions,
-                parallelization: (globalDefaults['parallelization']) ?? defaults.parallelization,
-                text_mode: (globalDefaults['text_mode']) ?? defaults.text_mode,
-                resolve_model_ids: (globalDefaults['resolve_model_ids']) ?? defaults.resolve_model_ids,
-                context_window: (globalDefaults['context_window']) ?? defaults.context_window,
-                subagent_timeout: (globalDefaults['subagent_timeout']) ?? defaults.subagent_timeout,
+                model_profile: globalGet('model_profile') ?? defaults.model_profile,
+                commit_docs: globalGet('commit_docs') ?? defaults.commit_docs,
+                research: globalGet('research') ?? defaults.research,
+                plan_checker: globalGet('plan_checker') ?? defaults.plan_checker,
+                verifier: globalGet('verifier') ?? defaults.verifier,
+                nyquist_validation: globalGet('nyquist_validation') ?? defaults.nyquist_validation,
+                post_planning_gaps: globalGet('post_planning_gaps') ?? defaults.post_planning_gaps,
+                research_before_questions: globalGet('research_before_questions') ?? defaults.research_before_questions,
+                parallelization: resolveParallelization(globalGet('parallelization')),
+                text_mode: globalGet('text_mode') ?? defaults.text_mode,
+                resolve_model_ids: globalGet('resolve_model_ids') ?? defaults.resolve_model_ids,
+                context_window: globalGet('context_window') ?? defaults.context_window,
+                subagent_timeout: globalGet('subagent_timeout') ?? defaults.subagent_timeout,
                 planner_stall_detection_enabled: resolvePlannerStallDetectionEnabled(globalDefaults['planner']?.['stall_detection_enabled']),
                 model_overrides: (globalDefaults['model_overrides']) || null,
                 models: (globalDefaults['models']) || null,
@@ -1321,7 +1445,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
             // Branch D: global-defaults
             let globalConfig;
             try {
-                globalConfig = _applyFederatedOverlay(_globalBaseCfg, globalDefaults, cwd);
+                globalConfig = _applyFederatedOverlay(_globalBaseCfg, globalDefaults, ctx);
             }
             catch {
                 globalConfig = _globalBaseCfg;
@@ -1332,7 +1456,7 @@ function loadConfigResolvedInternal(cwd, options = {}) {
         catch {
             // Branch E: no global defaults
             try {
-                return fallback({ config: _applyFederatedOverlay(defaults, {}, cwd), source: 'builtin-defaults', degraded: false });
+                return fallback({ config: _applyFederatedOverlay(defaults, {}, ctx), source: 'builtin-defaults', degraded: false });
             }
             catch {
                 return fallback({ config: defaults, source: 'builtin-defaults', degraded: false });
@@ -1379,15 +1503,17 @@ function fillRuntimeIdentity(resolved) {
     }
     return resolved;
 }
-function loadConfigResolved(cwd, options = {}) {
-    return fillRuntimeIdentity(loadConfigResolvedInternal(cwd, options));
+function loadConfigResolved(ctx, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'loadConfigResolved');
+    return fillRuntimeIdentity(loadConfigResolvedInternal(ctx, options));
 }
 /**
  * loadConfig — backwards-compatible config loading, now a thin wrapper over loadConfigResolved.
  * Returns the config object only; for provenance metadata use loadConfigResolved.
  */
-function loadConfig(cwd, options = {}) {
-    return loadConfigResolved(cwd, options).config;
+function loadConfig(ctx, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'loadConfig');
+    return loadConfigResolved(ctx, options).config;
 }
 module.exports = {
     BLOCKED_SECTION_PROJECTIONS,
@@ -1397,16 +1523,23 @@ module.exports = {
     CONFIG_REASON,
     CONFIG_MAX_BYTES,
     readConfigFileBounded,
+    _readConfigFile,
+    _warnUnusableConfig,
     _warnedUnusableConfig,
     isGitIgnored,
     CONFIG_DEFAULTS,
     CONFIG_KEY_ALIASES,
+    NESTED_TWINS,
     configKeyAliasFor,
     readResolvedAlias,
     _getConfigDefault,
     _getNestedConfigDefault,
     _getConfigValue,
     _getConfigNested,
+    _getGlobalTwinValue,
+    isUnreadGlobalDefault,
+    TEMPLATE_FLAT_KEYS,
+    FLAT_WRITTEN_TWIN_KEYS,
     resolvePlannerStallDetectionEnabled,
     _deepMergeConfig,
     globalDefaultsPath,
@@ -1420,6 +1553,7 @@ module.exports = {
     _warnedUnknownConfigKeys,
     GLOBAL_DEFAULTS_RESOLUTION_KEYS,
     _warnUnknownProfileOverrides,
+    _warnInvalidCommitTimeout,
     _resetRuntimeWarningCacheForTests,
     _warnedConfigKeys,
     _gitIgnoredCache,
