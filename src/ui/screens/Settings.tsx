@@ -11,6 +11,7 @@ import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { StatsSettingsSection } from '../settings/StatsSettingsSection';
+import { useLeave } from '../hooks/useTrackedHashLocation';
 import { type SettingsData, settingsQuery } from '../settings/settingsData';
 import { insetTop } from '../theme/insets';
 
@@ -28,6 +29,7 @@ function persistedLabel(persisted: boolean | null): string {
  */
 export function Settings() {
   const data = useLiveData(settingsQuery);
+  const leave = useLeave();
   if (data === FAILED) throw new Error('The settings could not be read.');
 
   return (
@@ -35,6 +37,10 @@ export function Settings() {
       <Flex as="header" align="center" justify="space-between">
         <Link
           href="#/"
+          onClick={(event) => {
+            event.preventDefault();
+            leave();
+          }}
           aria-label={settingsCopy.backLabel}
           display="inline-flex"
           alignItems="center"
