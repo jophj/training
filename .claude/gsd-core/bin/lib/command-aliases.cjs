@@ -754,6 +754,11 @@ exports.NON_FAMILY_COMMAND_ALIASES = [
         "mutation": true
     },
     {
+        "canonical": "config-save-defaults",
+        "aliases": [],
+        "mutation": true
+    },
+    {
         "canonical": "config-set",
         "aliases": [],
         "mutation": true

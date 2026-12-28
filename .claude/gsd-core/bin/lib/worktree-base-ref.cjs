@@ -14,6 +14,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.BaseRefUsageError = void 0;
 exports.shortSha = shortSha;
 exports.readBaseRefFromSettings = readBaseRefFromSettings;
 exports.applyWorktreeBaseRef = applyWorktreeBaseRef;
@@ -37,6 +38,21 @@ const dispatch_isolation_cjs_1 = require("./dispatch-isolation.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6031 CJS interop import, as in the sibling config modules
 const valueResolver = require("./config-value-resolver.cjs");
 const { resolveConfigValue } = valueResolver;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cts is CommonJS, named as the other routers name it
+const cliSurface = require("./cli-surface.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: io.cts is CommonJS
+const io = require("./io.cjs");
+/** A call of `base-check` or `set-baseref` that is refused: the CLI answers it as a usage error (exit 2). */
+class BaseRefUsageError extends Error {
+}
+exports.BaseRefUsageError = BaseRefUsageError;
+/** The flags of the verb, read as the registry declares them (#6090). */
+function baseRefFlags(args, verb) {
+    const read = cliSurface.readHandlerFlags(args, `worktree.${verb}`);
+    if ('refusal' in read)
+        throw new BaseRefUsageError(read.refusal);
+    return read.flags;
+}
 // ─── Message constants (verbatim — downstream docs/tests depend on these) ─────
 // The fork side of the comparison is either an inferred ref (`origin/HEAD`,
 // `origin/next`, …) or — when the caller supplies `observedForkBase` — the
@@ -292,14 +308,15 @@ function cmdWorktreeBaseCheck(ctx, args, deps) {
     // (#3659): 'harness-worktree' (default) or 'orchestrator-worktree'. Invalid
     // or missing values after --mode fail closed — a silently defaulted typo
     // would re-open the hole the flag exists to close.
+    // A flag given bare reads as ''.
+    const flags = baseRefFlags(args, 'base-check');
     let isolationMode = 'harness-worktree';
-    const modeIdx = args.indexOf('--mode');
-    if (modeIdx !== -1) {
-        const value = args[modeIdx + 1];
-        if (!(0, dispatch_isolation_cjs_1.isBaseCheckIsolationMode)(value)) {
-            throw new Error(`worktree base-check: --mode must be ${dispatch_isolation_cjs_1.BASE_CHECK_ISOLATION_MODES.join(' or ')}, got ${JSON.stringify(value ?? null)}`);
+    const mode = flags['mode'];
+    if (mode !== null) {
+        if (!(0, dispatch_isolation_cjs_1.isBaseCheckIsolationMode)(mode)) {
+            throw new BaseRefUsageError(`worktree base-check: --mode must be ${dispatch_isolation_cjs_1.BASE_CHECK_ISOLATION_MODES.join(' or ')}, got ${mode ? io.formatDiagnosticToken(mode) : 'null'}`);
         }
-        isolationMode = value;
+        isolationMode = mode;
     }
     // --observed-fork-base <sha> threads a measured fork base through to the
     // evaluation (#4588): what `git rev-parse HEAD` returned inside a worktree
@@ -307,13 +324,12 @@ function cmdWorktreeBaseCheck(ctx, args, deps) {
     // a malformed or missing value throws rather than silently falling back to
     // the inference the flag exists to replace.
     let observedForkBase = null;
-    const observedIdx = args.indexOf('--observed-fork-base');
-    if (observedIdx !== -1) {
-        const value = args[observedIdx + 1];
-        if (typeof value !== 'string' || !FULL_SHA_RE.test(value.trim().toLowerCase())) {
-            throw new Error(`worktree base-check: --observed-fork-base: ${MSG_OBSERVED_FORK_BASE_INVALID}, got ${JSON.stringify(value ?? null)}`);
+    const observed = flags['observed-fork-base'];
+    if (observed !== null) {
+        if (!FULL_SHA_RE.test(observed.trim().toLowerCase())) {
+            throw new BaseRefUsageError(`worktree base-check: --observed-fork-base: ${MSG_OBSERVED_FORK_BASE_INVALID}, got ${observed ? io.formatDiagnosticToken(observed) : 'null'}`);
         }
-        observedForkBase = value.trim().toLowerCase();
+        observedForkBase = observed.trim().toLowerCase();
     }
     const result = evaluateWorktreeBaseDegradeForCwd(cwd, isolationMode, { ...(deps ?? {}), observedForkBase });
     // Default emit goes through fs.writeSync(1, …), NOT process.stdout.write:
@@ -341,8 +357,9 @@ function cmdWorktreeBaseCheck(ctx, args, deps) {
  * If the file contains malformed JSON, throws a clear error rather than
  * silently clobbering the user's file.
  */
-function cmdWorktreeSetBaseRef(ctx, _args, deps) {
+function cmdWorktreeSetBaseRef(ctx, args, deps) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdWorktreeSetBaseRef');
+    baseRefFlags(args, 'set-baseref');
     const file = node_path_1.default.join(ctx.worktreeRoot, '.claude', 'settings.local.json');
     const readFile = deps?.readFile ??
         ((p) => { try {

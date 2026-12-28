@@ -17,12 +17,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.computeUiSafetyGate = computeUiSafetyGate;
 exports.evaluateUiSafetyGate = evaluateUiSafetyGate;
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const gate_evaluation_scope_cjs_1 = require("./gate-evaluation-scope.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const ui_safety_gate_cjs_1 = require("./ui-safety-gate.cjs");
 const ui_frontend_evidence_cjs_1 = require("./ui-frontend-evidence.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const UI_FILE_EXTENSIONS_RE = /\.(tsx|jsx|css|scss|sass|less|vue|svelte|html)$/i;
 const UI_PATH_PATTERNS_RE = /\/(components|pages|views|screens|layouts|ui|frontend)\//i;
 /**
@@ -39,25 +41,27 @@ const UI_PATH_PATTERNS_RE = /\/(components|pages|views|screens|layouts|ui|fronte
  *
  * `block = frontend && hasUiFiles && hasFrontendEvidence && !hasUiSpec`.
  */
-function computeUiSafetyGate(projectDir, phase) {
+function computeUiSafetyGate(ctx, phase) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'computeUiSafetyGate');
+    const projectDir = ctx.projectRoot;
     // (a) phase section text (same two-pass lookup as computeUiPlanGate)
-    const { phaseSection, phaseLookupFailed, readError: roadmapReadError } = (0, gate_phase_context_cjs_1.lookupRoadmapPhase)(projectDir, phase);
+    const { phaseSection, phaseLookupFailed, readError: roadmapReadError } = (0, gate_phase_context_cjs_1.lookupRoadmapPhase)(ctx, phase);
     // (b) frontend detection — reuse the existing helper; no reimplementation
     const presenceResult = (0, ui_safety_gate_cjs_1.checkUiPresence)(phaseSection);
     const frontend = presenceResult.hasUI;
     // (c) any UI files in the phase's own commits? (deleted paths count: a removed component is a UI change)
-    const scope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(projectDir, { kind: 'phase', phase });
+    const scope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(ctx, { kind: 'phase', phase });
     const hasUiFiles = scope.changedFiles.some((f) => f.trim() && (UI_FILE_EXTENSIONS_RE.test(f) || UI_PATH_PATTERNS_RE.test(f)));
     // (c') #5646 — static structural corroboration, the same evidence `computeUiPlanGate` requires (#3312):
     // `hasUiFiles` is a weak signal (an `.html` fixture, or any file under a `ui/` directory in any
     // language), so on its own it halted projects with no frontend that the plan gate had cleared. Only
     // probed when it could change the answer. `unreadable` (#5170) is a manifest or tree the probe could
     // not look at: absence of evidence is then not established, and the verdict says so (below).
-    const frontendEvidence = frontend && hasUiFiles ? (0, ui_frontend_evidence_cjs_1.readStaticFrontendEvidence)(projectDir) : (0, gate_evidence_cjs_1.evidenceNone)();
+    const frontendEvidence = frontend && hasUiFiles ? (0, ui_frontend_evidence_cjs_1.readStaticFrontendEvidence)(ctx) : (0, gate_evidence_cjs_1.evidenceNone)();
     const hasFrontendEvidence = frontendEvidence.kind === 'found';
     // (d) phase directory and *-UI-SPEC.md
     // `none` is "no spec"; `unreadable` is "could not look" (#5170) and is carried to the verdict.
-    const uiSpec = (0, gate_phase_context_cjs_1.locateUiSpec)(projectDir, phase);
+    const uiSpec = (0, gate_phase_context_cjs_1.locateUiSpec)(ctx, phase);
     const hasUiSpec = uiSpec.kind === 'found';
     // Unreadable frontend evidence only matters when it could flip the verdict: with a UI-SPEC present the
     // gate does not block whatever the tree holds.
@@ -84,11 +88,16 @@ function computeUiSafetyGate(projectDir, phase) {
     return result;
 }
 function evaluateUiSafetyGate(input) {
-    const phase = input.args[0] || '';
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateUiSafetyGate');
+    const ctx = input.ctx;
+    const read = (0, gate_args_cjs_1.readGateArgs)('ui-safety-gate', input.args);
+    if ('failure' in read)
+        return read;
+    const phase = read.words[0] ?? '';
     if (!phase) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'ui-safety-gate requires a phase argument: check ui-safety-gate <phase>');
     }
-    const result = computeUiSafetyGate(input.projectDir, phase);
+    const result = computeUiSafetyGate(ctx, phase);
     // A scope the resolver could not read, or a ROADMAP / phase directory that could not be read, is
     // "could not look", never a pass (ADR-5057 §4): the outcome is `unreadable` and the exit status
     // follows it. `block` is the gate's own policy and is unchanged.

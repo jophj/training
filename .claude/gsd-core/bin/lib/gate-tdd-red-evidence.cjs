@@ -39,6 +39,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const security_cjs_1 = require("./security.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const tdd_red_evidence_cjs_1 = require("./tdd-red-evidence.cjs");
 /** Parse the persisted record. A parse failure is typed evidence (never a swallowed `null`). */
@@ -54,21 +55,28 @@ function parseRecordEvidence(text, span) {
  * The linked worktree the process runs in, when `projectDir` is not already it. Absent outside a
  * linked worktree (then only `projectDir` contains the record).
  */
-function currentLinkedWorktree(projectDir) {
-    const ctx = (0, project_context_cjs_1.resolveProjectContext)(process.cwd());
-    return ctx.isLinkedWorktree && node_path_1.default.resolve(ctx.worktreeRoot) !== node_path_1.default.resolve(projectDir) ? ctx.worktreeRoot : null;
+function currentLinkedWorktree(projectCtx) {
+    const projectDir = projectCtx.projectRoot;
+    const processCtx = (0, project_context_cjs_1.resolveProjectContext)(process.cwd());
+    return processCtx.isLinkedWorktree && node_path_1.default.resolve(processCtx.worktreeRoot) !== node_path_1.default.resolve(projectDir) ? processCtx.worktreeRoot : null;
 }
 function evaluateTddRedEvidence(input) {
-    const recordPath = typeof input.args[0] === 'string' ? input.args[0] : '';
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateTddRedEvidence');
+    const ctx = input.ctx;
+    const projectDir = ctx.projectRoot;
+    const argv = (0, gate_args_cjs_1.readGateArgs)('tdd-red-evidence', input.args);
+    if ('failure' in argv)
+        return argv;
+    const recordPath = argv.words[0] ?? '';
     if (!recordPath) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'tdd-red-evidence requires a record path: check tdd-red-evidence <record.json>');
     }
     const resolved = node_path_1.default.resolve(recordPath);
     // Containment BEFORE the read (the read follows symlinks, so it is decided on the resolved
     // target). Only the verdict of the predicate is used; the echoed path stays `resolved`.
-    const worktreeDir = input.worktreeDir === undefined ? currentLinkedWorktree(input.projectDir) : input.worktreeDir;
+    const worktreeDir = input.worktreeDir === undefined ? currentLinkedWorktree(ctx) : input.worktreeDir;
     const inside = (root) => (0, security_cjs_1.tryWithinRoot)(resolved, root, security_cjs_1.PathAcceptance.AbsoluteInsideRoot) !== null;
-    if (!inside(input.projectDir) && !(worktreeDir !== null && inside(worktreeDir))) {
+    if (!inside(projectDir) && !(worktreeDir !== null && inside(worktreeDir))) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.USAGE, `path escapes its allowed directory: ${recordPath}`);
     }
     const read = (0, gate_evidence_cjs_1.readTextEvidence)(resolved);

@@ -32,7 +32,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 const { ERROR_REASON } = io;
 // ─── Implementation ───────────────────────────────────────────────────────────
 const PLANNING_SUBCOMMANDS = ['inspect'];
-function routePlanningCommand({ args, cwd, raw, error, _planningInspect }) {
+function routePlanningCommand({ args, ctx, raw, error, _planningInspect }) {
     const mod = _planningInspect ?? planningInspect;
     routeCjsCommandFamily({
         args,
@@ -50,7 +50,7 @@ function routePlanningCommand({ args, cwd, raw, error, _planningInspect }) {
                         'Usage: gsd-tools query planning inspect', ERROR_REASON.USAGE);
                     return;
                 }
-                mod.cmdPlanningInspect(cwd, raw);
+                mod.cmdPlanningInspect(ctx, raw);
             },
         },
     });

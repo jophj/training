@@ -54,6 +54,8 @@ const session_store_cjs_1 = require("./session-store.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
 const { output } = ioMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cjs is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
 const { planningPaths, resolvePhaseIdConvention } = planningWorkspace;
@@ -68,7 +70,7 @@ const roadmapParser = require("./roadmap-parser.cjs");
 const { extractCurrentMilestone, scanMilestonePhaseIds } = roadmapParser;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const stateDocument = require("./state-document.cjs");
-const { stateFieldValue } = stateDocument;
+const { stateFieldValue, normalizeStateStatus, statusKey, readProgressPercent } = stateDocument;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseId = require("./phase-id.cjs");
 const { comparePhaseNum, extractPhaseToken, customPhaseQuery, customDirectoryOwner, parsePhaseFromProse, stripProjectCodePrefix } = phaseId;
@@ -77,13 +79,14 @@ const stateMod = require("./state.cjs");
 const { readStateHeadFreshness } = stateMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseLocatorMod = require("./phase-locator.cjs");
-const { phaseDirectoryOptions, resolvePhaseDirectoryLookup, matchPhaseDirsForLookup } = phaseLocatorMod;
+const { phaseDirectoryOptions, resolvePhaseDirectoryLookup, lookupPhaseInDir } = phaseLocatorMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const unusableInput = require("./unusable-input.cjs");
 const { warnUnusableInput, UNUSABLE_REASON } = unusableInput;
 // #5118: the verification-status owner's frontmatter-only report check.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const verificationMod = require("./verification.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { findVerificationStatusError } = verificationMod;
 // ─── Constants ────────────────────────────────────────────────────────────────
 /**
@@ -218,7 +221,8 @@ function parseActivityTimestamp(raw) {
     return Number.isNaN(direct) ? null : direct;
 }
 /** Read-only git signals. Any git error is swallowed → "no git signal". */
-function readGitSignals(cwd) {
+function readGitSignals(ctx) {
+    const cwd = ctx.projectRoot;
     const run = (args) => {
         try {
             return (0, node_child_process_1.execFileSync)('git', args, {
@@ -267,50 +271,50 @@ function phaseTokenFromState(raw, context) {
  * blocked, failed, or fail. Scoped to STATE.md's current phase so a leftover or
  * newer phase tree cannot skew routing. Returns true only on a clear positive signal.
  */
-function detectVerifyFailed(cwd, currentPhaseRaw) {
-    const phasesDir = node_path_1.default.join(planningPaths(cwd).phases);
+function detectVerifyFailed(ctx, currentPhaseRaw) {
+    const phasesDir = node_path_1.default.join(planningPaths(ctx).phases);
     // #4304: both the directory admission scan and the later selector must read
     // the same current-checkout grammar. Bracket is the only opt-in widening.
-    const convention = resolvePhaseIdConvention(cwd) === 'bracket' ? 'bracket' : undefined;
-    const directoryContext = phaseDirectoryOptions(cwd);
-    let entries = [];
-    try {
-        entries = node_fs_1.default.readdirSync(phasesDir)
-            .map((name) => {
-            const custom = customPhaseQuery(name, directoryContext);
-            const parts = custom && customDirectoryOwner(name, custom);
-            return { name, phaseToken: parts ? parts.id : phaseTokenFromDirName(name, convention) };
-        })
-            .filter((entry) => entry.phaseToken !== null)
-            .sort((a, b) => comparePhaseNum(a.phaseToken, b.phaseToken, directoryContext) || a.name.localeCompare(b.name))
-            .map((entry) => entry.name);
-    }
-    catch {
+    const convention = resolvePhaseIdConvention(ctx) === 'bracket' ? 'bracket' : undefined;
+    const directoryContext = phaseDirectoryOptions(ctx);
+    const { candidates: phaseEntries } = lookupPhaseInDir(phasesDir, null, {
+        directoryContext,
+        // Every entry with a phase token, files included, in token then name order.
+        candidates: (listed) => {
+            try {
+                return listed
+                    .map(({ name }) => {
+                    const custom = customPhaseQuery(name, directoryContext);
+                    const parts = custom && customDirectoryOwner(name, custom);
+                    return { name, phaseToken: parts ? parts.id : phaseTokenFromDirName(name, convention) };
+                })
+                    .filter((entry) => entry.phaseToken !== null)
+                    .sort((a, b) => comparePhaseNum(a.phaseToken, b.phaseToken, directoryContext) || a.name.localeCompare(b.name))
+                    .map((entry) => entry.name);
+            }
+            catch {
+                return [];
+            }
+        },
+    });
+    if (phaseEntries.length === 0)
         return false;
-    }
-    if (entries.length === 0)
-        return false;
+    // The phase lookup is resolved only now: under bracket it loads the config,
+    // which may rewrite config.json.
     const phaseToken = phaseTokenFromState(currentPhaseRaw, directoryContext);
     let targetDir;
     if (phaseToken) {
-        const lookup = resolvePhaseDirectoryLookup(cwd, phaseToken, undefined, directoryContext);
-        // #2528: the fourth directory-resolution site, and the one where a miss is
-        // silent — a phase whose directory cannot be found reports "not failed",
-        // which reads identically to a healthy phase. It must therefore apply the
-        // same canonical selection as the locator and the two command scans, or a
-        // dir like `05-80-20-cleanup` (phase 5 named "80/20 Cleanup") never
-        // surfaces its own failed verification. `entries` is already sorted, and
-        // `matchPhaseDirs` filters without reordering, so taking the first match
-        // preserves the previous `.find()` selection exactly.
-        const { matches } = matchPhaseDirsForLookup(entries, lookup, undefined, directoryContext);
-        targetDir = matches[0];
-        if (!targetDir)
-            return false;
+        const lookup = resolvePhaseDirectoryLookup(ctx, phaseToken, undefined, directoryContext);
+        // #2528: a miss here reads as "not failed", so this uses the shared phase
+        // match, or `05-80-20-cleanup` never surfaces its own failed verification.
+        targetDir = lookupPhaseInDir(phasesDir, lookup, { directoryContext, candidates: phaseEntries }).matches[0];
     }
     else {
-        // No current phase in state — fall back to the highest-numbered phase dir.
-        targetDir = entries[entries.length - 1];
+        // No current phase in state: the highest-numbered phase dir.
+        targetDir = phaseEntries[phaseEntries.length - 1];
     }
+    if (!targetDir)
+        return false;
     const latestDir = node_path_1.default.join(phasesDir, targetDir);
     let files = [];
     try {
@@ -360,12 +364,14 @@ function readStateFile(statePath) {
     const body = block ? block.rest.replace(/^\s+/, '') : content;
     return { fm, body };
 }
-/** Collect the full signal set from disk for `cwd`. Exported for unit tests. */
-function detectSignals(cwd, now = Date.now) {
-    const paths = planningPaths(cwd);
+/** Collect the full signal set from disk for the context's project root. Exported for unit tests. */
+function detectSignals(ctx, now = Date.now) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'detectSignals');
+    const cwd = ctx.projectRoot;
+    const paths = planningPaths(ctx);
     const hasPlanning = node_fs_1.default.existsSync(paths.planning);
     const hasRoadmap = node_fs_1.default.existsSync(paths.roadmap);
-    const git = readGitSignals(cwd);
+    const git = readGitSignals(ctx);
     // #6431: `/gsd-pause-work` never writes `paused_at`; what it writes is a handoff file in the ROOT `.planning/` (whatever scope
     // the human-readable `.continue-here.md` lands in, and under a workstream too), and `/gsd-resume-work` consumes it. A handoff
     // IS the recorded pause, so it classifies as paused alongside the STATE.md field, and a resume routes forward again.
@@ -430,8 +436,10 @@ function detectSignals(cwd, now = Date.now) {
     const progressFm = typeof fm.progress === 'object' ? fm.progress : null;
     const totalPhasesRaw = fmScalarKey(progressFm, 'total_phases') ??
         stateFieldValue(fm, body, 'total_phases', 'Total Phases').value;
-    const progressRaw = fmScalarKey(progressFm, 'percent') ??
-        stateFieldValue(fm, body, 'progress', 'Progress').value;
+    // #7455: a progress block without `percent` withholds it, so the body line is not read.
+    const progressRaw = progressFm
+        ? fmScalarKey(progressFm, 'percent')
+        : stateFieldValue(fm, body, 'progress', 'Progress').value;
     // Blockers list: `- <text>` items under a `## Blockers` heading.
     const blockers = [];
     const blockersSection = (0, markdown_sectionizer_cjs_1.collectSection)(body, (h) => h.level === 2 && h.text.trim().toLowerCase() === 'blockers', { levelBounded: true });
@@ -458,7 +466,7 @@ function detectSignals(cwd, now = Date.now) {
     // Verify-failed may be signalled either by STATE.md status or by a failed
     // STATUS: marker on the current phase's summary/verify artifact.
     const verifyFailed = /\bverify-fail(ed)?|verification-fail|uat-fail\b/i.test(statusRaw || '') ||
-        detectVerifyFailed(cwd, currentPhaseRaw);
+        detectVerifyFailed(ctx, currentPhaseRaw);
     // #2427: derive global phase counts from ROADMAP.md's Progress table. These
     // are preferred over STATE.md's cached milestone-scoped `total_phases` (which
     // goes stale when phases are appended after a milestone switch) for the
@@ -470,13 +478,13 @@ function detectSignals(cwd, now = Date.now) {
     if (hasRoadmap) {
         try {
             const roadmapContent = node_fs_1.default.readFileSync(paths.roadmap, 'utf8');
-            const derived = deriveProgressFromRoadmap(roadmapContent);
+            const derived = deriveProgressFromRoadmap(roadmapContent, null, resolvePhaseIdConvention(ctx));
             roadmapTotalPhases = derived.totalPhases;
             roadmapCompletedPhases = derived.completedPhases;
             // #5228: the ordered phase list of the current milestone, from the same
             // scan the milestone-scoped commands use.
             milestonePhases = [
-                ...scanMilestonePhaseIds(extractCurrentMilestone(roadmapContent, cwd), resolvePhaseIdConvention(cwd)),
+                ...scanMilestonePhaseIds(extractCurrentMilestone(roadmapContent, ctx), resolvePhaseIdConvention(ctx)),
             ].sort(comparePhaseNum);
         }
         catch {
@@ -487,12 +495,12 @@ function detectSignals(cwd, now = Date.now) {
     // readStateHeadFreshness so the tri-state and the hash fence stay identical
     // to validate.health's W024 — one derivation, two surfaces.
     const stateHeadRaw = stateFieldValue(fm, body, 'state_head', 'State Head').value;
-    const freshness = readStateHeadFreshness(cwd, stateHeadRaw);
+    const freshness = readStateHeadFreshness(ctx, stateHeadRaw);
     return {
         current_phase: phaseTokenFromState(currentPhaseRaw),
         total_phases: parseIntOrNull(totalPhasesRaw),
         status: (statusRaw || '').toLowerCase(),
-        progress: parseIntOrNull(progressRaw),
+        progress: readProgressPercent(progressRaw),
         has_planning: hasPlanning,
         has_roadmap: hasRoadmap,
         git_dirty: git.dirty,
@@ -510,6 +518,7 @@ function detectSignals(cwd, now = Date.now) {
     };
 }
 // ─── Situation classification ─────────────────────────────────────────────────
+const BARE_DONE_KEY = statusKey('done');
 /**
  * True when the workflow has fully completed all phases.
  *
@@ -517,7 +526,9 @@ function detectSignals(cwd, now = Date.now) {
  * authoritative, never stale) when available, with a legacy fallback to
  * STATE.md's cached `total_phases` when the roadmap has no parseable Progress
  * table (e.g. a fresh project or a non-standard roadmap layout). The status
- * regex was tightened to require milestone-level completion language
+ * is read two ways: through the shared status vocabulary (`normalizeStateStatus`
+ * → `completed`, bare `done` excluded, #6176), then through a legacy regex that
+ * was tightened to require milestone-level completion language
  * (`milestone complete` / `all phases complete` / `complete(d)`) and no longer
  * matches per-phase messages like "Phase X shipped — PR #N" that falsely
  * satisfied the pre-fix alternation (`\bcomplete(d)?|done|shipped\b`).
@@ -552,6 +563,12 @@ function isComplete(s) {
                 return false;
         }
     }
+    // #6176: terminal statuses come from the shared vocabulary, so a value added
+    // there (ADR-2207's `Awaiting next milestone`) cannot fall through to
+    // `unknown` here again. Bare `done` stays excluded (see below), compared on
+    // the vocabulary's own key so case and spacing cannot slip past it.
+    if (normalizeStateStatus(s.status, null) === 'completed' && statusKey(s.status) !== BARE_DONE_KEY)
+        return true;
     // Status regex: require milestone-level completion language. The pre-fix
     // regex matched any "shipped" / "done" substring (per-phase language).
     // Tightened to match:
@@ -567,6 +584,10 @@ function isComplete(s) {
     // milestone-completion signal. Mirrors workstream-inventory-builder.cts's
     // terminal pattern \bmilestone\s+complete\b.
     return /\b(milestone\s+complete|all\s+phases\s+complete|complete(d)?)\b/i.test(s.status);
+}
+/** #7130: the status reads as the `planned` token, `Ready to execute` included. A missing status does not. */
+function isPlanned(s) {
+    return normalizeStateStatus(s.status, null) === 'planned';
 }
 /** Idle-stranded: clean tree, committed work not shipped, optionally stale. */
 function isIdleStranded(s) {
@@ -595,6 +616,9 @@ function classify(s) {
         return 'needs-first-phase';
     if (isComplete(s))
         return 'complete';
+    // #7130: the `planned` token is a phase that has its plans, so its next step is to execute them.
+    if (isPlanned(s))
+        return 'executing';
     if (/\bplanning|planned\b/i.test(s.status))
         return 'planning';
     if (/\bexecut(e|ing)|active|in.progress|building\b/i.test(s.status))
@@ -621,7 +645,9 @@ function actionsFor(situation, s, runtime = 'claude') {
     // #4859: commands are printed verbatim, so name them the way this runtime registers them.
     const cmd = (name) => (0, runtime_slash_cjs_1.formatGsdSlash)(name, runtime);
     const phaseN = s.current_phase ?? '';
-    const execLabel = phaseN === '' ? 'Continue executing' : `Continue executing phase ${phaseN}`;
+    // #7130: a `planned` phase takes the execute route, but nothing in it is being continued.
+    const execVerb = isPlanned(s) ? 'Execute' : 'Continue executing';
+    const execLabel = phaseN === '' ? execVerb : `${execVerb} phase ${phaseN}`;
     switch (situation) {
         case 'no-project':
             return [
@@ -748,7 +774,7 @@ function buildSummary(situation, s) {
         case 'planning':
             return `${phaseSummary(s)} — needs a plan`;
         case 'executing':
-            return progressLine('executing', s);
+            return progressLine(isPlanned(s) ? 'planned' : 'executing', s);
         case 'verify-pending':
             return progressLine('ready to verify', s);
         case 'idle-stranded':
@@ -779,8 +805,10 @@ function progressLine(tail, s) {
  * writes. Exported for direct unit testing and reuse. The clock seam drives
  * staleness detection inside detectSignals.
  */
-function classifyProject(cwd, now = Date.now) {
-    const signals = detectSignals(cwd, now);
+function classifyProject(ctx, now = Date.now) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'classifyProject');
+    const cwd = ctx.projectRoot;
+    const signals = detectSignals(ctx, now);
     const situation = classify(signals);
     const actions = actionsFor(situation, signals, (0, runtime_slash_cjs_1.resolveRuntime)(cwd));
     const recommended = actions.find((a) => a.recommended)?.id ?? 'progress';
@@ -793,9 +821,11 @@ function classifyProject(cwd, now = Date.now) {
  * (returns `no-project`); other internal failures surface a typed error via
  * `output()` so the workflow can fall back to `/gsd:progress`.
  */
-function runSmartEntry(cwd, args, raw) {
-    const json = args.includes('--json');
-    const result = classifyProject(cwd);
+function runSmartEntry(ctx, args, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'runSmartEntry');
+    const cwd = ctx.projectRoot;
+    const json = cliSurface.readVerbArgs(args, 'smart-entry', ioMod.error, 1).flags.json;
+    const result = classifyProject(ctx);
     if (json) {
         output(result, raw, undefined);
         return;

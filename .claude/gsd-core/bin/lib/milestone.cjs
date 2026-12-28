@@ -15,6 +15,8 @@ const node_path_1 = __importDefault(require("node:path"));
 const planningWorkspace = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 const frontmatterMod = require("./frontmatter.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-document.cjs is an export= CommonJS module
+const planDocumentMod = require("./plan-document.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- state.cjs is an export= CommonJS module
 const stateMod = require("./state.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
@@ -54,6 +56,9 @@ const { extractOneLinerFromBody, countMatchedSummaries } = coreUtilsMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-scan.cjs is an export= CommonJS module
 const planScanMod = require("./plan-scan.cjs");
 const { scanPhasePlans } = planScanMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-dependency-graph.cjs is an export= CommonJS module (#7319)
+const planDependencyGraphMod = require("./plan-dependency-graph.cjs");
+const { isSummaryFileBlocked, isSummaryFileHalted } = planDependencyGraphMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-locator.cjs is an export= CommonJS module
 const phaseLocatorMod = require("./phase-locator.cjs");
 const { phaseDirectoryOptions, listMilestonePhaseDirs, resolvePhaseDirectoryLookup, matchPhaseDirsForLookup } = phaseLocatorMod;
@@ -76,7 +81,6 @@ const { syncAndPreserveStateMd, withStateLock, readModifyWriteStateMd, assertVer
 const ARCHIVE_VERSION_LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdRequirementsMarkComplete');
-    const cwd = ctx.projectRoot;
     if (!reqIdsRaw || reqIdsRaw.length === 0) {
         error('requirement IDs required. Usage: requirements mark-complete REQ-01,REQ-02 or REQ-01 REQ-02');
     }
@@ -90,7 +94,7 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
     if (reqIds.length === 0) {
         error('no valid requirement IDs found');
     }
-    const reqPath = planningPaths(cwd).requirements;
+    const reqPath = planningPaths(ctx).requirements;
     if (!node_fs_1.default.existsSync(reqPath)) {
         output({ updated: false, reason: 'REQUIREMENTS.md not found', ids: reqIds }, raw, 'no requirements file');
         return;
@@ -99,19 +103,30 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
     const updated = [];
     const alreadyComplete = [];
     const notFound = [];
+    // #6651: IDs whose traceability row EXISTS but whose Status word mark-complete
+    // will not advance (e.g. `Blocked`, `Deferred`). Reported with the Status cell
+    // as written so a tracked-but-refused requirement is not mistaken for an absent
+    // one in `not_found`.
+    const statusRefused = [];
     // #2140: IDs reconciled on the checkbox surface only — a traceability table
     // exists but has no row for the ID. Without this bucket the payload for a
     // partial reconcile is byte-identical to a full one, and audit-milestone (which
     // reads the table) still sees Pending while the CLI reported success.
     const tableUnmatched = [];
-    // A traceability table is present if the file has a requirement-ID column
-    // header: "Requirement", "Requirement ID", or "REQ-ID" (#2769/#2203) — kept
-    // in sync with the positional first-cell rowMatch/hasRow below so a
-    // REQ-ID-headed table (the real-world format) participates in the
-    // write-set and the #2140 drift check below, not just the "Requirement"
-    // case. A REQUIREMENTS.md with no such table is legitimate (mid-roadmap),
-    // so a missing row only counts as drift when a table actually exists.
-    const hasTable = /^\|\s*(?:Requirement(?:\s*ID)?|REQ[-\s]?ID)\s*\|/im.test(reqContent);
+    // A traceability table is present if `hasRequirementTable` binds one: the same
+    // heading scope and table binding the row write/probe use (#2769/#2203,
+    // #6651) — candidates are ranked: tables with a specific requirement-ID
+    // header ("Requirement", "Requirement ID", "REQ-ID", any position), then
+    // those with a generic "ID" / "Req" header, then (under `## Traceability`
+    // only) any Status table; without the heading a bare "ID" also needs a Status
+    // column. Each ID binds the FIRST ranked table, admitted by `rowAdmission`, whose ID column holds it, so a
+    // REQ-ID-headed table participates in the write-set and the #2140 drift check
+    // below, an "ID"/"Req"-headed decisions or risk table does not outrank the
+    // real table for an ID the real table holds, and a Status-less catalog above
+    // the table that holds the row does not block the write. A REQUIREMENTS.md
+    // with no such table is legitimate (mid-roadmap), so a missing row only
+    // counts as drift when a table actually exists.
+    const hasTable = (0, markdown_table_cjs_1.hasRequirementTable)(reqContent);
     // ADR-2143 §6 per-surface write-set, tracked PER requirement ID: a
     // multi-ID batch must not OR one ID's surface outcome into another's —
     // that is the exact #2140 class one level up (an ID whose traceability
@@ -119,7 +134,9 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
     // different ID in the same invocation that fully reconciled). Reported
     // additively as `write_set` below — it does not change the existing
     // marked_complete/already_complete/not_found/table_unmatched/updated
-    // computation, which stays byte-for-behaviour identical (#2140's tactical
+    // computation, which stays identical except for #6651: an ID whose
+    // traceability row exists but whose Status word refuses the write is
+    // reported in status_refused instead of not_found (#2140's tactical
     // fix already surfaces the checkbox-only-partial-write case via
     // table_unmatched; this only adds the structured ADR-2143 shape on top).
     const writeSet = [];
@@ -140,12 +157,17 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
             reqContent = afterCheckbox;
         // Surface 2 — the traceability row: | <REQ-ID> | Phase N | Pending | → ... Complete |
         // via the markdown-table seam (ADR-2143 §7) — supersedes the prior ordinal
-        // regex. Match the row by its FIRST cell's value (the requirement-ID column)
-        // regardless of that column's HEADER name — real tables head it `REQ-ID`,
-        // others `Requirement` (#2769/#2203); this mirrors the prior regex's first-cell
-        // `\|\s*<id>\s*\|` anchor. Object.values(row) is in header order so [0] is the
-        // first column. Case-insensitive (mirrors the prior regex's 'i' flag).
-        const rowMatch = (row) => (Object.values(row)[0] ?? '').trim().toLowerCase() === reqId.toLowerCase();
+        // regex. Match the row by the value of the requirement-ID column
+        // (#2769/#2203, #6651). `updateTraceabilityCell` hands the matcher each row
+        // plus the candidate ID cell as its third argument (the column whose header names an ID, wherever it
+        // sits; when no header does, inside the Traceability section, the column
+        // whose cells score highest as requirement IDs, the first column on a tie), never by key position. A table whose
+        // only ID headers are a bare `Requirement` / `Req` is offered once per
+        // candidate cell: primary first, then each ID-shaped alternate (column 0 /
+        // a bare `Requirement` or `Req` column), and a row matches by any of them.
+        // Case-insensitive (mirrors the prior regex's 'i' flag); emphasis/code marks
+        // around the ID cell (`**REQ-02**`) are ignored, as in the ID-column pick.
+        const rowMatch = (_row, _index, idCell) => (0, markdown_table_cjs_1.requirementIdMatches)(idCell, reqId);
         // Ragged-tolerant (#2245 Blocker 2): drive the write purely off
         // updateTableCell's own tolerant row scan — a DIFFERENT requirement's row
         // elsewhere in the same table having a mismatched cell count must never
@@ -168,6 +190,17 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
         if (tableUpdate.ok) {
             reqContent = tableUpdate.value;
         }
+        else if (tableUpdate.reason === markdown_table_cjs_1.AMBIGUOUS_REQUIREMENT_ROW) {
+            // #6651: the ID matches more than one row of a table whose first column competes with its
+            // requirement-ID column, so no row is provably this requirement's: nothing is written, the
+            // checkbox is not flipped, and the requirement is reported refused with `reason` set.
+            reqContent = beforeCheckbox;
+            writeSet.push({ requirement: reqId, surface: 'checkbox', applied: false });
+            if (hasTable)
+                writeSet.push({ requirement: reqId, surface: 'traceability', applied: false });
+            statusRefused.push({ requirement: reqId, status: '', reason: markdown_table_cjs_1.AMBIGUOUS_REQUIREMENT_ROW });
+            continue;
+        }
         // #2788 defect 2: if a row EXISTS for this ID but its Status write was
         // rejected (e.g. the row reads `Blocked`, which mark-complete does not
         // accept), roll the checkbox back so the checkbox and the row cannot
@@ -189,9 +222,9 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
             writeSet.push({ requirement: reqId, surface: 'traceability', applied: tableHit });
         }
         // Coverage of the traceability surface for this ID (computed after any flip).
-        // hasRow keys on the ID's FIRST cell (the requirement-ID column, by position —
-        // see rowMatch above) so a bare mention of the ID in a non-traceability table
-        // does not masquerade as a real row.
+        // hasRow keys on the ID's cell in the requirement-ID column (see rowMatch
+        // above) so a bare mention of the ID in a non-traceability table does not
+        // masquerade as a real row.
         // Ragged-tolerant (#2245 Blocker 2): same reasoning as the write above — a
         // sibling row's raggedness must not blind this classification to a row
         // that genuinely exists. Probe via a no-op updateTableCell write (its own
@@ -210,28 +243,46 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
         // no table at all) the checkbox flip is a legitimate partial reconcile / the
         // sole completion surface, so the #2140 OR semantics are preserved.
         const rowExists = hasTable && hasRow;
+        // A row present in a table with no Status column (#5844): the Status write is
+        // impossible there, so a checked checkbox is the whole reconciliation. #6651:
+        // `hasRow` binds the first ranked table WITH a Status column that holds the
+        // ID, and `traceabilityRowExists` reads the same ranking, so this is true
+        // only when no Status table holds the row (a refused `Blocked` row is
+        // `hasRow`, never `rowWithoutStatus`).
+        const rowWithoutStatus = hasTable && !hasRow && (0, markdown_table_cjs_1.traceabilityRowExists)(reqContent, reqId);
         const idUpdated = rowExists ? tableHit : (checkboxHit || tableHit);
         if (idUpdated) {
             updated.push(reqId);
         }
-        else if (doneTable || (doneCheckbox && !hasTable)) {
+        else if (doneTable || (doneCheckbox && !hasTable && !hasRow) || (doneCheckbox && rowWithoutStatus)) {
             // Fully reconciled: the table row is Complete, OR the checkbox is done and
-            // there is no table to reconcile against. (A [x] checkbox with a Pending or
-            // absent row is NOT fully reconciled when a table exists — #2140.)
+            // there is no table (and no row) to reconcile against. (A [x] checkbox with
+            // a Pending or absent row is NOT fully reconciled when a table exists —
+            // #2140 — and a row's refused status wins whatever its table's header is
+            // named, #6651.)
             alreadyComplete.push(reqId);
+        }
+        else if (hasRow) {
+            // #6651: gated on hasRow (the evidence that drove the checkbox rollback),
+            // not rowExists, so a table headed `ID`/`Req` is classified like a
+            // `Requirement`-headed one. The row exists, mark-complete did not advance it, and it is not
+            // Complete (handled above) — the Status word is what refused it. Name it,
+            // whatever the checkbox says (a `[x]` checkbox with a refused row is the
+            // partial-reconcile case and must not be silent either).
+            statusRefused.push({ requirement: reqId, status: currentStatusCell.trim() });
         }
         else if (!doneCheckbox && !doneTable) {
             notFound.push(reqId);
         }
-        // else: doneCheckbox && hasTable && !doneTable — partially reconciled. It is
-        // neither updated, already_complete, nor not_found; the table_unmatched bucket
-        // below carries the truthful partial-reconcile signal.
+        // else: doneCheckbox && !rowExists — checkbox reconciled with no table row;
+        // it is neither updated, already_complete, status_refused, nor not_found; the
+        // table_unmatched bucket below carries the truthful partial-reconcile signal.
         // Surface traceability drift: checkbox reconciled (this run or before) but the
         // table has no row for this ID. This is what makes a partial reconcile
         // distinguishable from a full one (#2140).
         // #5844: a row in a table with no Status column is still a row; only the
         // Status write is impossible there, so existence is read directly.
-        if (hasTable && doneCheckbox && !hasRow && !(0, markdown_table_cjs_1.traceabilityRowExists)(reqContent, reqId)) {
+        if (hasTable && doneCheckbox && !hasRow && !rowWithoutStatus) {
             tableUnmatched.push(reqId);
         }
     }
@@ -243,7 +294,8 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
     // not ORed across the batch. `write_set` and `write_set_complete` are
     // additive: they do not replace or gate `updated` / `marked_complete` /
     // `already_complete` / `not_found` / `table_unmatched`, which remain
-    // computed exactly as before (see #2140 note above — that fix already
+    // computed as before except for #6651's `status_refused` split out of
+    // `not_found` and its table-binding fix (see #2140 note above — that fix already
     // surfaces a checkbox-only partial write via `table_unmatched`;
     // `write_set_complete` is a structured, ADR-2143-shaped read of the SAME
     // per-surface, per-ID facts, `false` if ANY id's ANY required surface did
@@ -254,6 +306,7 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
         marked_complete: updated,
         already_complete: alreadyComplete,
         not_found: notFound,
+        status_refused: statusRefused,
         table_unmatched: tableUnmatched,
         total: reqIds.length,
         write_set: writeSet,
@@ -263,15 +316,16 @@ function cmdRequirementsMarkComplete(ctx, reqIdsRaw, raw) {
 /**
  * #2388: a requirement ID shared by more than one plan in a phase must not be
  * handed to `cmdRequirementsMarkComplete` until every plan declaring it has
- * finished (i.e. has a `*-SUMMARY.md`) — otherwise the ID reads `Complete` in
+ * finished (has a `*-SUMMARY.md` that is neither `blocked` nor `halted`, #7319)
+ * — otherwise the ID reads `Complete` in
  * REQUIREMENTS.md ~20 minutes before its sibling plans even run, and long
  * before `verify_phase_goal` has a chance to catch a gap.
  *
  * Pure read-only gate: scans sibling `*-PLAN.md` files in the SAME phase
  * directory as `planPath` (excluding `planPath` itself) and, for each
  * candidate ID, blocks it only when a sibling plan ALSO declares that ID in
- * its own `requirements:` frontmatter AND that sibling has no matching
- * `*-SUMMARY.md` yet. An ID no sibling declares is never blocked — a
+ * its own `requirements:` frontmatter AND either that sibling is unfinished or
+ * the asking plan's own SUMMARY is `blocked` or `halted`. An ID no sibling declares is never blocked — a
  * single-plan (non-shared) ID is always `ready`, preserving immediate
  * marking with no added latency (acceptance criterion 4). Does not read or
  * write REQUIREMENTS.md itself; callers pass the `ready` subset on to
@@ -296,6 +350,20 @@ function cmdRequirementsReadyIds(ctx, args, raw) {
         return;
     }
     const planAbsPath = node_path_1.default.resolve(cwd, planPathArg);
+    // #6698: a gap-closure plan never marks Complete the requirements a failed verification reverted to
+    // `Gaps Found`; only the verifier's pass (phase completion) gives that status back. Every completion
+    // writer (execute-plan, the executor agent, the post-wave pass) asks this gate first, so the rule lives
+    // here once. Only the parsed value `true` counts: any other flag value is an ordinary plan.
+    try {
+        // The same owner `--gaps-only` selection uses, so withholding and selection cannot disagree.
+        if (planDocumentMod.parsePlanDocument(node_fs_1.default.readFileSync(planAbsPath, 'utf-8'), planAbsPath).gapClosure) {
+            output({ ready: [], blocked: reqIds, total: reqIds.length, gap_closure: true }, raw, `0/${reqIds.length} requirement(s) ready to mark complete (gap-closure plan: the verifier completes them)`);
+            return;
+        }
+    }
+    catch {
+        // An unreadable plan falls through to the sibling gate below, as before.
+    }
     // #3183: `planPathArg` may point at a root plan (`<phaseDir>/<n>-PLAN.md`)
     // or a nested plan (`<phaseDir>/plans/PLAN-<n>.md`, #3139 layout) —
     // scanPhasePlans always operates on the PHASE dir, so a nested plan needs
@@ -309,7 +377,23 @@ function cmdRequirementsReadyIds(ctx, args, raw) {
     // filter — a superseded sibling that still declares reqId with no SUMMARY
     // used to block the ID forever (false-block); it is now excluded upstream.
     const phaseScan = scanPhasePlans(phaseDir);
+    // #7392: a sibling in a directory that cannot be listed may declare the same ID, so none is ready.
+    if (phaseScan.scope !== SCOPE.COMPLETE) {
+        const shownDir = node_path_1.default.relative(cwd, phaseDir).split(node_path_1.default.sep).join('/');
+        process.stderr.write(`[gsd-tools] WARNING: requirements ready-ids marked nothing ready — ${planScanMod.unlistablePlansAdvice(shownDir)}\n`);
+        output({ ready: [], blocked: reqIds, total: reqIds.length, reason: 'plan_scan_incomplete' }, raw, `0/${reqIds.length} requirement(s) ready to mark complete (the plan directory of this phase could not be listed)`);
+        return;
+    }
     const siblingPlanFiles = phaseScan.planFiles.filter((f) => f !== currentRelative);
+    // #7319: a `blocked` or `halted` SUMMARY does not finish a plan here. Canonical
+    // pairing via countMatchedSummaries (root+nested, all three naming forms).
+    const finishedSummaries = phaseScan.summaryFiles.filter((f) => {
+        const summaryPath = node_path_1.default.join(phaseDir, f);
+        return !isSummaryFileBlocked(summaryPath) && !isSummaryFileHalted(summaryPath);
+    });
+    const isFinished = (planFile) => countMatchedSummaries([planFile], finishedSummaries) > 0;
+    // The executor writes its SUMMARY before it asks; without one, the asking plan holds nothing.
+    const askingPlanStopped = countMatchedSummaries([currentRelative], phaseScan.summaryFiles) > 0 && !isFinished(currentRelative);
     const parseFrontmatterReqIds = (content, sourcePath) => {
         const fm = extractFrontmatter(content, sourcePath);
         const fmReq = fm.requirements;
@@ -341,12 +425,8 @@ function cmdRequirementsReadyIds(ctx, args, raw) {
             const siblingDeclaresId = siblingReqIds.some((id) => id.toLowerCase() === reqId.toLowerCase());
             if (!siblingDeclaresId)
                 continue;
-            // Sibling declares the SAME ID — it must have finished (produced a
-            // SUMMARY) before this ID is ready to mark Complete. Canonical pairing
-            // via countMatchedSummaries (root+nested, all three naming forms)
-            // instead of a bespoke -PLAN.md→-SUMMARY.md regex swap.
-            const siblingHasSummary = countMatchedSummaries([siblingFile], phaseScan.summaryFiles) > 0;
-            if (!siblingHasSummary) {
+            // Sibling declares the SAME ID: it and the asking plan's SUMMARY must allow it.
+            if (askingPlanStopped || !isFinished(siblingFile)) {
                 blockedBySibling = true;
                 break;
             }
@@ -373,7 +453,6 @@ function cmdRequirementsReadyIds(ctx, args, raw) {
  */
 function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdRequirementsRevertPhase');
-    const cwd = ctx.projectRoot;
     const reqIds = (reqIdsRaw || [])
         .join(' ')
         .replace(/[\[\]]/g, '')
@@ -384,7 +463,7 @@ function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
         output({ reverted: [], unchanged: [], total: 0 }, raw, 'no requirement IDs provided');
         return;
     }
-    const reqPath = planningPaths(cwd).requirements;
+    const reqPath = planningPaths(ctx).requirements;
     if (!node_fs_1.default.existsSync(reqPath)) {
         output({ reverted: [], unchanged: reqIds, total: reqIds.length, reason: 'REQUIREMENTS.md not found' }, raw, 'no requirements file');
         return;
@@ -392,9 +471,11 @@ function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
     let reqContent = node_fs_1.default.readFileSync(reqPath, 'utf-8');
     const reverted = [];
     const unchanged = [];
+    const refused = [];
     for (const reqId of reqIds) {
         const reqEscaped = (0, pattern_cjs_1.escapeRegex)(reqId);
         let idReverted = false;
+        const beforeCheckbox = reqContent;
         // Surface 1 — checkbox: - [x] **REQ-ID** -> - [ ] **REQ-ID**
         const checkboxPattern = new RegExp(`(-\\s*\\[)x(\\]\\s*\\*\\*${reqEscaped}\\*\\*)`, 'gi');
         const afterCheckbox = reqContent.replace(checkboxPattern, '$1 $2');
@@ -405,7 +486,7 @@ function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
         // Surface 2 — traceability row: Status Complete -> Gaps Found. Only
         // flips a row currently reading Complete (mirrors mark-complete's own
         // "only flip Pending -> Complete" gate, in reverse).
-        const rowMatch = (row) => (Object.values(row)[0] ?? '').trim().toLowerCase() === reqId.toLowerCase();
+        const rowMatch = (_row, _index, idCell) => (0, markdown_table_cjs_1.requirementIdMatches)(idCell, reqId);
         let tableHit = false;
         const tableUpdate = (0, markdown_table_cjs_1.updateTraceabilityCell)(reqContent, rowMatch, 'Status', (current) => {
             if ((0, markdown_table_cjs_1.leadingRequirementStatus)(current, ['complete']) !== null) {
@@ -419,6 +500,14 @@ function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
             if (tableHit)
                 idReverted = true;
         }
+        else if (tableUpdate.reason === markdown_table_cjs_1.AMBIGUOUS_REQUIREMENT_ROW) {
+            // #6651: the ID matches more than one row of a table whose first column competes with its
+            // requirement-ID column, so no row is provably this requirement's: the checkbox change is
+            // undone, nothing is written for this ID, and it is reported refused with `reason` set.
+            reqContent = beforeCheckbox;
+            refused.push({ requirement: reqId, reason: markdown_table_cjs_1.AMBIGUOUS_REQUIREMENT_ROW });
+            continue;
+        }
         if (idReverted)
             reverted.push(reqId);
         else
@@ -427,7 +516,7 @@ function cmdRequirementsRevertPhase(ctx, reqIdsRaw, raw) {
     if (reverted.length > 0) {
         (0, shell_command_projection_cjs_1.platformWriteSync)(reqPath, reqContent);
     }
-    output({ reverted, unchanged, total: reqIds.length }, raw, `${reverted.length}/${reqIds.length} requirement(s) reverted from Complete`);
+    output({ reverted, unchanged, refused, total: reqIds.length }, raw, `${reverted.length}/${reqIds.length} requirement(s) reverted from Complete`);
 }
 /**
  * #2142 (code-review FIX 4): the single owned "should the Quick Tasks
@@ -487,17 +576,17 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
             `directory for ${version} into .planning/milestones/, and rewrites STATE.md. ` +
             `Nothing has been changed. Re-run with --confirm to proceed, or --dry-run to preview exactly what would move.`);
     }
-    const roadmapPath = planningPaths(cwd).roadmap;
-    const reqPath = planningPaths(cwd).requirements;
-    const statePath = planningPaths(cwd).state;
+    const roadmapPath = planningPaths(ctx).roadmap;
+    const reqPath = planningPaths(ctx).requirements;
+    const statePath = planningPaths(ctx).state;
     // #1911: derive the archive base from the workstream-aware planning root so
     // `milestone complete --ws` archives into the workstream, not root. planningPaths(cwd).planning
     // resolves to the workstream base when GSD_WORKSTREAM is set and to root .planning otherwise
     // (flat mode is a no-op).
-    const planningBase = planningPaths(cwd).planning;
+    const planningBase = planningPaths(ctx).planning;
     const milestonesPath = node_path_1.default.join(planningBase, 'MILESTONES.md');
     const archiveDir = node_path_1.default.join(planningBase, 'milestones');
-    const phasesDir = planningPaths(cwd).phases;
+    const phasesDir = planningPaths(ctx).phases;
     const today = clock_cjs_1.realClock.localToday();
     const milestoneName = options.name || version;
     // #5706 (epic #3628): validate the caller-supplied release map BEFORE any
@@ -560,7 +649,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // `platformEnsureDir(archiveDir)` below — a refused run (scope not COMPLETE,
     // no --force) must be a true no-op on disk, and creating the archive
     // directory first left an empty directory behind even on refusal.
-    const isDirInMilestone = getMilestonePhaseFilter(cwd, version, undefined, undefined, phaseDirectoryOptions(cwd));
+    const isDirInMilestone = getMilestonePhaseFilter(ctx, version, undefined, undefined, phaseDirectoryOptions(ctx));
     if (isDirInMilestone.missingExplicitVersion) {
         error(`no phases found for milestone ${version} in ROADMAP.md`);
     }
@@ -588,7 +677,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // #2761/#4304: resolve once for every phase-directory consumer in this
     // command. The matcher opts in only for bracket; the milestone enumerator
     // retains the full resolved value it already accepted.
-    const phaseConvention = resolvePhaseIdConvention(cwd);
+    const phaseConvention = resolvePhaseIdConvention(ctx);
     // Guard: prevent marking complete when ROADMAP still lists phases that have
     // no directory on disk (disk_status: no_directory). This catches the case
     // where the active milestone was erroneously marked complete before phases
@@ -656,7 +745,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
             // free-form (no versioned milestones anywhere) shape, where both
             // windows converge to the same value regardless of which version drove
             // the lookup.
-            const scopedContent = sliceMilestoneWindow(roadmapContent, version) ?? extractCurrentMilestone(roadmapContent, cwd);
+            const scopedContent = sliceMilestoneWindow(roadmapContent, version) ?? extractCurrentMilestone(roadmapContent, ctx);
             // #1729: `(?:\s*\([^)\n]{0,200}\))?` tolerates a pre-colon ( ) tag, owned
             // by buildPhaseHeadingScanRegex (phase-id.cts) so this guard also
             // recognizes bracket-convention headings instead of hand-rolling a
@@ -670,7 +759,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
             // properly-scaffolded bracket phase reads as disk_status: 'no_directory'
             // — turning a real bracket project's own phases into false "ROADMAP
             // lists N unstarted phase(s)" failures on `milestone complete`.
-            const directoryContext = phaseDirectoryOptions(cwd, undefined, scopedContent);
+            const directoryContext = phaseDirectoryOptions(ctx, undefined, scopedContent);
             const { regex: phasePattern, phaseNumGroup } = buildPhaseHeadingScanRegex(PHASE_HEADING_BASELINE.ANY_BRACKET, phaseConvention, directoryContext);
             const noDirectoryPhases = [];
             let pm;
@@ -695,7 +784,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
                 // #3185: canonical sentinel predicate (SENTINEL_RANGES [0,999]) — this local check already covered both 0 and 999; now delegates to the single canonical owner.
                 if (isSentinelPhaseId(phaseNum))
                     continue;
-                const lookup = resolvePhaseDirectoryLookup(cwd, phaseNum, undefined, directoryContext);
+                const lookup = resolvePhaseDirectoryLookup(ctx, phaseNum, undefined, directoryContext);
                 // A phase has disk_status: 'no_directory' when no phase directory
                 // with a matching token exists on disk. Use the same matchPhaseDirs
                 // owner that roadmap.analyze uses to avoid false positives on decimal
@@ -761,7 +850,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // --dry-run preview) refuses to act on a non-COMPLETE (non-answer) scope;
     // see the guard built from `milestonePhaseScope` further down.
     const { value: milestonePhaseDirs, scope: milestonePhaseScope } = listMilestonePhaseDirs(phasesDir, {
-        cwd,
+        ctx,
         versionOverride: version,
         phaseIdConvention: phaseConvention,
     });
@@ -855,7 +944,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
         // never disagree with what a real run actually archives. Absent
         // --archive-quick this stays `[]` and nothing on disk is touched either
         // way (dry-run always returns before any mutation below).
-        const quickDirsToArchive = options.archiveQuick ? listQuickTaskDirsForArchive(cwd).map((d) => d.name) : [];
+        const quickDirsToArchive = options.archiveQuick ? listQuickTaskDirsForArchive(ctx).map((d) => d.name) : [];
         const dryRunResult = {
             dry_run: true,
             version,
@@ -893,7 +982,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // and quick-task files. Validate first, so the refusal leaves the tree
     // untouched.
     if (node_fs_1.default.existsSync(statePath)) {
-        assertVerificationReportsReadable((0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '', cwd);
+        assertVerificationReportsReadable((0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '', ctx);
     }
     // Ensure archive directory exists. Deliberately placed AFTER the dry-run
     // early return and every refusal/guard above (missingExplicitVersion, the
@@ -950,7 +1039,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
             // Non-global, `^`-anchored (no /m) so this is a single match attempt at position 0
             // only — never rescanned at every offset — with no nested repeated group, so it
             // cannot exhibit the #2128-class catastrophic backtracking.
-            // eslint-disable-next-line local/no-unbounded-quantifier -- single ^-anchored non-global attempt at pos 0, measured linear to 5MB, no nested quantifier
+            // eslint-disable-next-line local/no-unbounded-quantifier -- #3415 single ^-anchored non-global attempt at pos 0, measured linear to 5MB, no nested quantifier
             const headerMatch = existing.match(/^(#{1,3}\s+[^\r\n]*\r?\n(?:\r?\n)?)/);
             if (headerMatch) {
                 const header = headerMatch[1];
@@ -986,7 +1075,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // `archiveQuick` is opt-in (default OFF); absent the flag this is `null`
     // and every downstream read of it degrades to "no quick archival happened".
     const quickArchiveResult = options.archiveQuick
-        ? archiveQuickTaskDirectories(cwd, version)
+        ? archiveQuickTaskDirectories(ctx, version)
         : null;
     // Update STATE.md — keep frontmatter/body semantically aligned after closure.
     // ADR-1769 Phase 5: dispatches to the STATE.md Transition Module. The closure
@@ -1016,6 +1105,8 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // (existsSync also returns false there) reached via a real content
     // comparison instead.
     let stateUpdated = false;
+    // #6174: operator lines moved out of ## Current Position by the closure reset.
+    let movedPositionLines = [];
     if (node_fs_1.default.existsSync(statePath)) {
         withStateLock(statePath, () => {
             const originalStateContent = (0, shell_command_projection_cjs_1.platformReadSync)(statePath) || '';
@@ -1024,6 +1115,9 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
                 version,
                 nextMilestoneCommand: (0, runtime_slash_cjs_1.formatGsdSlash)('new-milestone', (0, runtime_slash_cjs_1.resolveRuntime)(cwd)),
             }, { clock: clock_cjs_1.realClock, sourcePath: statePath });
+            const movedFromTransition = result.data?.['moved_current_position_lines'];
+            if (Array.isArray(movedFromTransition))
+                movedPositionLines = movedFromTransition;
             const divergedFields = [];
             // #2111 (found by #3471 review): `milestoneCompleteCore` never declares
             // `current_phase`/`current_phase_name` among the fields it touches — but
@@ -1080,7 +1174,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
                 if (warning)
                     preservationWarnings.push(warning);
             }
-            const finalContent = syncAndPreserveStateMd(originalStateContent, quickTasksResetContent, statePath, cwd, {
+            const finalContent = syncAndPreserveStateMd(originalStateContent, quickTasksResetContent, statePath, ctx, {
                 resync: true,
                 authoritativeFm: Object.keys(authoritativeFm).length > 0 ? authoritativeFm : undefined,
                 divergedFields,
@@ -1187,6 +1281,7 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
         milestones_updated: milestonesUpdated,
         state_updated: stateUpdated,
         preservation_warnings: preservationWarnings,
+        ...(movedPositionLines.length > 0 ? { moved_current_position_lines: movedPositionLines } : {}),
         ...(releaseMapReport ? { release_map: releaseMapReport } : {}),
     };
     output(result, raw);
@@ -1202,35 +1297,29 @@ function cmdMilestoneComplete(ctx, version, options, raw) {
     // committed to mutating. Best-effort — cannot throw, cannot change this
     // command's exit code or output. publishStateContract resolves the
     // workstream planning root itself via planningPaths.
-    publishStateContract(cwd);
+    publishStateContract(ctx);
 }
-function cmdPhasesClear(ctx, raw, args) {
+/** `flags` is `phases clear`'s argv read through its spec (`phases.clear`). */
+function cmdPhasesClear(ctx, raw, flags) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdPhasesClear');
     // #6879 (ADR-4908 §3): the uncommitted-changes guard asks the repository that holds `.planning/phases`, so
     // git runs in the project root with a root-relative pathspec (never a relative() across two roots).
     const cwd = ctx.projectRoot;
-    const phasesDir = planningPaths(cwd).phases;
-    const confirm = Array.isArray(args) && args.includes('--confirm');
+    const phasesDir = planningPaths(ctx).phases;
+    const confirm = flags['confirm'] === true;
     // --force skips only the uncommitted-changes guard (#1447); the directories,
     // uncommitted edits included, are still archived.
-    const force = Array.isArray(args) && args.includes('--force');
+    const force = flags['force'] === true;
     // #2288: explicit outgoing-version override for the archive destination.
     // new-milestone.md runs `state.milestone-switch` BEFORE `phases.clear --confirm`,
     // so a live read of STATE.md would already report the NEW milestone version by
     // the time we get here. Callers that know the outgoing version pass it explicitly;
     // absent an override, archivePhaseDirectories falls back to the live read.
-    const avIndex = Array.isArray(args) ? args.indexOf('--archive-version') : -1;
+    // A missing, flag-shaped or blank value is refused by the spec, so a truncated invocation never falls
+    // through to the live read and re-files the archive under the new milestone (#2288).
+    const rawArchiveVersion = flags['archive-version'];
     let archiveVersionOverride = null;
-    if (avIndex !== -1) {
-        const rawArchiveVersion = args[avIndex + 1];
-        // Missing / flag-shaped value: fail loud instead of silently dropping the
-        // override. A truncated invocation (e.g. a broken template substitution
-        // leaving `--archive-version` with no value) must NOT fall through to the
-        // live read — that silently re-files the archive under the new milestone,
-        // the exact #2288 bug this flag exists to prevent.
-        if (typeof rawArchiveVersion !== 'string' || rawArchiveVersion.startsWith('--') || rawArchiveVersion.trim() === '') {
-            error('--archive-version requires a value (a milestone version token, e.g. v1.0)');
-        }
+    if (rawArchiveVersion !== null) {
         const trimmed = rawArchiveVersion.trim();
         // #2288 security: reject path separators / `..` so a crafted value cannot
         // relocate phase history outside `.planning/milestones/` (phase dirs are
@@ -1296,7 +1385,7 @@ function cmdPhasesClear(ctx, raw, args) {
         try {
             // #1871: archive phase directories instead of destroying them (shared helper).
             // #2288: thread the explicit --archive-version override (if any) through.
-            cleared = archivePhaseDirectories(cwd, phasesDir, dirs, archiveVersionOverride).archived;
+            cleared = archivePhaseDirectories(ctx, phasesDir, dirs, archiveVersionOverride).archived;
         }
         catch (e) {
             const message = e instanceof Error ? e.message : String(e);
@@ -1312,7 +1401,7 @@ function cmdPhasesClear(ctx, raw, args) {
  * survives a milestone switch; nothing is deleted.
  *
  * Archive-version precedence (#2288): an explicit `archiveVersionOverride` wins
- * first, then a live `getMilestoneInfo(cwd)` read (which itself defaults to a
+ * first, then a live `getMilestoneInfo(ctx)` read (which itself defaults to a
  * version like `v1.0` when ROADMAP/STATE is absent), and only a dated fallback
  * label if no safe version label is resolvable at all. The override is validated
  * by the caller (`cmdPhasesClear`); the live-read value is re-validated here
@@ -1324,7 +1413,7 @@ function cmdPhasesClear(ctx, raw, args) {
  * new version's archive directory. Callers that know the outgoing version must
  * pass it explicitly.
  */
-function archivePhaseDirectories(cwd, phasesDir, dirs, archiveVersionOverride = null) {
+function archivePhaseDirectories(ctx, phasesDir, dirs, archiveVersionOverride = null) {
     // Self-protecting (#2288 security defense in depth): the sole current caller
     // (`cmdPhasesClear`) already validates the override, but re-test it here so a
     // future caller cannot reopen the path-traversal sink at line ~742. An override
@@ -1341,7 +1430,7 @@ function archivePhaseDirectories(cwd, phasesDir, dirs, archiveVersionOverride = 
             // enough to act on destructively. On any other scope, treat the version
             // as unavailable so control falls through to the dated-label fallback,
             // same as an unreadable ROADMAP/STATE.
-            const info = getMilestoneInfo(cwd);
+            const info = getMilestoneInfo(ctx);
             const liveVersion = info.scope === SCOPE.COMPLETE ? (info.value?.version ?? null) : null;
             // Defense in depth (#2288 security): getMilestoneInfo reads STATE.md's
             // `milestone:` field, which is unvalidated file content. Only accept it
@@ -1357,7 +1446,7 @@ function archivePhaseDirectories(cwd, phasesDir, dirs, archiveVersionOverride = 
     if (!archiveVersion) {
         archiveVersion = `archived-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 8)}`;
     }
-    const archivePhasesDir = node_path_1.default.join(planningPaths(cwd).planning, 'milestones', `${archiveVersion}-phases`);
+    const archivePhasesDir = node_path_1.default.join(planningPaths(ctx).planning, 'milestones', `${archiveVersion}-phases`);
     (0, shell_command_projection_cjs_1.platformEnsureDir)(archivePhasesDir);
     let archived = 0;
     for (const entry of dirs) {
@@ -1540,9 +1629,9 @@ function writeQuickArchiveReadme(archiveQuickDir) {
  * this function's own discard explicit, not to be trusted downstream as a
  * stale-safe proof.
  */
-function listQuickTaskDirsForArchive(cwd) {
-    const planningBase = planningPaths(cwd).planning;
-    const quickDir = planningPaths(cwd).quick;
+function listQuickTaskDirsForArchive(ctx) {
+    const planningBase = planningPaths(ctx).planning;
+    const quickDir = planningPaths(ctx).quick;
     let sourceEntries;
     try {
         sourceEntries = node_fs_1.default.readdirSync(quickDir, { withFileTypes: true });
@@ -1606,14 +1695,14 @@ function listQuickTaskDirsForArchive(cwd) {
  * archival uses a few hundred lines above (so a partial archive reports the
  * TRUE count, never a false `0`/`false`).
  */
-function archiveQuickTaskDirectories(cwd, version) {
-    const planningBase = planningPaths(cwd).planning;
-    const quickDir = planningPaths(cwd).quick;
+function archiveQuickTaskDirectories(ctx, version) {
+    const planningBase = planningPaths(ctx).planning;
+    const quickDir = planningPaths(ctx).quick;
     const archiveQuickDir = node_path_1.default.join(planningBase, 'milestones', `${version}-quick`);
     // #2142 MAJOR 5 (review): dirNames is the SAME selection
     // `listQuickTaskDirsForArchive` hands to both dry-run previews — this is
     // the real run, so it cannot disagree with what a preview reported.
-    const dirNames = listQuickTaskDirsForArchive(cwd).map((d) => d.name);
+    const dirNames = listQuickTaskDirsForArchive(ctx).map((d) => d.name);
     if (dirNames.length === 0) {
         // Boundary 0 (#2142): zero (safe) directory entries (empty dir, only
         // stray files, or every entry excluded by the selection rule) must not
@@ -1721,15 +1810,15 @@ function cmdQuickArchive(ctx, version, options, raw) {
     if (!ARCHIVE_VERSION_LABEL_RE.test(version)) {
         error(`milestone.archive-quick: version "${version}" is invalid — a milestone version label may contain only letters, digits, '.', '-' and '_', and must not contain path separators or "..".`);
     }
-    const statePath = planningPaths(cwd).state;
-    const planningBase = planningPaths(cwd).planning;
+    const statePath = planningPaths(ctx).state;
+    const planningBase = planningPaths(ctx).planning;
     const toPosixRel = (p) => node_path_1.default.relative(cwd, p).split(node_path_1.default.sep).join('/');
     // --dry-run: preview only, mutates nothing. #2142 MAJOR 5 (review): routed
     // through the SAME `listQuickTaskDirsForArchive` selection
     // `cmdMilestoneComplete`'s own dry-run preview and the real
     // `archiveQuickTaskDirectories` both use, so all three can never disagree.
     if (options.dryRun) {
-        const quickDirsToArchive = listQuickTaskDirsForArchive(cwd).map((d) => d.name);
+        const quickDirsToArchive = listQuickTaskDirsForArchive(ctx).map((d) => d.name);
         output({
             dry_run: true,
             version,
@@ -1744,10 +1833,10 @@ function cmdQuickArchive(ctx, version, options, raw) {
     // task directories have been MOVED. Validate first, so the refusal leaves the
     // tree untouched. Gated on there being anything to archive: a run that would
     // move nothing never reaches that rebuild.
-    if (node_fs_1.default.existsSync(statePath) && listQuickTaskDirsForArchive(cwd).length > 0) {
-        assertVerificationReportsReadable(node_fs_1.default.readFileSync(statePath, 'utf-8'), cwd);
+    if (node_fs_1.default.existsSync(statePath) && listQuickTaskDirsForArchive(ctx).length > 0) {
+        assertVerificationReportsReadable(node_fs_1.default.readFileSync(statePath, 'utf-8'), ctx);
     }
-    const quickArchiveResult = archiveQuickTaskDirectories(cwd, version);
+    const quickArchiveResult = archiveQuickTaskDirectories(ctx, version);
     const warnings = [];
     let stateUpdated = false;
     // Same silent/surfaced rule `cmdMilestoneComplete` applies: only attempt
@@ -1770,7 +1859,7 @@ function cmdQuickArchive(ctx, version, options, raw) {
             const { content: nextContent, warning } = applyQuickTasksReset(content);
             resetWarning = warning;
             return nextContent;
-        }, cwd);
+        }, ctx);
         if (resetWarning) {
             warnings.push(resetWarning);
         }

@@ -15,7 +15,9 @@ const security_cjs_1 = require("./security.cjs");
 const tdd_test_files_cjs_1 = require("./tdd-test-files.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
-const { output, error, ERROR_REASON } = ioMod;
+const { output, error, ERROR_REASON, printableArg } = ioMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cts is CommonJS, named as the other routers name it
+const cliSurface = require("./cli-surface.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planDocumentMod = require("./plan-document.cjs");
 const { parsePlanDocument } = planDocumentMod;
@@ -58,20 +60,11 @@ function isBehaviorAddingTaskContent(content) {
         reason: isBehaviorAdding ? null : `Not behavior-adding: ${missing.join('; ')}`,
     };
 }
+/** The last occurrence of each flag, as the registry declares them (#6090); `args` is the whole argv. */
 function parseResolveContentArgs(args) {
-    let plan = null;
-    let taskId = null;
-    for (let i = 2; i < args.length; i++) {
-        if (args[i] === '--plan') {
-            plan = args[i + 1] ?? null;
-            i++;
-        }
-        else if (args[i] === '--task-id') {
-            taskId = args[i + 1] ?? null;
-            i++;
-        }
-    }
-    return { plan, taskId };
+    const { flags } = cliSurface.readVerbArgs(args, 'task.resolve-content', error);
+    const last = (flag) => flags[flag].at(-1) ?? null;
+    return { plan: last('plan'), taskId: last('task-id') };
 }
 /**
  * `task resolve-content --plan <PLAN.md path> --task-id <tracker-id value> --raw`
@@ -83,35 +76,35 @@ function parseResolveContentArgs(args) {
  * `error()` — never swallowed into a `{resolved: false}` JSON answer. Any
  * other thrown error is not a documented resolver-error class and is allowed to propagate uncaught.
  */
-function routeResolveContent({ args, cwd, raw }, deps = {}) {
+function routeResolveContent({ args, ctx, raw }, deps = {}) {
     const usage = 'Usage: task resolve-content --plan <path> --task-id <tracker-id> --raw';
     const { plan, taskId } = parseResolveContentArgs(args);
     if (!plan || !taskId) {
         error(usage, ERROR_REASON.USAGE);
         return;
     }
-    const projectRoot = node_path_1.default.resolve(cwd || process.cwd());
+    const projectRoot = node_path_1.default.resolve(ctx.projectRoot);
     // Lexical containment (ADR-4650): this path is validated before existence is
     // checked below, so realpath resolution is neither available nor required.
     const contained = (0, security_cjs_1.tryWithinRootLexical)(plan, projectRoot);
     if (contained === null) {
-        error(`Plan file is outside project scope: ${plan}`, ERROR_REASON.USAGE);
+        error(`Plan file is outside project scope: ${printableArg(plan)}`, ERROR_REASON.USAGE);
         return;
     }
     const resolvedPlanPath = contained;
     if (!node_fs_1.default.existsSync(resolvedPlanPath)) {
-        error(`Plan file not found: ${plan}`, ERROR_REASON.USAGE);
+        error(`Plan file not found: ${printableArg(plan)}`, ERROR_REASON.USAGE);
         return;
     }
     const planContent = node_fs_1.default.readFileSync(resolvedPlanPath, 'utf-8');
     const parsedPlan = parsePlanDocument(planContent, resolvedPlanPath);
     const task = (parsedPlan.tasks ?? []).find((t) => t.trackerId === taskId);
     if (!task) {
-        error(`No task with tracker-id '${taskId}' found in plan: ${plan}`, ERROR_REASON.USAGE);
+        error(`No task with tracker-id '${printableArg(taskId)}' found in plan: ${printableArg(plan)}`, ERROR_REASON.USAGE);
         return;
     }
     const loadCapabilities = deps.loadCapabilities ?? loadResolverCapabilities;
-    const capabilities = loadCapabilities(projectRoot);
+    const capabilities = loadCapabilities(ctx);
     const resolveFn = deps.resolveTaskContentFn ?? resolveTaskContent;
     let result;
     try {
@@ -139,37 +132,46 @@ function routeResolveContent({ args, cwd, raw }, deps = {}) {
             return;
     }
 }
-function routeTaskCommand({ args, cwd, raw }) {
+function routeTaskCommand({ args, ctx, raw }) {
     const subcommand = args[1];
     if (subcommand === 'resolve-content') {
-        routeResolveContent({ args, cwd, raw });
+        routeResolveContent({ args, ctx, raw });
         return;
     }
     if (subcommand !== 'is-behavior-adding') {
         error('Unknown task subcommand. Available: is-behavior-adding, resolve-content', ERROR_REASON.SDK_UNKNOWN_COMMAND);
     }
+    const usage = 'Usage: task.is-behavior-adding <plan-file-path> | --task-content "<xml>"';
+    const { flags, words } = cliSurface.readVerbArgs(args, 'task.is-behavior-adding', error);
+    const taskContent = flags['task-content'];
+    // The XML comes first and alone: a flag placed after a path, or a path beside it, would be ignored.
+    // A position check on a flag the seam has already read.
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: a position check on a flag the seam has already read
+    if (taskContent !== null && (args[2] !== '--task-content' || words.length > 0)) {
+        error(usage, ERROR_REASON.USAGE);
+    }
     let content = null;
-    if (args[2] === '--task-content') {
-        content = args[3] || null;
+    if (taskContent !== null) {
+        content = taskContent || null;
     }
     else if (args[2]) {
-        const projectRoot = node_path_1.default.resolve(cwd || process.cwd());
+        const projectRoot = node_path_1.default.resolve(ctx.projectRoot);
         const requestedPath = args[2];
         // Lexical containment (ADR-4650): validated before existence is checked below.
         // `error()` here does not return/throw (preserved from before this migration),
         // so resolvedTaskPath must still be computed identically on the rejected path.
         const contained = (0, security_cjs_1.tryWithinRootLexical)(requestedPath, projectRoot);
         if (contained === null) {
-            error(`Task file is outside project scope: ${requestedPath}`, ERROR_REASON.USAGE);
+            error(`Task file is outside project scope: ${printableArg(requestedPath)}`, ERROR_REASON.USAGE);
         }
         const resolvedTaskPath = contained ?? node_path_1.default.resolve(projectRoot, requestedPath);
         if (!node_fs_1.default.existsSync(resolvedTaskPath)) {
-            error(`Task file not found: ${requestedPath}`, ERROR_REASON.USAGE);
+            error(`Task file not found: ${printableArg(requestedPath)}`, ERROR_REASON.USAGE);
         }
         content = node_fs_1.default.readFileSync(resolvedTaskPath, 'utf-8');
     }
     if (!content) {
-        error('Usage: task.is-behavior-adding <plan-file-path> | --task-content "<xml>"', ERROR_REASON.USAGE);
+        error(usage, ERROR_REASON.USAGE);
     }
     output(isBehaviorAddingTaskContent(content), raw, undefined);
 }

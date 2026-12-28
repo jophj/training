@@ -19,6 +19,7 @@ const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs")
 // `fs.mkdirSync` creates the store dir, so the candidate legitimately does
 // not exist yet at check time.
 const security_cjs_1 = require("./security.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
@@ -63,7 +64,9 @@ const CURATED_SOURCES = new Set(['curated']);
 function tierForSource(source) {
     return CURATED_SOURCES.has(source) ? 'user' : 'project';
 }
-function resolveStorePath(cwd, source, { homeDir = node_os_1.default.homedir() } = {}) {
+function resolveStorePath(ctx, source, { homeDir = node_os_1.default.homedir() } = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveStorePath');
+    const cwd = ctx.projectRoot;
     if (tierForSource(source) === 'user') {
         return node_path_1.default.join(homeDir, '.gsd', 'research-cache');
     }
@@ -83,7 +86,8 @@ function isValidResearchKey(key) {
 // ---------------------------------------------------------------------------
 // putResearch
 // ---------------------------------------------------------------------------
-function putResearch(cwd, key, payload, { clock = Date, homeDir = node_os_1.default.homedir() } = {}) {
+function putResearch(ctx, key, payload, { clock = Date, homeDir = node_os_1.default.homedir() } = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'putResearch');
     // Defense-in-depth: reject any key that is not a 64-char sha256 hex string.
     if (!isValidResearchKey(key)) {
         throw new Error('invalid research key');
@@ -97,7 +101,7 @@ function putResearch(cwd, key, payload, { clock = Date, homeDir = node_os_1.defa
     }
     const fetched_at = new Date(clock.now()).toISOString();
     const entry = { content, source, provider, confidence, fetched_at, ttl, kind };
-    const dir = resolveStorePath(cwd, source, { homeDir });
+    const dir = resolveStorePath(ctx, source, { homeDir });
     const containedFile = (0, security_cjs_1.tryWithinRootLexical)(`${key}.json`, dir);
     if (containedFile === null || containedFile === node_path_1.default.resolve(dir)) {
         throw new Error('invalid research key');
@@ -109,7 +113,9 @@ function putResearch(cwd, key, payload, { clock = Date, homeDir = node_os_1.defa
 // ---------------------------------------------------------------------------
 // getResearch
 // ---------------------------------------------------------------------------
-function getResearch(cwd, key, { clock = Date, homeDir = node_os_1.default.homedir() } = {}) {
+function getResearch(ctx, key, { clock = Date, homeDir = node_os_1.default.homedir() } = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'getResearch');
+    const cwd = ctx.projectRoot;
     // Defense-in-depth: reject any key that is not a 64-char sha256 hex string.
     if (!isValidResearchKey(key)) {
         return { hit: false, stale: false, entry: null };

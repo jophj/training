@@ -26,8 +26,11 @@
  * reviewer lane that cannot run must produce a diagnosable artifact, because the ambiguity between
  * "failed" and "ran cleanly with nothing to report" IS the defect this epic closes (#2494/#2605).
  */
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ANTIGRAVITY_FAILURE_MODE = exports.MODEL_VALUE_MAX = exports.BANNER_SCAN_LINES = exports.UNRESOLVED_MODEL = exports.MODEL_SOURCE = void 0;
+exports.REPO_LISTING_MAX_BYTES = exports.UNRESOLVED_SHOWN = exports.MAX_TOTAL_CITED_BYTES = exports.MAX_CITED_FILE_BYTES = exports.MAX_CITED_FILES = exports.UNRESOLVED_CITATIONS_MARKER = exports.ANTIGRAVITY_FAILURE_MODE = exports.MODEL_VALUE_MAX = exports.BANNER_SCAN_LINES = exports.UNRESOLVED_MODEL = exports.MODEL_SOURCE = void 0;
 exports.parseModelBanner = parseModelBanner;
 exports.parseTranscriptModel = parseTranscriptModel;
 exports.checkEgressHost = checkEgressHost;
@@ -39,6 +42,7 @@ exports.emptyOutputDiagnosis = emptyOutputDiagnosis;
 exports.handleOpencodeOutput = handleOpencodeOutput;
 exports.antigravityWatermark = antigravityWatermark;
 exports.antigravityTranscriptFallback = antigravityTranscriptFallback;
+exports.antigravityCompacted = antigravityCompacted;
 exports.antigravityModel = antigravityModel;
 exports.resolveSpawnModel = resolveSpawnModel;
 exports.antigravityPrompt = antigravityPrompt;
@@ -46,10 +50,18 @@ exports.antigravityArgv = antigravityArgv;
 exports.antigravityFailureMode = antigravityFailureMode;
 exports.antigravityDiagnostic = antigravityDiagnostic;
 exports.stampBlindReview = stampBlindReview;
+exports.hasSourceCitation = hasSourceCitation;
 exports.stampUngroundedReview = stampUngroundedReview;
+exports.extractCitations = extractCitations;
+exports.listRepoFiles = listRepoFiles;
+exports.noteUnresolvedCitations = noteUnresolvedCitations;
 exports.runOpenAiCompatible = runOpenAiCompatible;
 exports.runLane = runLane;
 const review_lane_invocation_cjs_1 = require("./review-lane-invocation.cjs");
+const node_path_1 = __importDefault(require("node:path"));
+const review_read_check_cjs_1 = require("./review-read-check.cjs");
+const security_cjs_1 = require("./security.cjs");
+const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 /* ------------------------------------------------------------------ *
  * #2295 — the resolved model
  * ------------------------------------------------------------------ */
@@ -644,35 +656,8 @@ function fullTranscriptPath(homeDir, convId) {
  * successful review.
  */
 function antigravityTranscriptFallback(workspace, mark, deps) {
-    const convId = resolveWorkspaceConvId(workspace, deps);
-    if (!convId)
-        return '';
-    // #3118: the watermark could not read this conversation's transcript, so there is no trustworthy
-    // skip for it. Declining is the fail-closed answer; skipping 0 would replay a prior run's review.
-    if (mark.unreadable === true && convId === mark.convId)
-        return '';
-    const tx = transcriptPath(deps.homeDir, convId);
-    if (!deps.exists(tx))
-        return '';
-    let lines;
-    try {
-        lines = deps.readFile(tx).split(/\r?\n/).filter((l) => l.trim());
-    }
-    catch {
-        return '';
-    }
-    // Same conv-id ⇒ only lines beyond the watermark are this run's. Different id ⇒ fresh session,
-    // so every line is new.
-    const skip = convId === mark.convId ? mark.lines : 0;
     let latest = '';
-    for (const line of lines.slice(skip)) {
-        let entry;
-        try {
-            entry = JSON.parse(line);
-        }
-        catch {
-            continue;
-        }
+    for (const entry of transcriptEntriesSinceMark(workspace, mark, deps) ?? []) {
         if (entry.source === 'MODEL' &&
             entry.status === 'DONE' &&
             entry.type === 'PLANNER_RESPONSE' &&
@@ -681,6 +666,62 @@ function antigravityTranscriptFallback(workspace, mark, deps) {
         }
     }
     return latest;
+}
+/**
+ * True when this run's session compacted its context (#5491): a `CHECKPOINT` entry after the
+ * watermark. agy then works from its own summary, so the review may rest on text it no longer
+ * holds — and it still exits 0. Same watermark rule as the fallback: a prior run's checkpoint
+ * must not flag this one. `'unknown'` when the session log cannot be found or read, so this
+ * run's entries cannot be told apart (#6286 Nit 4).
+ *
+ * Same-workspace runs are sequential within one /gsd:review: the lane loop de-duplicates slugs, and
+ * an ADR-1517 instance is a separate invocation outside `review.parallel_lanes`'s dispatch. Two
+ * concurrent /gsd:review runs against one repo share a conversation id and one transcript, so
+ * either can see the other's CHECKPOINT — the watermark's KNOWN LIMIT above: `agy` gives no
+ * per-invocation id to filter on.
+ */
+function antigravityCompacted(workspace, mark, deps) {
+    const entries = transcriptEntriesSinceMark(workspace, mark, deps);
+    return entries === null ? 'unknown' : entries.some((e) => e.type === 'CHECKPOINT');
+}
+/**
+ * This run's transcript entries (those after the watermark), `[]` when the log was read and holds
+ * none; `null` when no conversation resolves, its transcript is missing or unreadable, or the
+ * watermark could not count it, so this run's entries cannot be told apart.
+ */
+function transcriptEntriesSinceMark(workspace, mark, deps) {
+    const convId = resolveWorkspaceConvId(workspace, deps);
+    if (!convId)
+        return null;
+    // #3118: the watermark could not read this conversation's transcript, so there is no trustworthy
+    // skip for it. Declining is the fail-closed answer; skipping 0 would replay a prior run's review.
+    if (mark.unreadable === true && convId === mark.convId)
+        return null;
+    const tx = transcriptPath(deps.homeDir, convId);
+    if (!deps.exists(tx))
+        return null;
+    let lines;
+    try {
+        lines = deps.readFile(tx).split(/\r?\n/).filter((l) => l.trim());
+    }
+    catch {
+        return null;
+    }
+    // Same conv-id ⇒ only lines beyond the watermark are this run's. Different id ⇒ fresh session,
+    // so every line is new.
+    const skip = convId === mark.convId ? mark.lines : 0;
+    const entries = [];
+    for (const line of lines.slice(skip)) {
+        try {
+            const entry = JSON.parse(line);
+            if (entry && typeof entry === 'object')
+                entries.push(entry);
+        }
+        catch {
+            continue;
+        }
+    }
+    return entries;
 }
 /**
  * The model `agy` ran under, recovered from its own `transcript_full.jsonl`, or `null` (#2295).
@@ -781,14 +822,18 @@ function resolveSpawnModel(plan, out, mark, deps, repoRoot) {
  * is indistinguishable from a grounded one — the reviewer happily reviews the plan text in
  * isolation and its verdict is counted at full weight in the consensus. `stampBlindReview` reads
  * this self-report back out.
+ *
+ * The trailing READ-CHECK sentence (#5491) asks for a per-plan restatement that `runReadCheck`
+ * compares with the plan files, so a partial read stops looking like a complete review. It is
+ * added only when the prompt names a plan (`readCheck`, #6286 Nit 2).
  */
-function antigravityPrompt(promptPath, repoRoot) {
+function antigravityPrompt(promptPath, repoRoot, readCheck = false) {
     return (`Read the file at ${promptPath} in full and carry out the review request it contains. ` +
         `The repository under review is at ${repoRoot} — resolve every relative file path in the ` +
         `review request against that absolute root and verify claims against those files. ` +
         `If you cannot read files under ${repoRoot}, begin your output with the exact line ` +
         `REVIEWED-WITHOUT-REPO-ACCESS before the review. Output only the resulting markdown review. ` +
-        `Do not edit any files.`);
+        `Do not edit any files.${readCheck ? ` ${(0, review_read_check_cjs_1.readCheckInstruction)()}` : ''}`);
 }
 /**
  * Antigravity's argv adjustments — the two things data cannot express for this lane.
@@ -810,10 +855,18 @@ function antigravityPrompt(promptPath, repoRoot) {
  */
 function antigravityArgv(argv, promptPath, repoRoot, deps) {
     const standard = (0, review_lane_invocation_cjs_1.fileRefPrompt)(promptPath, repoRoot);
-    const out = argv.map((a) => (a === standard ? antigravityPrompt(promptPath, repoRoot) : a));
+    let namesPlans = false;
+    try {
+        namesPlans = deps.exists(promptPath) && (0, review_read_check_cjs_1.planPathsFromPrompt)(deps.readFile(promptPath)).length > 0;
+    }
+    catch {
+        namesPlans = false; // no readable prompt names no plan
+    }
+    const out = argv.map((a) => (a === standard ? antigravityPrompt(promptPath, repoRoot, namesPlans) : a));
     let supportsAddDir = false;
     try {
         const help = deps.spawn('agy', ['--help'], { timeoutMs: 5_000 });
+        // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: agy's help text, not argv
         supportsAddDir = `${help.stdout}\n${help.stderr}`.includes('--add-dir');
     }
     catch {
@@ -948,8 +1001,13 @@ function stampBlindReview(review) {
         'review — down-weight its verdict in the Consensus Summary.\n\n' +
         review);
 }
+// Each maximal run of non-space, non-`:` characters that ends at `:<digit>`. A run may only start
+// after whitespace, a `:`, or the start of the text, so each run is scanned once: linear on any
+// input (#4811 — the former single pattern backtracked cubically on a long `a/a/a…` token).
+const COLON_LINE_RUN_RE = /(?<![^\s:])[^\s:]*:(?=[0-9])/g;
+const RUN_EXTENSION_RE = /\.[A-Za-z0-9]{1,16}$/;
 /**
- * A `path/to/file:line`-shaped source citation (#3194).
+ * Whether a review contains a `path/to/file:line`-shaped source citation (#3194).
  *
  * The Review Instructions (review.md) require every reviewer to "cite concrete
  * `path/to/file:line` evidence"; this recognizes that shape in review output. Two anchors
@@ -957,14 +1015,29 @@ function stampBlindReview(review) {
  *   - the token before the colon must contain a path separator (`/` or `\`) or end in a
  *     `.extension`, so a bare PLAN-line reference — "see line 42", "L12-L18", the invented
  *     references measured in #3194 — does not match;
- *   - the token may not itself contain `:` and may not start immediately after `/` or `:`,
- *     so a URL (`http://localhost:8080`) and its host:port do not match either.
- *
- * KNOWN LIMIT (deliberate, #3194 scope): presence is checked, not resolution. A citation to
- * a line that does not exist still counts — catching invented references that look impeccable
- * requires repo access at stamp time and is follow-up material, not part of this fix.
+ *   - the token may not contain `:` and may not start immediately after `/` or `:`, so a
+ *     URL (`http://localhost:8080`) and its host:port do not match either.
+ * Presence only: whether a present citation resolves is `noteUnresolvedCitations` (#4811).
  */
-const SOURCE_CITATION_RE = /(?<![/:])(?:[^\s:]*[/\\][^\s:]*|[^\s:]*\.[A-Za-z0-9]{1,16}):[0-9]+/;
+function hasSourceCitation(review) {
+    const text = typeof review === 'string' ? review : '';
+    for (const m of text.matchAll(COLON_LINE_RUN_RE)) {
+        const run = m[0].slice(0, -1);
+        // The latest token start that still keeps a separator, or the whole extension, in the token.
+        const ext = RUN_EXTENSION_RE.exec(run);
+        const reach = Math.max(run.lastIndexOf('/'), run.lastIndexOf('\\'), ext ? ext.index : -1);
+        if (reach < 0)
+            continue;
+        // The run's own start is a valid token start unless a `:` precedes it.
+        if (m.index === 0 || text[m.index - 1] !== ':')
+            return true;
+        // Otherwise a start inside the run is valid when the character before it is not `/`.
+        for (let i = 0; i < reach; i += 1)
+            if (run[i] !== '/')
+                return true;
+    }
+    return false;
+}
 /** The marker the Consensus Summary step recognizes and down-weights (#3194). */
 const UNGROUNDED_MARKER = '[reviewed-without-source-citations]';
 /**
@@ -985,12 +1058,252 @@ function stampUngroundedReview(review) {
         return review;
     if (review.startsWith(`> ${UNGROUNDED_MARKER}`))
         return review;
-    if (SOURCE_CITATION_RE.test(review))
+    if (hasSourceCitation(review))
         return review;
     return (`> ${UNGROUNDED_MARKER} This reviewer declared source-grounded evidence but cited no ` +
         'file:line source evidence, so it reviewed the pasted plan text only — down-weight its ' +
         'verdict in the Consensus Summary.\n\n' +
         review);
+}
+/* ------------------------------------------------------------------ *
+ * #4811 — a present citation must resolve against the file it names
+ * ------------------------------------------------------------------ */
+/** The note a review gets when a citation does not resolve. Not a discount marker (#4811). */
+exports.UNRESOLVED_CITATIONS_MARKER = '[unresolved-citations]';
+/**
+ * The citation names come from reviewer output, so neither their number nor the size of the files
+ * they name is ours to trust: at most this many distinct files are looked up, and reads share the
+ * read check's bounds (one file at most `MAX_PLAN_BYTES`, `MAX_TOTAL_PLAN_BYTES` in all). A
+ * citation past any bound is unchecked.
+ */
+exports.MAX_CITED_FILES = 100;
+exports.MAX_CITED_FILE_BYTES = review_read_check_cjs_1.MAX_PLAN_BYTES;
+exports.MAX_TOTAL_CITED_BYTES = review_read_check_cjs_1.MAX_TOTAL_PLAN_BYTES;
+/** How many unresolved citations the note names before it counts the rest. */
+exports.UNRESOLVED_SHOWN = 10;
+// Wrapping punctuation around a citation: a path starts after one of these (or whitespace, or the
+// start of the text) and never contains one. Control and bidi characters are included, so an escape
+// sequence never reaches the note that echoes the path.
+const WRAP = '()[\\]{}<>"\'`*|,;\\x00-\\x1f\\x7f\\x80-\\x9f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069';
+// A whole path token, then `:<line>` and an optional `-<end>` (or en dash) range. The token class
+// excludes `:` and the wrap characters, and a token may only start where one ends, so each token
+// is scanned once: linear on any input. Whether the token is a path is decided in code
+// (`isCitedPath`), not by alternation inside the pattern, which is what backtracks.
+const CITATION_RE = new RegExp(`(?<![^\\s${WRAP}>])([^\\s:${WRAP}]+):([0-9]+)(?:[-\\u2013]([0-9]+))?(?![0-9])`, 'g');
+// A token is a path when it has a separator or ends in an extension holding a letter
+// (`v1.2:3` and `12.30:45` are not citations).
+const CITED_EXTENSION_RE = /\.(?=[0-9]*[A-Za-z])[A-Za-z0-9]{1,16}$/;
+function isCitedPath(token) {
+    return /[/\\]/.test(token) || CITED_EXTENSION_RE.test(token);
+}
+/**
+ * Every `file:line` citation in a review, in order. Stricter than `hasSourceCitation`: the path is
+ * a whole token, never the tail of a URL (`ost/a.ts:12` inside `https://host/a.ts:12`), because a
+ * resolved citation is read from disk. Every citation found here is one `hasSourceCitation` also
+ * counts, so a review this check reads is never one #3194 stamps as uncited. Total and linear.
+ */
+function extractCitations(review) {
+    const out = [];
+    const text = typeof review === 'string' ? review : '';
+    for (const m of text.matchAll(CITATION_RE)) {
+        if (!isCitedPath(m[1]))
+            continue;
+        // Unconditional: a backslash path reaches Linux too (CONTEXT.md path-separator rule).
+        const p = m[1].replace(/\\/g, '/');
+        const end = m[3] === undefined ? null : Number(m[3]);
+        out.push({ text: `${p}:${m[2]}${end === null ? '' : `-${m[3]}`}`, path: p, line: Number(m[2]), end });
+    }
+    return out;
+}
+/** The line count an editor shows: `\r\n`, `\r` and `\n` each end a line; a final newline adds none. */
+function lineCount(content) {
+    if (content.length === 0)
+        return 0;
+    const parts = content.split(/\r\n|\r|\n/).length;
+    return /(?:\r\n|\r|\n)$/.test(content) ? parts - 1 : parts;
+}
+const NOT_IN_REPO = { kind: 'missing', why: 'no such file in the repo' };
+const UNCHECKED = { kind: 'unchecked' };
+/** The largest `git ls-files` listing read, in bytes (#4811); a larger repo's bare filenames go unchecked. */
+exports.REPO_LISTING_MAX_BYTES = 64 * 1024 * 1024;
+/** The production `repoFiles` seam: `git ls-files` over the repo, or null on any failure (#4811). A listing over `REPO_LISTING_MAX_BYTES` is null (unchecked), never unbounded. Paths are git's own, verbatim. */
+function listRepoFiles(root) {
+    try {
+        const r = (0, shell_command_projection_cjs_1.execGit)(['-c', 'core.quotepath=off', '-c', 'credential.interactive=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: exports.REPO_LISTING_MAX_BYTES });
+        if (r.error || r.exitCode !== 0)
+            return null;
+        return r.stdout.split('\0').filter((p) => p.length > 0);
+    }
+    catch {
+        return null;
+    }
+}
+/** The repo files with this basename, or null when the repo's files cannot be listed. Lists once per review. */
+function filesNamed(name, scope) {
+    if (scope.byName === undefined) {
+        scope.byName = null;
+        try {
+            const files = scope.deps.repoFiles?.(scope.root);
+            if (files) {
+                const index = new Map();
+                for (const f of files) {
+                    const base = f.split('/').pop();
+                    const list = index.get(base);
+                    if (list) {
+                        if (!list.includes(f))
+                            list.push(f);
+                    }
+                    else
+                        index.set(base, [f]);
+                }
+                scope.byName = index;
+            }
+        }
+        catch {
+            scope.byName = null;
+        }
+    }
+    return scope.byName === null ? null : (scope.byName.get(name) ?? []);
+}
+/** Read one repo file's line count, only when it stays inside the repo after symlinks resolve. */
+function readCitedFile(rel, policy, scope) {
+    const resolved = (0, security_cjs_1.tryWithinRoot)(rel, scope.root, policy);
+    if (resolved === null)
+        return NOT_IN_REPO;
+    const abs = `${scope.root}/${node_path_1.default.relative(scope.realRoot, resolved).split(node_path_1.default.sep).join('/')}`;
+    try {
+        if (!scope.deps.exists(abs))
+            return NOT_IN_REPO;
+        if (scope.bytesLeft <= 0)
+            return UNCHECKED;
+        const content = scope.deps.readPlanBounded(abs, Math.min(exports.MAX_CITED_FILE_BYTES, scope.bytesLeft));
+        if (content === null)
+            return UNCHECKED;
+        scope.bytesLeft -= Buffer.byteLength(content, 'utf8');
+        return { kind: 'lines', count: lineCount(content) };
+    }
+    catch {
+        return UNCHECKED;
+    }
+}
+/**
+ * Resolve a cited path. A path with a separator is read from the repo. A bare filename is read at
+ * the repo root, then as the one reviewed plan of that name, then as the one file of that name git
+ * lists for the repo. No such file is reported as missing; several are reported with a request for
+ * the repo-relative path; when git cannot list the repo's files the name is unchecked.
+ */
+function resolveCitedFile(cited, scope) {
+    if (cited.includes('/')) {
+        return readCitedFile(cited, node_path_1.default.isAbsolute(cited) ? security_cjs_1.PathAcceptance.AbsoluteInsideRoot : security_cjs_1.PathAcceptance.RelativeOnly, scope);
+    }
+    const atRoot = readCitedFile(cited, security_cjs_1.PathAcceptance.RelativeOnly, scope);
+    if (atRoot.kind !== 'missing')
+        return atRoot;
+    const plans = scope.planPaths.filter((p) => p.split('/').pop() === cited);
+    if (plans.length === 1)
+        return readCitedFile(plans[0], security_cjs_1.PathAcceptance.RelativeOnly, scope);
+    if (plans.length > 1) {
+        return { kind: 'missing', why: 'names more than one reviewed plan; cite the repo-relative path' };
+    }
+    const named = filesNamed(cited, scope);
+    if (named === null)
+        return UNCHECKED;
+    if (named.length === 1)
+        return readCitedFile(named[0], security_cjs_1.PathAcceptance.RelativeOnly, scope);
+    return {
+        kind: 'missing',
+        why: named.length === 0
+            ? 'no file of that name in the repo'
+            : 'names more than one file in the repo; cite the repo-relative path',
+    };
+}
+/** Why a citation does not resolve against its file, or null when it does. */
+function unresolvedReason(c, file) {
+    if (file.kind === 'unchecked')
+        return null;
+    if (file.kind === 'missing')
+        return file.why;
+    const outside = (n) => n < 1 || n > file.count;
+    if (!outside(c.line) && (c.end === null || !outside(c.end)))
+        return null;
+    return `${c.path} has ${file.count} ${file.count === 1 ? 'line' : 'lines'}`;
+}
+/** The trailing note: the first `UNRESOLVED_SHOWN` entries, then a count of the rest. */
+function unresolvedNote(entries) {
+    const shown = entries.slice(0, exports.UNRESOLVED_SHOWN).join('; ');
+    const more = entries.length > exports.UNRESOLVED_SHOWN ? `; and ${entries.length - exports.UNRESOLVED_SHOWN} more` : '';
+    return (`> ${exports.UNRESOLVED_CITATIONS_MARKER} These citations do not resolve against the repo — a line ` +
+        'past the end of the cited file, or a file the check cannot find — so their locations are ' +
+        'wrong even where the finding is right. Re-locate them before acting on them; this is not a ' +
+        `discount marker, and the verdict keeps full weight: ${shown}${more}.`);
+}
+/**
+ * Append a note to a review whose `file:line` citations do not resolve against the repo (#4811).
+ * A combined-prompt lane receives several files joined into one document, and a reviewer can
+ * report a line that is only an offset into it (`02-32-PLAN.md:2489` for a 386-line plan). A
+ * citation past the end of its file (or line 0), or to a file the check cannot find, is listed
+ * with the file's real line count. The note goes AFTER the review, never among its leading
+ * discount markers: a wrong line number is a location error, not missing grounding, so the verdict
+ * keeps full consensus weight (maintainer ruling on #4811). A review whose citations all resolve
+ * is returned unchanged. A path outside the repo is reported and never read; a file past the file
+ * cap, or that cannot be read within bounds, is not checked. Never throws.
+ */
+function noteUnresolvedCitations(review, repoRoot, deps, opts = {}) {
+    if ((0, review_lane_invocation_cjs_1.isEmptyReview)(review))
+        return review;
+    const citations = extractCitations(review);
+    if (citations.length === 0)
+        return review;
+    const root = String(repoRoot).replace(/[\\/]+$/, '');
+    const realRoot = (0, security_cjs_1.tryWithinRoot)('.', root, security_cjs_1.PathAcceptance.RelativeOnly);
+    if (realRoot === null)
+        return review;
+    const scope = {
+        root,
+        realRoot,
+        deps,
+        planPaths: (opts.planPaths ?? []).map((p) => p.replace(/\\/g, '/')),
+        bytesLeft: exports.MAX_TOTAL_CITED_BYTES,
+    };
+    const files = new Map();
+    const entries = [];
+    const listed = new Set();
+    for (const c of citations) {
+        let file = files.get(c.path);
+        if (file === undefined) {
+            file = files.size < exports.MAX_CITED_FILES ? resolveCitedFile(c.path, scope) : UNCHECKED;
+            files.set(c.path, file);
+        }
+        const why = unresolvedReason(c, file);
+        if (why === null || listed.has(c.text))
+            continue;
+        listed.add(c.text);
+        entries.push(`${c.text} (${why})`);
+    }
+    if (entries.length === 0)
+        return review;
+    const sep = review.endsWith('\n\n') ? '' : review.endsWith('\n') ? '\n' : '\n\n';
+    return `${review}${sep}${unresolvedNote(entries)}\n`;
+}
+/** The plan paths the lane's prompt named, for resolving a bare plan filename; empty on any failure. */
+function promptPlanPaths(promptPath, deps) {
+    try {
+        return deps.exists(promptPath) ? (0, review_read_check_cjs_1.planPathsFromPrompt)(deps.readFile(promptPath)) : [];
+    }
+    catch {
+        return [];
+    }
+}
+/**
+ * Verify a source-grounded lane's review against its declared evidence class, the same way on both
+ * transports: stamp one that cites nothing (#3194), note citations that do not resolve (#4811).
+ * diff-only lanes are exempt — their verdict is already folded in as a diff observation.
+ */
+function verifyEvidence(review, plan, deps, repoRoot) {
+    if (plan.evidenceClass === 'diff-only')
+        return review;
+    const planPaths = promptPlanPaths(plan.promptPath, deps);
+    return noteUnresolvedCitations(stampUngroundedReview(review), repoRoot, deps, { planPaths });
 }
 /**
  * `openai-compatible` — model discovery, the chat-completions round trip, and the served-model
@@ -1089,7 +1402,7 @@ async function runLane(plan, deps, opts) {
     }
     return plan.transport === 'spawn'
         ? runSpawnLane(plan, deps, opts.repoRoot)
-        : runHttpLane(plan, deps);
+        : runHttpLane(plan, deps, opts.repoRoot);
 }
 function runSpawnLane(plan, deps, repoRoot) {
     const input = plan.stdin && deps.exists(plan.stdin) ? deps.readFile(plan.stdin) : undefined;
@@ -1121,6 +1434,7 @@ function runSpawnLane(plan, deps, repoRoot) {
             : ''
         : (out.stdout ?? '');
     let extra;
+    let readCheck;
     if (plan.handler === 'opencode') {
         const rebuilt = handleOpencodeOutput(review);
         if (!(0, review_lane_invocation_cjs_1.isEmptyReview)(rebuilt.review)) {
@@ -1150,25 +1464,26 @@ function runSpawnLane(plan, deps, repoRoot) {
                 stderr: errContent,
                 mode: antigravityFailureMode(repoRoot, mark, deps),
             })}\n`);
-            return { slug: plan.slug, ok: true, stubbed: true, model };
+            return { slug: plan.slug, ok: true, stubbed: true, model, reviewPath: plan.reviewPath, errPath: plan.errPath };
         }
+        // #5491: a real review only — the stub above has nothing to prove.
+        readCheck = (0, review_read_check_cjs_1.runReadCheck)(review, plan.promptPath, repoRoot, deps, {
+            compacted: antigravityCompacted(repoRoot, mark, deps),
+        });
+        if (readCheck)
+            review = (0, review_read_check_cjs_1.stampIncompleteRead)(review, readCheck);
     }
-    // #3194: verify the declared evidence class against the review's actual output. A
-    // source-grounded lane whose review cites no file:line evidence reviewed the plan text
-    // only; stamp it so the Consensus Summary down-weights the verdict instead of silently
-    // trusting the lane's declaration. diff-only lanes are exempt — their verdict is already
-    // folded in as a diff observation, and the citation check must not change that surface.
-    if (plan.evidenceClass !== 'diff-only')
-        review = stampUngroundedReview(review);
+    // #3194 + #4811: stamp an uncited review, note citations that do not resolve — see verifyEvidence.
+    review = verifyEvidence(review, plan, deps, repoRoot);
     const { stubbed } = writeReviewOrStub(plan, review, deps, extra, out);
-    return { slug: plan.slug, ok: true, stubbed, model };
+    return { slug: plan.slug, ok: true, stubbed, model, reviewPath: plan.reviewPath, errPath: plan.errPath, ...(readCheck ? { readCheck } : {}) };
 }
-async function runHttpLane(plan, deps) {
+async function runHttpLane(plan, deps, repoRoot) {
     const promptText = deps.exists(plan.promptPath) ? deps.readFile(plan.promptPath) : '';
     const { review, rawBody, model } = await runOpenAiCompatible(plan, promptText, deps);
-    // #3194: same verification on the http path — see runSpawnLane.
-    const stamped = plan.evidenceClass !== 'diff-only' ? stampUngroundedReview(review) : review;
+    // #3194 and #4811: same verification on the http path — see verifyEvidence.
+    const stamped = verifyEvidence(review, plan, deps, repoRoot);
     deps.writeFile(plan.errPath, '');
     const { stubbed } = writeReviewOrStub(plan, stamped, deps, rawBody);
-    return { slug: plan.slug, ok: true, stubbed, model };
+    return { slug: plan.slug, ok: true, stubbed, model, reviewPath: plan.reviewPath, errPath: plan.errPath };
 }

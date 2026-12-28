@@ -11,6 +11,7 @@ exports.readTextEvidence = readTextEvidence;
 exports.readDirEvidence = readDirEvidence;
 exports.readDirEntriesEvidence = readDirEntriesEvidence;
 exports.statEvidence = statEvidence;
+exports.lstatEvidence = lstatEvidence;
 exports.readPlanScanEvidence = readPlanScanEvidence;
 exports.readPlanSetEvidence = readPlanSetEvidence;
 exports.verdictFromEvidence = verdictFromEvidence;
@@ -101,6 +102,15 @@ function readDirEntriesEvidence(dirPath) {
 function statEvidence(targetPath) {
     try {
         return evidenceFound(node_fs_1.default.statSync(targetPath));
+    }
+    catch (err) {
+        return classifyFailure(err, targetPath);
+    }
+}
+/** `statEvidence` for the entry itself: a symlink is found whether or not its target exists. Never throws. */
+function lstatEvidence(targetPath) {
+    try {
+        return evidenceFound(node_fs_1.default.lstatSync(targetPath));
     }
     catch (err) {
         return classifyFailure(err, targetPath);

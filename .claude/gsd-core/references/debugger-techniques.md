@@ -245,8 +245,8 @@ Check code says:  hooksDir = path.join(configDir, 'hooks')
                   → checks /Users/jop/Documents/Projects/jophj/training/.claude/hooks/
 
 Installer says:   hooksDest = path.join(targetDir, 'hooks')
-                  targetDir = /Users/jop/Documents/Projects/jophj/training/.claude/gsd-core
-                  → writes to /Users/jop/Documents/Projects/jophj/training/.claude/gsd-core/hooks/
+                  targetDir = /Users/jop/Documents/Projects/jophj/training/.claude/<payload-dir>
+                  → writes to /Users/jop/Documents/Projects/jophj/training/.claude/<payload-dir>/hooks/
 
 MISMATCH: Checker looks in wrong directory → hooks "not found" → reported as stale
 ```

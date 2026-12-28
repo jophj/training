@@ -38,10 +38,12 @@ const node_path_1 = __importDefault(require("node:path"));
 const runtime_homes_cjs_1 = require("./runtime-homes.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #6030 CJS interop import, as in the sibling config modules
 const configLoader = require("./config-loader.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6898 CJS interop import, as the config-loader import above
+const planningWorkspace = require("./planning-workspace.cjs");
 const { _deepMergeConfig, globalDefaultsPath } = configLoader;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
 const configFileReadMod = require("./config-file-read.cjs");
-const { unboundedConfigFileReason, printablePath, readConfigFileBounded } = configFileReadMod;
+const { unboundedConfigFileReason, printablePath, readConfigFileBounded, jsonErrorMessage } = configFileReadMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- install-fs-adapter.cjs is an export= CommonJS module
 const installFsAdapter = require("./install-fs-adapter.cjs");
 const { installFs, isRealInstallFs } = installFsAdapter;
@@ -51,6 +53,19 @@ const { EFFORT_SET: GSD_EFFORT_SET } = modelResolver;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- model-catalog.cjs is an export= CommonJS module
 const modelCatalog = require("./model-catalog.cjs");
 const { mergeEffortTierDefaults } = modelCatalog;
+// #7312: an install reads the same files once per agent; say each problem once per process.
+const _warnedConfigReads = new Set();
+function _warnConfigReadOnce(absPath, message) {
+    const key = `${absPath}\0${message}`;
+    if (_warnedConfigReads.has(key))
+        return;
+    _warnedConfigReads.add(key);
+    process.stderr.write(message);
+}
+// #6332: per invocation; an in-process caller resets it between calls.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6332 invocation-scope.cjs is an export= CommonJS module
+const invocationScopeMod = require("./invocation-scope.cjs");
+invocationScopeMod.registerInvocationReset('install-effort-resolver.warnedConfigReads', () => { _warnedConfigReads.clear(); });
 /**
  * #2517 — Read a single GSD config file (defaults.json or per-project
  * config.json) into a plain object, returning null on missing/empty files
@@ -75,21 +90,21 @@ function _readGsdConfigFile(absPath, label) {
             // An injected adapter cannot give a descriptor: stat the real path first (best effort).
             const unbounded = unboundedConfigFileReason(absPath);
             if (unbounded !== null) {
-                process.stderr.write(`gsd: warning — could not read ${label} (${printablePath(absPath)}): ${unbounded}\n`);
+                _warnConfigReadOnce(absPath, `gsd: warning — could not read ${label} (${printablePath(absPath)}): ${unbounded}\n`);
                 return null;
             }
             raw = installFs().readFileSync(absPath, 'utf-8');
         }
     }
     catch (err) {
-        process.stderr.write(`gsd: warning — could not read ${label} (${printablePath(absPath)}): ${printablePath(err.message)}\n`);
+        _warnConfigReadOnce(absPath, `gsd: warning — could not read ${label} (${printablePath(absPath)}): ${printablePath(err.message)}\n`);
         return null;
     }
     try {
         return JSON.parse(raw);
     }
     catch (err) {
-        process.stderr.write(`gsd: warning — invalid JSON in ${label} (${printablePath(absPath)}): ${printablePath(err.message)}\n`);
+        _warnConfigReadOnce(absPath, `gsd: warning — invalid JSON in ${label} (${printablePath(absPath)}): ${jsonErrorMessage(err, 'file')}\n`);
         return null;
     }
 }
@@ -153,7 +168,7 @@ function _getGsdEffortCatalog() {
 function _findAncestorGsdConfigPath(targetDir) {
     let probeDir = node_path_1.default.resolve(targetDir);
     for (let depth = 0; depth < 8; depth += 1) {
-        const candidate = configLoader.rootConfigPath(probeDir);
+        const candidate = planningWorkspace.rootConfigPathFrom(probeDir);
         if (installFs().existsSync(candidate))
             return candidate;
         const parent = node_path_1.default.dirname(probeDir);
@@ -271,4 +286,5 @@ module.exports = {
     _getGsdEffortCatalog,
     _readGsdConfigFile,
     _findAncestorGsdConfigPath,
+    _warnConfigReadOnce,
 };

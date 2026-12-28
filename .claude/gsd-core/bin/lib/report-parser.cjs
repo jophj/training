@@ -16,6 +16,13 @@ exports.TestStatus = { Passed: 'passed', Failed: 'failed', Skipped: 'skipped', T
  * Surefire class-level entry whose FQN ends in that segment (`com.acme.go`, #4724).
  */
 const TEST_FILE_NAME = /\.[cm]?[jt]sx?$/;
+/**
+ * pytest's JUnit writer (`_pytest/junitxml.py`) reports a test-body failure as <failure>, but a
+ * collection crash (`append_collect_error`) and a fixture that failed in setup or teardown
+ * (`append_error`) as <error> with these fixed messages: `failed on setup|teardown with "…"` since pytest
+ * 6.0, `test setup|teardown failure` before it. Such an entry asserted nothing (#6641).
+ */
+const PYTEST_HARNESS_ERROR = /^(?:collection failure$|test (?:setup|teardown) failure$|failed on (?:setup|teardown) with ")/;
 /** jest-junit's classNameTemplate for a suite that produced no results (utils/buildJsonResults.js). */
 const JEST_SUITE_FAILED_TO_RUN = 'Test suite failed to run';
 /** The interruption signals a diagnostic block can carry; both the parsed and the #5819 recovered path refuse them. */
@@ -253,6 +260,8 @@ function parseJunit(output) {
     const elements = [];
     const suites = [];
     let current = null;
+    let harnessError = false;
+    let asserted = false;
     parser.on('error', () => { report.issues.push('Malformed XML'); });
     parser.on('doctype', () => { report.issues.push('JUnit reports must not declare a DTD'); });
     parser.on('opentag', (tag) => {
@@ -291,6 +300,10 @@ function parseJunit(output) {
                 if (current.status === exports.TestStatus.Skipped)
                     report.issues.push('Contradictory JUnit status');
                 current.status = exports.TestStatus.Failed;
+                if (tag.name === 'error' && PYTEST_HARNESS_ERROR.test(tag.attributes['message'] ?? ''))
+                    harnessError = true;
+                else
+                    asserted = true;
             }
             if (tag.name === 'skipped') {
                 if (current.status === exports.TestStatus.Failed)
@@ -302,8 +315,11 @@ function parseJunit(output) {
     });
     parser.on('closetag', (tag) => {
         if (tag.name === 'testcase' && current) {
-            report.tests.push(current);
+            // A pytest harness error with no assertion failure beside it is a load/fixture failure.
+            report.tests.push(harnessError && !asserted ? { ...current, loadFailure: true } : current);
             current = null;
+            harnessError = false;
+            asserted = false;
         }
         else if (tag.name === 'testsuite' || tag.name === 'testsuites') {
             const suite = suites.pop();

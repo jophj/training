@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // GSD Agent Isolation Dispatch Guard — PreToolUse hook (#3045)
 //
 // Problem: `gsd-core/workflows/execute-phase/steps/executor-isolation-dispatch.md`
@@ -322,8 +322,8 @@ function resolveRegistryIsolation(cwd, configPath) {
     let ladderAnswered = false;
     try {
       ensureRuntimeBuild();
-      const { worktreesOptedOut } = require('../gsd-core/bin/lib/planning-workspace.cjs');
-      useWorktrees = !worktreesOptedOut(cwd);
+      const { worktreesOptedOutFrom } = require('../gsd-core/bin/lib/planning-workspace.cjs');
+      useWorktrees = !worktreesOptedOutFrom(cwd);
       ladderAnswered = true;
     } catch {
       // Unbuilt runtime library or a ladder failure — fall through to the

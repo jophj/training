@@ -99,9 +99,9 @@ Exit.
 Determine the release channel from `$ARGUMENTS`. This selects which npm dist-tag the entire update flow targets — `latest` (stable) by default, or `next` (the RC channel established by ADR #660) when the user opts in with `--next`/`--rc`:
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_155af0652574cbc9b8015a6cec863586' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92' || true
 $ARGUMENTS
-GSD_ARGS_END_155af0652574cbc9b8015a6cec863586
+GSD_ARGS_END_93f3849ebe3f2316deb3818f0c522a92
 GSD_ARGS=${GSD_ARGS%$'\n'}
 case " $GSD_ARGS " in
   *" --next "*|*" --rc "*)
@@ -426,10 +426,14 @@ elif [ -n "$XDG_CONFIG_HOME" ]; then
 fi
 if [ -n "$OPENCODE_CONFIG_DIR" ]; then
   CACHE_DIRS+=( "$(expand_home "$OPENCODE_CONFIG_DIR")" )
-elif [ -n "$OPENCODE_CONFIG" ]; then
-  CACHE_DIRS+=( "$(dirname "$(expand_home "$OPENCODE_CONFIG")")" )
-elif [ -n "$XDG_CONFIG_HOME" ]; then
-  CACHE_DIRS+=( "$(expand_home "$XDG_CONFIG_HOME")/opencode" )
+else
+  if [ -n "$XDG_CONFIG_HOME" ]; then
+    CACHE_DIRS+=( "$(expand_home "$XDG_CONFIG_HOME")/opencode" )
+  fi
+  # Not OpenCode's home, but installs made before #7019 still sit beside this file.
+  if [ -n "$OPENCODE_CONFIG" ]; then
+    CACHE_DIRS+=( "$(dirname "$(expand_home "$OPENCODE_CONFIG")")" )
+  fi
 fi
 if [ -n "$CODEX_HOME" ]; then
   CACHE_DIRS+=( "$(expand_home "$CODEX_HOME")" )

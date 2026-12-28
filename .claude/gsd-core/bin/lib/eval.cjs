@@ -4,9 +4,14 @@
  * Moves coverage/infra/overall arithmetic out of the gsd-eval-auditor prompt
  * into code, per the framework's code-delegation discipline.
  */
-function parseFlag(args, flag) {
-    const i = args.indexOf(flag);
-    return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #5178: io.cjs is an export= CommonJS module
+const io = require("./io.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cts is CommonJS, named as the other routers name it
+const cliSurface = require("./cli-surface.cjs");
+/** #5178: a usage refusal (typed envelope under `--json-errors`, else the human text); exit code stays 1. */
+function refuse(message) {
+    io.writeUsageRefusal((s) => process.stderr.write(s), message);
+    process.exitCode = 1;
 }
 const INFRA_VALUE = { ok: 1, partial: 0.5, missing: 0 };
 const INFRA_TOKENS = new Set(Object.keys(INFRA_VALUE));
@@ -24,9 +29,16 @@ function computeEvalScore(covered, total, infra) {
     return { coverage_score: round(coverage), infra_score: round(infraScore), overall_score: o, verdict };
 }
 function cmdEvalScore(_cwd, args, raw) {
-    const coveredRaw = parseFlag(args, '--covered');
-    const totalRaw = parseFlag(args, '--total');
-    const infraRaw = parseFlag(args, '--infra') || '';
+    // `args` is the whole argv, the verb tokens first; a flag given bare reads as ''.
+    const read = cliSurface.readHandlerFlags(args.slice(2), 'eval.score');
+    if ('refusal' in read) {
+        refuse(`${read.refusal}\n`);
+        return;
+    }
+    const flags = read.flags;
+    const coveredRaw = flags['covered'] ?? undefined;
+    const totalRaw = flags['total'] ?? undefined;
+    const infraRaw = flags['infra'] || '';
     const infra = infraRaw ? infraRaw.split(',').map((s) => s.trim().toLowerCase()) : [];
     const covered = Number(coveredRaw);
     const total = Number(totalRaw);
@@ -34,8 +46,7 @@ function cmdEvalScore(_cwd, args, raw) {
         totalRaw === undefined || totalRaw.trim() === '' ||
         !Number.isFinite(covered) || !Number.isFinite(total) ||
         infra.length !== 5) {
-        process.stderr.write('Usage: gsd-tools query eval.score --covered N --total N --infra a,b,c,d,e (each ok|partial|missing)\n');
-        process.exitCode = 1;
+        refuse('Usage: gsd-tools query eval.score --covered N --total N --infra a,b,c,d,e (each ok|partial|missing)\n');
         return;
     }
     // Domain validation: this is a public CLI verb, so reject out-of-domain inputs
@@ -43,14 +54,12 @@ function cmdEvalScore(_cwd, args, raw) {
     // negative scores). Counts must be non-negative integers and covered cannot
     // exceed total; infra tokens must match the documented ok|partial|missing set.
     if (!Number.isInteger(covered) || !Number.isInteger(total) || covered < 0 || total < 0 || covered > total) {
-        process.stderr.write('Invalid eval.score domain: require integer counts with 0 <= covered <= total.\n');
-        process.exitCode = 1;
+        refuse('Invalid eval.score domain: require integer counts with 0 <= covered <= total.\n');
         return;
     }
     const invalidInfra = infra.find((s) => !INFRA_TOKENS.has(s));
     if (invalidInfra !== undefined) {
-        process.stderr.write(`Invalid eval.score infra token: ${invalidInfra || '<empty>'}. Expected ok|partial|missing.\n`);
-        process.exitCode = 1;
+        refuse(`Invalid eval.score infra token: ${invalidInfra || '<empty>'}. Expected ok|partial|missing.\n`);
         return;
     }
     const result = computeEvalScore(covered, total, infra);

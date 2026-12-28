@@ -33,9 +33,13 @@ const VALID_CHOICES = ['keep', 'remove'];
 // AND shipped-but-not-whitelisted both fail CI.
 exports.BUNDLED_GSD_HOOK_FILES = Object.freeze(new Set([
     'hooks/gsd-agent-isolation-guard.js',
+    // Antigravity hooks.json protocol adapter (#6648).
+    'hooks/gsd-antigravity-adapter.js',
     'hooks/gsd-check-update-worker.js',
     'hooks/gsd-check-update.js',
     'hooks/gsd-config-reload.js',
+    'hooks/gsd-pause-hook.js',
+    'hooks/gsd-resume-hook.js',
     'hooks/gsd-context-monitor.js',
     'hooks/gsd-cursor-post-tool.js',
     'hooks/gsd-cursor-pre-tool.js',

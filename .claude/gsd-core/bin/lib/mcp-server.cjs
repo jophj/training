@@ -41,6 +41,7 @@ const shellCommandProjection = require("./shell-command-projection.cjs");
 const { dispatchGsdCommand } = shellCommandProjection;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const security_cjs_1 = require("./security.cjs");
 const mcp_catalog_cjs_1 = require("./mcp-catalog.cjs");
 exports.PROTOCOL_VERSION = '2024-11-05';
 exports.SERVER_NAME = 'gsd-core';
@@ -117,20 +118,20 @@ const TOOLS = [
     },
     {
         name: 'gsd_read_state',
-        description: 'Read a .planning state file (interface point 5).',
+        description: 'Read a .planning state file (interface point 5). Paths outside <cwd>/.planning are rejected.',
         inputSchema: {
             type: 'object',
-            properties: { path: { type: 'string', description: 'Absolute path under .planning/.' } },
+            properties: { path: { type: 'string', description: 'Path under .planning/: absolute, or relative to the server cwd (e.g. .planning/STATE.md). Anything resolving outside <cwd>/.planning is rejected.' } },
             required: ['path'],
         },
     },
     {
         name: 'gsd_write_state',
-        description: 'Write a .planning state file (interface point 5).',
+        description: 'Write a .planning state file (interface point 5). Paths outside <cwd>/.planning are rejected.',
         inputSchema: {
             type: 'object',
             properties: {
-                path: { type: 'string', description: 'Absolute path under .planning/.' },
+                path: { type: 'string', description: 'Path under .planning/: absolute, or relative to the server cwd (e.g. .planning/STATE.md). Anything resolving outside <cwd>/.planning is rejected.' },
                 content: { type: 'string', description: 'File content.' },
             },
             required: ['path', 'content'],
@@ -175,6 +176,17 @@ function wireResource(entry) {
 function wirePrompt(entry) {
     return { name: entry.name, title: entry.title, description: entry.description };
 }
+const STATE_PATH_REJECTED = 'state path must be inside .planning/';
+/**
+ * Dispatch-edge confinement (#6146): resolve a tool path against the server cwd and
+ * return it only if it stays inside `<cwd>/.planning`; the filesystem state adapter
+ * enforces the same boundary again, so neither layer can drift. Fixed rejection text
+ * only: the helper's own message would disclose the resolved path and the real root.
+ */
+function statePathOrNull(cwd, p) {
+    const abs = node_path_1.default.resolve(cwd, p);
+    return (0, security_cjs_1.tryWithinRoot)(abs, node_path_1.default.join(cwd, '.planning'), security_cjs_1.PathAcceptance.AbsoluteInsideRoot) === null ? null : abs;
+}
 function callTool(name, args, ctx) {
     const a = (args && typeof args === 'object' ? args : {});
     const cwd = asString(ctx.cwd) || process.cwd();
@@ -198,16 +210,22 @@ function callTool(name, args, ctx) {
             const p = asString(a.path);
             if (!p)
                 return { isError: true, content: [{ type: 'text', text: 'gsd_read_state requires string "path".' }] };
-            const io = stateIo.createStateIO({ io: 'filesystem' });
-            return { content: [{ type: 'text', text: io.read(p) }] };
+            const target = statePathOrNull(cwd, p);
+            if (!target)
+                return { isError: true, content: [{ type: 'text', text: STATE_PATH_REJECTED }] };
+            const io = stateIo.createStateIO({ io: 'filesystem' }, { root: node_path_1.default.join(cwd, '.planning') });
+            return { content: [{ type: 'text', text: io.read(target) }] };
         }
         if (name === 'gsd_write_state') {
             const p = asString(a.path);
             const content = asString(a.content);
             if (!p || content === null)
                 return { isError: true, content: [{ type: 'text', text: 'gsd_write_state requires string "path" and "content".' }] };
-            const io = stateIo.createStateIO({ io: 'filesystem' });
-            io.write(p, content);
+            const target = statePathOrNull(cwd, p);
+            if (!target)
+                return { isError: true, content: [{ type: 'text', text: STATE_PATH_REJECTED }] };
+            const io = stateIo.createStateIO({ io: 'filesystem' }, { root: node_path_1.default.join(cwd, '.planning') });
+            io.write(target, content);
             return { content: [{ type: 'text', text: JSON.stringify({ ok: true, path: p }) }] };
         }
         return { isError: true, content: [{ type: 'text', text: `Unknown tool: ${name}` }] };

@@ -15,10 +15,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.computeUiPlanGate = computeUiPlanGate;
 exports.evaluateUiPlanGate = evaluateUiPlanGate;
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const ui_safety_gate_cjs_1 = require("./ui-safety-gate.cjs");
 const ui_frontend_evidence_cjs_1 = require("./ui-frontend-evidence.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 /**
  * Pure logic for ui-plan-gate — exposed for direct behavioral testing.
  *
@@ -36,20 +38,21 @@ const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
  * token match is corroborated by static frontend evidence in the repo tree
  * (`hasStaticFrontendEvidence`). matchedToken/matchedLine surface what tripped the sniffer.
  */
-function computeUiPlanGate(projectDir, phase) {
+function computeUiPlanGate(ctx, phase) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'computeUiPlanGate');
     // (a) phase section text
-    const { phaseSection, phaseLookupFailed, readError: roadmapReadError } = (0, gate_phase_context_cjs_1.lookupRoadmapPhase)(projectDir, phase);
+    const { phaseSection, phaseLookupFailed, readError: roadmapReadError } = (0, gate_phase_context_cjs_1.lookupRoadmapPhase)(ctx, phase);
     // (b) frontend detection — reuse the existing helper; no reimplementation
     const presenceResult = (0, ui_safety_gate_cjs_1.checkUiPresence)(phaseSection);
     const frontend = presenceResult.hasUI;
     // (b') #3312 — static structural corroboration. Only probed when the sniffer matched. `unreadable`
     // (#5170) is a manifest or tree the probe could not look at: absence of evidence is then not
     // established, and the verdict says so (below) instead of reading it as "no frontend".
-    const frontendEvidence = frontend ? (0, ui_frontend_evidence_cjs_1.readStaticFrontendEvidence)(projectDir) : (0, gate_evidence_cjs_1.evidenceNone)();
+    const frontendEvidence = frontend ? (0, ui_frontend_evidence_cjs_1.readStaticFrontendEvidence)(ctx) : (0, gate_evidence_cjs_1.evidenceNone)();
     const hasFrontendEvidence = frontendEvidence.kind === 'found';
     // (c) phase directory and *-UI-SPEC.md. `none` is "no spec"; `unreadable` is "could not look"
     // (#5170) and is carried to the verdict, never read as "no spec".
-    const uiSpec = (0, gate_phase_context_cjs_1.locateUiSpec)(projectDir, phase);
+    const uiSpec = (0, gate_phase_context_cjs_1.locateUiSpec)(ctx, phase);
     const uiSpecPath = uiSpec.kind === 'found' ? uiSpec.value : '';
     const hasUiSpec = uiSpecPath !== '';
     // Unreadable frontend evidence only matters when it could flip the verdict: with a UI-SPEC present the
@@ -73,11 +76,16 @@ function computeUiPlanGate(projectDir, phase) {
     return result;
 }
 function evaluateUiPlanGate(input) {
-    const phase = input.args[0] || '';
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateUiPlanGate');
+    const ctx = input.ctx;
+    const read = (0, gate_args_cjs_1.readGateArgs)('ui-plan-gate', input.args);
+    if ('failure' in read)
+        return read;
+    const phase = read.words[0] ?? '';
     if (!phase) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'ui-plan-gate requires a phase argument: check ui-plan-gate <phase>');
     }
-    const result = computeUiPlanGate(input.projectDir, phase);
+    const result = computeUiPlanGate(ctx, phase);
     // Evidence the gate could not read is "could not look", never a pass (ADR-5057 §4). `block` is
     // the gate's own policy and is unchanged; the exit status follows the outcome.
     if (result.readError !== undefined)

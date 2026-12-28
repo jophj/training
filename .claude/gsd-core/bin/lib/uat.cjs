@@ -28,7 +28,7 @@ const coreUtils = require("./core-utils.cjs");
 const { toPosixPath, normalizeLineEndings } = coreUtils;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
-const { planningDir } = planningWorkspace;
+const { planningDir, planningRoot } = planningWorkspace;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatter = require("./frontmatter.cjs");
 const { extractFrontmatter, spliceFrontmatter, frontmatterListEntries, flattenObjectListItem, isFrontmatterWriteRefusal } = frontmatter;
@@ -38,10 +38,10 @@ const phaseIdMod = require("./phase-id.cjs");
 const { PHASE_NUMBER_TOKEN_SOURCE, scopeToPhase } = phaseIdMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseLocator = require("./phase-locator.cjs");
-const { listMilestonePhaseDirs, getAllArchivedPhaseDirs } = phaseLocator;
+const { listMilestonePhaseDirs, listMilestoneSymlinkedPhaseDirs, getAllArchivedPhaseDirs, assertActiveScopeInside, warnLinkedOutside, warnLinkedEntries, listFolder } = phaseLocator;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const auditMod = require("./audit.cjs");
-const { isAuditItemAcknowledged, deriveUatGapSnapshotValue } = auditMod;
+const { isAuditItemAcknowledged, deriveUatGapSnapshotValue, deriveArtifactStatus } = auditMod;
 // #5118: the verification-status owner's report reader and closed enum.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const verificationMod = require("./verification.cjs");
@@ -85,8 +85,13 @@ function selectPhaseUatFiles(files, phaseDirName) {
 function readNormalizedDocument(filePath) {
     return normalizeLineEndings(node_fs_1.default.readFileSync(filePath, 'utf-8'));
 }
-function cmdAuditUat(cwd, raw) {
-    const phasesDir = node_path_1.default.join(planningDir(cwd), 'phases');
+function cmdAuditUat(ctx, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdAuditUat');
+    assertActiveScopeInside(ctx);
+    const cwd = ctx.projectRoot;
+    const phasesDir = node_path_1.default.join(planningDir(ctx), 'phases');
+    // Throws for a phases/ that exists and cannot be listed; the milestone listing below answers "none" for one (#7419).
+    listFolder(phasesDir);
     const hasActivePhases = node_fs_1.default.existsSync(phasesDir);
     // #2766: on milestone completion `milestone.cts` MOVES each phase dir into
     // `.planning/milestones/<version>-phases/` (archive-by-default since #1871),
@@ -103,7 +108,10 @@ function cmdAuditUat(cwd, raw) {
     // #3804: the guard AND the scan use the cross-workstream enumeration —
     // a project whose only phases live in workstream milestone trees is a
     // fully-populated audit, not a broken install.
-    const archivedDirs = getAllArchivedPhaseDirs(cwd);
+    const archivedDirs = getAllArchivedPhaseDirs(ctx);
+    // The listing below leaves linked phase folders out; name the ones in this milestone (#7419).
+    const linkedPhases = new Set(listMilestoneSymlinkedPhaseDirs(phasesDir, { ctx }).value);
+    warnLinkedEntries(ctx, phasesDir, (name) => linkedPhases.has(name), true);
     if (!hasActivePhases && archivedDirs.length === 0) {
         error('No phases directory found in planning directory');
     }
@@ -126,7 +134,7 @@ function cmdAuditUat(cwd, raw) {
         // #3185 (ADR-3180 Decision 1): routed through the canonical owner
         // instead of a hand-rolled readdirSync + isDirInMilestone filter, which
         // also never excluded sentinels, unlike the owner.
-        const dirs = listMilestonePhaseDirs(phasesDir, { cwd }).value;
+        const dirs = listMilestonePhaseDirs(phasesDir, { ctx: ctx }).value;
         for (const dir of dirs) {
             scanTargets.push({ dir, phaseDir: node_path_1.default.join(phasesDir, dir) });
         }
@@ -141,7 +149,7 @@ function cmdAuditUat(cwd, raw) {
     for (const { dir, phaseDir, milestone } of scanTargets) {
         const phaseMatch = dir.match(new RegExp(`^(${PHASE_NUMBER_TOKEN_SOURCE})`, 'i'));
         const phaseNum = phaseMatch ? phaseMatch[1] : dir;
-        const files = node_fs_1.default.readdirSync(phaseDir);
+        const files = listFolder(phaseDir).map((entry) => entry.name);
         // Process UAT files — scoped to THIS phase's own token (#3511) via
         // scopeToPhase, so a stray, cross-phase, or ad-hoc file cannot be reported
         // under this phase's audit-uat entry. A phase whose own UAT file is
@@ -154,13 +162,15 @@ function cmdAuditUat(cwd, raw) {
             // symlinked outside the phase directory is treated as absent, so the
             // `### N. <name>` and `expected:` text it points at never reaches the
             // audit output.
-            if (!isReportContained(phaseDir, uatFilePath))
+            if (!isReportContained(phaseDir, uatFilePath)) {
+                warnLinkedOutside(ctx, uatFilePath);
                 continue;
+            }
             filesScanned++;
             const content = readNormalizedDocument(uatFilePath);
             const { items, headingsSeen } = parseUatItemsWithStats(content);
             const uatFm = extractFrontmatter(content, uatFilePath);
-            const status = (uatFm.status || 'unknown').toLowerCase();
+            const status = deriveArtifactStatus(uatFm);
             // #3805: honour the audit_acknowledged marker with the SAME snapshot
             // key audit.cts's scanUatGaps uses ('gap_snapshot', derived value
             // composed by the shared derivation) — one acknowledgement means the
@@ -228,8 +238,10 @@ function cmdAuditUat(cwd, raw) {
             const verificationFilePath = node_path_1.default.join(phaseDir, file);
             // #5118 security review (S1): containment BEFORE the read — an escaping
             // report reads `missing` and never reaches `reportStatusOf`'s message.
-            if (!isReportContained(phaseDir, verificationFilePath))
+            if (!isReportContained(phaseDir, verificationFilePath)) {
+                warnLinkedOutside(ctx, verificationFilePath);
                 continue;
+            }
             filesScanned++;
             const content = readNormalizedDocument(verificationFilePath);
             const verFm = extractFrontmatter(content, verificationFilePath);
@@ -268,9 +280,17 @@ function cmdAuditUat(cwd, raw) {
         // itself the single source of truth — no duplicate pending-todo entry
         // required.
         const deferredFile = 'deferred-items.md';
-        if (files.includes(deferredFile)) {
+        // Asked of the disk, not of `files`: one that ignores case answers for `DEFERRED-ITEMS.md`.
+        // An archived file stays inside its phase folder; an active one inside `.planning`, as in audit-open.
+        const deferredPath = node_path_1.default.join(phaseDir, deferredFile);
+        const deferredInside = node_fs_1.default.existsSync(deferredPath) && (milestone !== undefined
+            ? isReportContained(phaseDir, deferredPath)
+            : (0, security_cjs_1.tryWithinRoot)(deferredPath, planningRoot(ctx), security_cjs_1.PathAcceptance.AbsoluteInsideRoot) !== null);
+        if (!deferredInside)
+            warnLinkedOutside(ctx, deferredPath);
+        if (deferredInside) {
             filesScanned++;
-            const content = readNormalizedDocument(node_path_1.default.join(phaseDir, deferredFile));
+            const content = readNormalizedDocument(deferredPath);
             const items = parseDeferredItems(content);
             if (items.length > 0) {
                 results.push({
@@ -369,7 +389,7 @@ function cmdRenderCheckpoint(ctx, options = {}, raw) {
     if (currentTest.complete) {
         error('UAT session is already complete; no pending checkpoint to render');
     }
-    const config = loadConfig(ctx.projectRoot);
+    const config = loadConfig(ctx);
     const responseLanguage = typeof config.response_language === 'string' ? config.response_language : undefined;
     const checkpoint = buildCheckpoint(currentTest, responseLanguage);
     output({
@@ -705,8 +725,8 @@ function cmdUatCompleteSession(ctx, uatPathArg, options = {}, raw) {
     // "did the session complete", and `committed:false` + `reason` answers the commit. cmdCommit's own order
     // is kept: a commit_docs skip wins over a refusal, so the refusal is checked only when the policy would
     // commit; otherwise cmdCommit below reports the skip itself.
-    const wouldCommit = commandsMod.commitDocsPolicyFor(ctx, loadConfig(ctx.projectRoot), [relPath]).resolved;
-    const refusal = wouldCommit ? commandsMod.commitRefusal(ctx, ctx.projectRoot, [relPath], undefined) : null;
+    const wouldCommit = commandsMod.commitDocsPolicyFor(ctx, loadConfig(ctx), [relPath]).resolved;
+    const refusal = wouldCommit ? commandsMod.commitRefusal(ctx, [relPath], undefined) : null;
     if (refusal) {
         process.stderr.write(`${refusal.message}\n`);
         output({ changed: true, status: result.status, committed: false, reason: refusal.reason }, raw);
@@ -1889,6 +1909,24 @@ function parseUatItemsWithStats(content) {
 function parseUatItems(content) {
     return parseUatItemsWithStats(content).items;
 }
+/**
+ * Extract the leading status keyword, lowercased (#7046).
+ *
+ * Executors commonly append provenance after the keyword — e.g.
+ * `status: resolved 2026-11-27 — abc1234 (fooBar now delegates)` or
+ * `status: acknowledged (tracked in #99)`. Comparing the whole status string
+ * against `'resolved'` or `'acknowledged'` treated every annotated closure as
+ * open. Splitting on whitespace and trailing punctuation delimiters keeps all
+ * read/write sites on one shared rule while preserving negation
+ * (`not resolved` -> `'not'`), `unresolved`, and hyphenated compound values
+ * (`resolved-pending`) as open. Only the delimiters `[\s,;:(—–]` end the
+ * keyword, so `resolved.`, `resolved/x` and `**resolved**` stay open (fail-safe).
+ */
+function leadingStatusKeyword(rawStatus) {
+    if (!rawStatus)
+        return '';
+    return rawStatus.trim().split(/[\s,;:(—–]/)[0].toLowerCase();
+}
 // ─── parseGapsItems ───────────────────────────────────────────────────────────
 /**
  * Extract unresolved entries from a UAT file's `## Gaps` section (#2286).
@@ -1937,7 +1975,7 @@ function parseGapsItems(content) {
     for (const entryLines of splitGapsEntries(gapsSection.body)) {
         const fields = extractGapEntryFields(entryLines);
         const rawStatus = fields.status;
-        if (rawStatus && rawStatus.toLowerCase() === 'resolved')
+        if (leadingStatusKeyword(rawStatus) === 'resolved')
             continue;
         // Fail-safe: missing/garbled status surfaces as 'unknown' rather than
         // being dropped (see doc comment above).
@@ -1983,7 +2021,7 @@ function isTestIssueResolvedInGaps(content, testNum) {
         return false;
     return splitGapsEntries(gapsSection.body).some((entryLines) => {
         const fields = extractGapEntryFields(entryLines);
-        if (!fields.status || fields.status.toLowerCase() !== 'resolved')
+        if (leadingStatusKeyword(fields.status) !== 'resolved')
             return false;
         const entryTest = fields.test;
         return !!entryTest && /^\d+$/.test(entryTest) && parseInt(entryTest, 10) === testNum;
@@ -2115,10 +2153,12 @@ function parseGapsTableItems(sectionBody) {
         for (const cells of rows) {
             const at = (key) => (columns && key in columns ? (cells[columns[key]] ?? '').trim() : '');
             const rawStatus = at('status');
-            if (rawStatus && rawStatus.toLowerCase() === 'resolved')
+            if (leadingStatusKeyword(rawStatus) === 'resolved')
                 continue;
-            // No status column: fall back to an explicit resolved marker in any cell
-            // (the headerless-table equivalent of `status: resolved`).
+            // No status column: fall back to an explicit resolved marker (the
+            // headerless-table equivalent of `status: resolved`). Every cell must read
+            // exactly `resolved`; leading-keyword matching is reserved for an
+            // identified status column, so `Resolved paths ...` or a notes cell stays open.
             if (!columns || !('status' in columns)) {
                 if (cells.some(c => /^resolved$/i.test(c.trim())))
                     continue;
@@ -2181,10 +2221,11 @@ function parseGapsTableItems(sectionBody) {
 /**
  * One `deferred-items.md` entry with its RAW (un-lowercased) `status:` field
  * value (`''` when the entry carries no parseable status). #3458 follow-up:
- * `parseDeferredItems` (below) is now DEFINED IN TERMS OF this — it filters
- * to `status !== 'resolved'` — and `audit.cts`'s `scanDeferredItems` also
- * consumes this directly so it can tell `resolved` (fixed for real, never
- * counted), the newer `acknowledged` (suppressed-but-tallied, #3458
+ * `parseDeferredItems` (below) is now DEFINED IN TERMS OF this. It filters
+ * by the status's leading keyword (`leadingStatusKeyword`, #7046): an entry
+ * whose keyword is `resolved` is dropped. `audit.cts`'s `scanDeferredItems`
+ * also consumes this directly so it can tell `resolved` (fixed for real,
+ * never counted), the newer `acknowledged` (suppressed-but-tallied, #3458
  * follow-up), and everything else (open) apart WITHOUT a second,
  * independent entry-boundary/field-extraction pass that could drift from
  * this one.
@@ -2228,7 +2269,7 @@ function parseDeferredItemsWithStatus(content) {
     // choice for the common "test → failing seeds" case, which produced ZERO items.
     // Table rows carry no independently-parseable status column in general —
     // `parseDeferredTableItems` already excludes resolved/done/pass rows at its
-    // own layer (any cell reading exactly one of those three) — so anything it
+    // own layer (status cell by leading keyword, other cells exactly) — so anything it
     // returns here is inherently open; `acknowledge` (#3458 follow-up) has no
     // representable field to write for a table row, so those are reported with
     // status `''` (never `resolved`/`acknowledged`) and remain permanently
@@ -2239,7 +2280,7 @@ function parseDeferredItemsWithStatus(content) {
 }
 function parseDeferredItems(content) {
     return parseDeferredItemsWithStatus(content)
-        .filter((entry) => !(entry.status && entry.status.toLowerCase() === 'resolved'))
+        .filter((entry) => leadingStatusKeyword(entry.status) !== 'resolved')
         .map((entry) => ({
         name: entry.name,
         result: 'unresolved',
@@ -2380,7 +2421,7 @@ function acknowledgeDeferredItem(content, targetText) {
     const { entry } = matches[0];
     const { lines: entryLines, start, end } = entry;
     const fields = extractGapEntryFields(entryLines, DEFERRED_BULLET_MARKERS);
-    if (fields.status && fields.status.toLowerCase() === 'resolved') {
+    if (leadingStatusKeyword(fields.status) === 'resolved') {
         return { content, status: 'already_resolved' };
     }
     // Anchor to the SAME section body `matches`/the `ambiguous` guard above
@@ -2569,7 +2610,7 @@ function acknowledgeHeadingShapedEntry({ content, sectionBody, deferredSection, 
     if (entry.embeddedTable)
         return { content, status: 'unsupported_heading_shape' };
     const fields = extractGapEntryFields(entry.lines, DEFERRED_BULLET_MARKERS, entry.opener);
-    if (fields.status && fields.status.toLowerCase() === 'resolved') {
+    if (leadingStatusKeyword(fields.status) === 'resolved') {
         return { content, status: 'already_resolved' };
     }
     const sectionOffset = deferredSection ? deferredSection.bodyStart : 0;
@@ -2947,6 +2988,78 @@ function isClosureHeading(text) {
     return CLOSURE_HEADING.test(text.slice(from, to));
 }
 /**
+ * Whether the lines `[from, to)` (0-based, `to` exclusive) are a list of ITEMS rather than one item's fields
+ * (#7046). Bullets are classified by the splitter's own opener verdict (`matchListOpener` over the same list
+ * memory, fence and thematic-break handling), so a prose ordinal is no bullet here either. The body is an item
+ * list iff, among the top-level (shallowest) bullets outside fences, there are at least two, none parses as a
+ * field line under the reader's own grammar (`parseGapEntryFieldLine` with `DEFERRED_BULLET_MARKERS`), and at
+ * least two each own a nested `status` field line (indented deeper than the bullet, before the next top-level
+ * bullet, outside fences). A lone title over two or more items that each carry their own status is a list; a
+ * lone heading over steps, prose bullets, or bullets without their own statuses stays one entry, and so does
+ * one over `- **What:** ...` / `- **Status:** resolved` (one item whose fields are top-level bullets).
+ */
+function bodyIsItemList(lines, from, to) {
+    const scan = scanFencesFrom(lines, from, to);
+    const hidden = (i) => scan.fenced.has(i) || (scan.unterminatedFrom !== -1 && i >= scan.unterminatedFrom);
+    const runs = new ListRuns();
+    let blankSeen = false;
+    let bodyBase = null;
+    const levelOf = (line) => {
+        const ind = indentOf(line);
+        return bodyBase !== null && ind <= bodyBase ? bodyBase : ind;
+    };
+    const bullets = [];
+    for (let i = from; i < to; i++) {
+        const line = lines[i].replace(/\r$/, '');
+        if (hidden(i)) {
+            if (scan.openers.has(i))
+                runs.endedAt(levelOf(line));
+            continue;
+        }
+        if (THEMATIC_BREAK_RE.test(line)) {
+            runs.clear();
+            blankSeen = false;
+            continue;
+        }
+        if (/^\s*\|/.test(line))
+            continue;
+        const opener = matchListOpener(line, DEFERRED_BULLET_MARKERS, runs.at(levelOf(line)));
+        if (opener !== null) {
+            if (bodyBase === null)
+                bodyBase = opener.indent;
+            runs.opened(levelOf(line));
+            bullets.push({ index: i, indent: indentOf(line) });
+        }
+        else if (blankSeen && line.trim() !== '') {
+            runs.endedAt(levelOf(line));
+        }
+        blankSeen = line.trim() === '';
+    }
+    const shallowest = bullets.reduce((least, b) => Math.min(least, b.indent), Infinity);
+    const topLevel = bullets.filter((b) => b.indent === shallowest);
+    if (topLevel.length < 2)
+        return false;
+    if (topLevel.some((b) => parseGapEntryFieldLine(lines[b.index].replace(/\r$/, ''), DEFERRED_BULLET_MARKERS) !== null))
+        return false;
+    let withStatus = 0;
+    topLevel.forEach((bullet, n) => {
+        const stop = n + 1 < topLevel.length ? topLevel[n + 1].index : to;
+        for (let j = bullet.index + 1; j < stop; j++) {
+            if (hidden(j))
+                continue;
+            const line = lines[j].replace(/\r$/, '');
+            if (indentOf(line) <= bullet.indent)
+                continue;
+            const field = parseGapEntryFieldLine(line, DEFERRED_BULLET_MARKERS);
+            if (field !== null && field.key.toLowerCase() === 'status') {
+                withStatus++;
+                return;
+            }
+        }
+    });
+    return withStatus >= 2;
+}
+/**
  * The heading-delimited split, carrying the per-line opener flags the deferred
  * field-extraction path needs (#3702 round 2, round review): the heading path
  * strips the marker off EVERY body line before field extraction (#3457), and a
@@ -2992,10 +3105,20 @@ function splitDeferredHeadingEntriesDetailed(sectionBody) {
         const closureOnly = deeper.length > 0 && deeper.every((h) => h.level !== childLevel || isClosureHeading(h.text));
         if (closureOnly)
             absorbingLevel = level;
-        // Container iff a deeper heading follows that is not only a closure record (see doc comment). An empty
+        // Container iff a deeper heading follows that is not only a closure record, or if this is a lone TITLE
+        // heading (#7046): the only heading in the body, with nothing under it, whose body is a list of item
+        // bullets (`bodyIsItemList`). A file of `# Phase N deferred items` over item bullets must split per item
+        // instead of folding the whole file into one leaf carrying only the first bullet's status. A heading
+        // among several headings, or one whose top-level bullets are its own fields, stays a leaf. An empty
         // heading text (`##` alone) does not itself mean container — the flag is carried explicitly so a bare
         // LEAF heading still opens an entry.
-        headingByLine.set(headings[i].line, { text: headings[i].text, isContainer: deeper.length > 0 && !closureOnly, absorbed: false, end: entryEnd });
+        const isTitleContainer = headings.length === 1 && deeper.length === 0 && bodyIsItemList(lines, headings[i].line, entryEnd);
+        headingByLine.set(headings[i].line, {
+            text: headings[i].text,
+            isContainer: (deeper.length > 0 && !closureOnly) || isTitleContainer,
+            absorbed: false,
+            end: entryEnd,
+        });
     }
     const entries = [];
     // The leaf entry being accumulated, with the raw line range it spans.
@@ -3192,11 +3315,17 @@ function splitDeferredHeadingEntriesDetailed(sectionBody) {
  * carry the useful detail in the later columns (the failing seeds, the reason,
  * the owner), and dropping them would surface a name with no context.
  *
- * A row is skipped when any cell reads exactly `resolved`/`done`/`pass`
- * (case-insensitive), mirroring the "explicit resolution only" convention
- * `parseGapsItems` uses for `status: resolved` and `parseVerificationItems` uses
- * for its `hasPassResult` cell scan — so a human can close a tabled deferred
- * item in place and keep deferred-items.md the single source of truth.
+ * A row is skipped when its STATUS cell's leading keyword
+ * (`leadingStatusKeyword`, #7046) is `resolved`/`done`/`pass`, so
+ * `resolved (2026-11-27)` closes it too. The status cell is ONLY the column
+ * headed status/result/state; with no such column (or no header) every cell
+ * must read exactly `resolved`/`done`/`pass` (case-insensitive), so a
+ * description or a notes cell (`Pass rate drops`, `Done when X lands`) never
+ * closes a row. Mirrors the "explicit resolution only" convention
+ * `parseGapsItems` uses for `status: resolved` and `parseVerificationItems`
+ * uses for its `hasPassResult` cell scan — so a human can close a tabled
+ * deferred item in place and keep deferred-items.md the single source of
+ * truth.
  *
  * Deliberately permissive: an unrelated table in a deferred-items.md (say a
  * table of environment notes) will surface as deferred entries. That is the
@@ -3207,9 +3336,15 @@ function splitDeferredHeadingEntriesDetailed(sectionBody) {
  */
 function parseDeferredTableItems(sectionBody) {
     const items = [];
-    for (const { rows } of collectTableRows(sectionBody)) {
+    for (const { header, rows } of collectTableRows(sectionBody)) {
+        const headedIdx = header
+            ? header.findIndex(h => /^(status|result|state)$/i.test(h.trim().replace(/\*+/g, '')))
+            : -1;
         for (const cells of rows) {
-            if (cells.some(c => /^(resolved|done|pass)$/i.test(c)))
+            const closed = cells.some((c, i) => (i === headedIdx
+                ? ['resolved', 'done', 'pass'].includes(leadingStatusKeyword(c))
+                : /^(resolved|done|pass)$/i.test(c)));
+            if (closed)
                 continue;
             const name = cells.filter(c => c !== '').join(' — ');
             if (!name)
@@ -3590,7 +3725,8 @@ function rawGapEntryText(entryLines, markers = HYPHEN_BULLET_MARKERS, openerFlag
 }
 // ─── parseVerificationItems ───────────────────────────────────────────────────
 /**
- * The entry's `status:`, lowercased, or undefined when absent/blank/non-scalar.
+ * The entry's `status:` as its leading keyword (`leadingStatusKeyword`, #7046),
+ * lowercased, or undefined when absent/blank/non-scalar.
  *
  * The entry is a PARSED OBJECT, so this reads a named field rather than
  * matching prose. That distinction is the whole point: against the
@@ -3601,7 +3737,7 @@ function frontmatterEntryStatus(entry) {
     const status = entry['status'];
     if (typeof status !== 'string' || status.trim() === '')
         return undefined;
-    return status.trim().toLowerCase();
+    return leadingStatusKeyword(status);
 }
 /**
  * Is this `gaps:` frontmatter entry already closed? (#3850)
@@ -3939,6 +4075,10 @@ function parseHumanVerificationItems(content, sourcePath) {
         // regex (a leading `|` plus a purely-numeric first cell), so this no
         // longer needs an allow-adhoc-markdown suppression at all.
         const lines = hvSection.body.split('\n');
+        let resultCol = -1;
+        // True once a numeric-first data row follows the current header position;
+        // a later pipe row (`| 2 |`) is then not a header and keeps `resultCol`.
+        let sawDataRow = false;
         for (const line of lines) {
             const trimmedLine = line.trim();
             // Match table rows: | N | description | ... — candidacy requires a
@@ -3964,7 +4104,16 @@ function parseHumanVerificationItems(content, sourcePath) {
                 const candidateCells = splitTableRow(trimmedLine);
                 if (candidateCells.length >= 2 && /^\d+$/.test(candidateCells[0])) {
                     tableCells = candidateCells;
+                    sawDataRow = true;
                 }
+                else if (!sawDataRow && !candidateCells.every(c => /^:?-+:?$/.test(c.trim()))) {
+                    // A header row (not the delimiter row): remember its status column.
+                    resultCol = candidateCells.findIndex(h => /^(status|result|state)$/i.test(h.trim().replace(/\*+/g, '')));
+                }
+            }
+            else {
+                resultCol = -1;
+                sawDataRow = false;
             }
             // Match bullet items: - description
             const bulletMatch = line.match(/^[-*]\s+(.+)/);
@@ -3975,7 +4124,14 @@ function parseHumanVerificationItems(content, sourcePath) {
                 // — checked over every cell AFTER the description column, mirroring
                 // OLD's rowRemainder scan (which only ever saw cells past the
                 // description, the description itself having already been consumed).
-                const hasPassResult = tableCells.slice(2).some(c => /^pass$/i.test(c) || /^resolved$/i.test(c));
+                // #7046: only a column the preceding header row names status/result/state
+                // reads by leading keyword (`resolved (2026-11-27)` closes); every other
+                // cell, and every row under a header without such a column, must read
+                // exactly, so a notes cell like `Pass rate drops` never closes a row.
+                const resultCells = tableCells.slice(2);
+                const hasPassResult = resultCells.some((c, i) => (i + 2 === resultCol
+                    ? ['pass', 'resolved'].includes(leadingStatusKeyword(c))
+                    : /^(pass|resolved)$/i.test(c)));
                 if (hasPassResult)
                     continue;
                 items.push({
@@ -4131,6 +4287,7 @@ module.exports = {
     resolveCheckpointFrame,
     parseDeferredItems,
     parseDeferredItemsWithStatus,
+    leadingStatusKeyword,
     acknowledgeDeferredItem,
     // #3702 round 2 (M3): exposed for the marker-grammar parity test only.
     // Narrowed in round 3 (M6): the two status-line regexes are gone from the

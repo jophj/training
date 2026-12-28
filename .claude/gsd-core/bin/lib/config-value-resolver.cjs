@@ -20,7 +20,7 @@ const { readConfigFileBounded } = configFileRead;
 const settings_jsonc_cjs_1 = require("./settings-jsonc.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5096 CJS interop import, as in the sibling config modules
 const loader = require("./config-loader.cjs");
-const { CONFIG_REASON } = loader;
+const { CONFIG_REASON, isUnreadGlobalDefault } = loader;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5096 CJS interop import, as in the sibling config modules
 const schema = require("./config-schema.cjs");
 const { isCentralConfigKey, getCapabilityConfigSchema } = schema;
@@ -35,9 +35,10 @@ const schemaDefaults = require("./config-schema-defaults.cjs");
 const { resolveSchemaDefault } = schemaDefaults;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5096 CJS interop import, as in the sibling config modules
 const planning = require("./planning-workspace.cjs");
-const { planningDir, planningRoot, resolveEnvWorkstream } = planning;
+const { resolveEnvWorkstream } = planning;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5096 CJS interop import, as in the sibling config modules
 const unusableInput = require("./unusable-input.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { warnUnusableInput, UNUSABLE_REASON } = unusableInput;
 /**
  * Existing merge containers may be queried as wholes even when config-set validates
@@ -166,8 +167,8 @@ function fileLayers(cwd, family, io) {
         const result = [];
         const ws = resolveEnvWorkstream();
         if (ws)
-            result.push({ layer: 'workstream', file: node_path_1.default.join(planningDir(cwd, ws), 'config.json') });
-        result.push({ layer: 'root', file: node_path_1.default.join(ws ? planningRoot(cwd) : planningDir(cwd, null), 'config.json') });
+            result.push({ layer: 'workstream', file: node_path_1.default.join(planning.planningDirFrom(cwd, ws), 'config.json') });
+        result.push({ layer: 'root', file: node_path_1.default.join(ws ? planning.planningRootFrom(cwd) : planning.planningDirFrom(cwd, null), 'config.json') });
         result.push({ layer: 'global-defaults', file: node_path_1.default.join((0, runtime_homes_cjs_1.resolveGsdHome)(), '.gsd', 'defaults.json') });
         return result;
     }
@@ -190,8 +191,11 @@ function resolveConfigValue(key, opts) {
     // loader reads from the global defaults file (`honorsGlobalDefaults`) skip that layer for a key
     // outside it. None of the three changes which of the remaining layers wins.
     const warn = opts.quiet === true ? () => false : warnUnusableInput;
+    // One context for the call, resolved at first use: an empty cwd names the working directory (as it did when joined onto paths).
+    let cachedCtx;
+    const rootCtx = () => cachedCtx ??= (0, project_context_cjs_1.resolveProjectContext)(opts.cwd, { explicit: opts.cwd === '' ? '.' : opts.cwd });
     let cachedSchema;
-    const capabilitySchema = () => cachedSchema ??= opts.configSchema ?? getCapabilityConfigSchema(opts.cwd);
+    const capabilitySchema = () => cachedSchema ??= opts.configSchema ?? getCapabilityConfigSchema(rootCtx());
     const declaredFamily = keyFamily(key, capabilitySchema);
     const family = declaredFamily ?? (opts.allowUndeclared === true ? 'A' : null);
     const missing = (reason) => ({
@@ -237,7 +241,7 @@ function resolveConfigValue(key, opts) {
         if (data?.normalizations.some((normalization) => normalization.requiresFilesystem)) {
             const planningSection = data.parsed['planning'];
             if (!(0, configuration_cjs_1.isConfigSection)(planningSection) || !planningSection['sub_repos']) {
-                detected ??= detectSubRepos(opts.cwd);
+                detected ??= detectSubRepos(rootCtx());
                 if (detected.length > 0) {
                     const section = (0, configuration_cjs_1.isConfigSection)(planningSection) ? planningSection : {};
                     section['sub_repos'] = detected;
@@ -249,7 +253,9 @@ function resolveConfigValue(key, opts) {
         const resolved = ownValue(data?.parsed ?? read.data, key);
         if (resolved.found) {
             const typed = opts.valueType === undefined || family !== 'B' || typeof resolved.value === opts.valueType;
-            if (typed && (!federatedSlice || (isWellFormedSlice(federatedSlice)
+            // A store value the loader's global layer reads as no setting is skipped here as well (#5681).
+            const unread = layer === 'global-defaults' && isUnreadGlobalDefault(key, resolved.value);
+            if (typed && !unread && (!federatedSlice || (isWellFormedSlice(federatedSlice)
                 && typeMatchesSlice(resolved.value, federatedSlice)))) {
                 entries.push({ layer, value: resolved.value, rank });
             }
@@ -276,7 +282,7 @@ function resolveConfigValue(key, opts) {
         }
     }
     if (family === 'A' && !blockedByParent) {
-        const schemaDefault = resolveSchemaDefault(opts.cwd, key, capabilitySchema);
+        const schemaDefault = resolveSchemaDefault(rootCtx(), key, capabilitySchema);
         if (schemaDefault.found)
             entries.push({ layer: 'schema-default', value: schemaDefault.value, rank: layers.length });
         const builtin = ownValue(configuration_cjs_1.CONFIG_DEFAULTS, key);

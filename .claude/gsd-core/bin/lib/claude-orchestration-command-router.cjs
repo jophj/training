@@ -41,11 +41,43 @@
  *       any gate miss, or an emit failure on a malformed --waves manifest,
  *       resolves to 'inline' with no script.
  */
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 const node_fs_1 = __importDefault(require("node:fs"));
-const node_os_1 = __importDefault(require("node:os"));
 const node_path_1 = __importDefault(require("node:path"));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const io = require("./io.cjs");
@@ -59,18 +91,28 @@ const runtimeSlash = require("./runtime-slash.cjs");
 const modelResolver = require("./model-resolver.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const shellProjection = require("./shell-command-projection.cjs");
+const settingsSources = __importStar(require("./claude-settings-sources.cjs"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: command-arg-projection.cts is an export= CommonJS module
+const projection = require("./command-arg-projection.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: cli-surface.cts is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
 const { output } = io;
+const { parseNamedArgsOrExit } = projection;
+const { specFor } = cliSurface;
+const { readClaudeSettingsSources, managedSettingsDir } = settingsSources;
+// #4747 exports kept under their original name, bound to the shared reader (#6208).
+const readWorkflowSettingsSources = readClaudeSettingsSources;
 const { detectWorkflowBackend, emitWorkflowScript, resolveWaveDispatch } = core;
 const CAPABLE_HOST = { dispatch: { nested: true, background: true } };
-function usage(error) {
+function usage(error, reason = io.ERROR_REASON.USAGE) {
     error('Usage: gsd-tools claude-orchestration <detect-backend|emit-workflow|resolve-wave-dispatch> [...]\n' +
         '  detect-backend [--runtime <id>] [--no-nested-dispatch]\n' +
         '  emit-workflow --waves <path> --run-id <id> [--phase-dir <dir>] [--budget <n>] [--executor-model <id>]\n' +
-        '  resolve-wave-dispatch --waves <path> --run-id <id> [--runtime <id>] [--no-nested-dispatch] [--phase-dir <dir>] [--budget <n>] [--executor-model <id>]');
+        '  resolve-wave-dispatch --waves <path> --run-id <id> [--runtime <id>] [--no-nested-dispatch] [--phase-dir <dir>] [--budget <n>] [--executor-model <id>]', reason);
 }
-function argValue(args, flag) {
-    const i = args.indexOf(flag);
-    return i !== -1 && i + 1 < args.length ? args[i + 1] : undefined;
+/** A value flag's value; undefined when the flag is absent or carries none. */
+function given(value) {
+    return typeof value === 'string' ? value : undefined;
 }
 /**
  * Resolve the `claude_orchestration.*` config slice from the project config
@@ -79,10 +121,10 @@ function argValue(args, flag) {
  * config read failure degrades to an empty slice — it must not break the core
  * loop. Shared by `detect-backend` and `resolve-wave-dispatch`.
  */
-function resolveFlatClaudeOrchestrationConfig(cwd) {
+function resolveFlatClaudeOrchestrationConfig(ctx) {
     let claudeSlice = {};
     try {
-        const loaded = configLoader.loadConfig(cwd);
+        const loaded = configLoader.loadConfig(ctx);
         const slice = loaded['claude_orchestration'];
         if (slice && typeof slice === 'object' && !Array.isArray(slice)) {
             claudeSlice = slice;
@@ -98,143 +140,24 @@ function resolveFlatClaudeOrchestrationConfig(cwd) {
     return flatConfig;
 }
 /**
- * Documented managed-settings directory per platform (#4747;
- * code.claude.com/docs/en/managed-settings). Any non-darwin, non-win32 platform
- * uses the Linux/WSL path.
- */
-function managedSettingsDir(platform) {
-    if (platform === 'darwin')
-        return '/Library/Application Support/ClaudeCode';
-    if (platform === 'win32')
-        return ['C:', 'Program Files', 'ClaudeCode'].join(node_path_1.default.win32.sep);
-    return '/etc/claude-code';
-}
-// #4747: a repo-controlled .claude/settings*.json must not hang or exhaust the CLI.
-const MAX_SETTINGS_FILE_BYTES = 1024 * 1024;
-/**
- * Read one JSON settings file. Missing (ENOENT/ENOTDIR) is `absent`; any other
- * read error, invalid JSON, or a non-object root is `unreadable` (fail-closed).
- */
-function readJsonObjectFile(p) {
-    let text;
-    try {
-        const st = node_fs_1.default.statSync(p);
-        if (!st.isFile() || st.size > MAX_SETTINGS_FILE_BYTES)
-            return { status: 'unreadable' };
-        text = node_fs_1.default.readFileSync(p, 'utf8');
-    }
-    catch (e) {
-        const code = e?.code;
-        return code === 'ENOENT' || code === 'ENOTDIR' ? { status: 'absent' } : { status: 'unreadable' };
-    }
-    let parsed;
-    try {
-        parsed = JSON.parse(text);
-    }
-    catch {
-        return { status: 'unreadable' };
-    }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return { status: 'unreadable' };
-    }
-    return { status: 'ok', settings: parsed };
-}
-function readManagedSource(dir) {
-    try {
-        const base = readJsonObjectFile(node_path_1.default.join(dir, 'managed-settings.json'));
-        const dropInDir = node_path_1.default.join(dir, 'managed-settings.d');
-        let names = [];
-        try {
-            names = node_fs_1.default.readdirSync(dropInDir);
-        }
-        catch (e) {
-            const code = e?.code;
-            if (code !== 'ENOENT' && code !== 'ENOTDIR')
-                return { scope: 'managed', status: 'unreadable' };
-        }
-        const dropIns = names.filter((n) => !n.startsWith('.') && n.endsWith('.json')).sort()
-            .map((n) => readJsonObjectFile(node_path_1.default.join(dropInDir, n)));
-        if (base.status === 'unreadable' || dropIns.some((d) => d.status === 'unreadable')) {
-            return { scope: 'managed', status: 'unreadable' };
-        }
-        const layers = [];
-        if (base.status === 'ok')
-            layers.push(base.settings);
-        for (const d of dropIns) {
-            if (d.status === 'ok')
-                layers.push(d.settings);
-        }
-        if (layers.length === 0)
-            return { scope: 'managed', status: 'absent' };
-        return { scope: 'managed', status: 'ok', settings: Object.assign({}, ...layers) };
-    }
-    catch {
-        return { scope: 'managed', status: 'unreadable' };
-    }
-}
-/**
- * Read the settings files that can carry Claude Code's workflow kill switches
- * (#4747). Returns exactly four sources, precedence-ordered highest first:
- * managed, projectLocal, project, user. `--settings` and non-file managed
- * sources are not observable. No subprocesses; never throws.
- */
-function readWorkflowSettingsSources(opts) {
-    const fileSource = (scope, p) => {
-        try {
-            const r = readJsonObjectFile(p);
-            return r.status === 'ok' ? { scope, status: 'ok', settings: r.settings } : { scope, status: r.status };
-        }
-        catch {
-            return { scope, status: 'unreadable' };
-        }
-    };
-    const managedDir = opts.managedDir ?? managedSettingsDir(opts.platform ?? process.platform);
-    const configDir = opts.env ? shellProjection.envGet(opts.env, 'CLAUDE_CONFIG_DIR') : undefined;
-    let userDir = null;
-    if (typeof configDir === 'string' && configDir.length > 0) {
-        userDir = configDir;
-    }
-    else if (typeof opts.homedir === 'string' && opts.homedir.length > 0) {
-        userDir = node_path_1.default.join(opts.homedir, '.claude');
-    }
-    // The loader names the layers and their order (#6032); this reads each one and reports its status.
-    const files = new Map(configLoader.claudeSettingsLayers(opts.cwd, userDir).map((layer) => [layer.scope, layer.file]));
-    const sourceFor = (scope) => {
-        const file = files.get(scope);
-        return file === undefined ? { scope, status: 'unreadable' } : fileSource(scope, file);
-    };
-    return [readManagedSource(managedDir), sourceFor('projectLocal'), sourceFor('project'), sourceFor('user')];
-}
-/**
  * Resolve `--runtime`/`--no-nested-dispatch` and the Claude Code workflow kill
  * switches into the `{ runtimeId, hostIntegration, workflowAvailability }` triple
  * both `detect-backend` and `resolve-wave-dispatch` pass to the pure detection
  * seam. `--agent-sdk-version` / GSD_AGENT_SDK_VERSION are ignored (#4747).
  */
-function resolveDetectionArgs(args, cwd) {
+function resolveDetectionArgs(flags, ctx) {
+    const cwd = ctx.projectRoot;
     // #2590: the old fallback chain was `--runtime > GSD_RUNTIME > 'unknown'`,
     // diverging from the canonical `GSD_RUNTIME > config.runtime > 'claude'` used
     // by runtime-slash.resolveRuntime — so ANY manual invocation without
     // --runtime reported `runtime_not_claude` on a perfectly ordinary Claude
     // project. Delegate to the canonical resolver instead of re-deriving it.
-    const runtimeId = argValue(args, '--runtime') || runtimeSlash.resolveRuntime(cwd || null);
-    let home;
-    try {
-        home = node_os_1.default.homedir();
-    }
-    catch {
-        home = undefined;
-    }
-    // Test-only seam so CLI tests do not read the host's real managed settings; ignored outside GSD_TEST_MODE.
-    const injectedManagedDir = process.env['GSD_TEST_MODE'] === '1'
-        ? shellProjection.envGet(process.env, 'GSD_TEST_MANAGED_SETTINGS_DIR')
-        : undefined;
-    const testManagedDir = typeof injectedManagedDir === 'string' && injectedManagedDir.length > 0 ? injectedManagedDir : undefined;
+    const runtimeId = given(flags['runtime']) || runtimeSlash.resolveRuntime(cwd);
     const workflowAvailability = core.resolveWorkflowAvailability({
         env: { CLAUDE_CODE_DISABLE_WORKFLOWS: shellProjection.envGet(process.env, 'CLAUDE_CODE_DISABLE_WORKFLOWS') },
-        sources: readWorkflowSettingsSources({ cwd: cwd || process.cwd(), env: process.env, platform: process.platform, homedir: home, ...(testManagedDir ? { managedDir: testManagedDir } : {}) }),
+        sources: settingsSources.resolveClaudeSettingsSources(ctx, process.env),
     });
-    const noNested = args.includes('--no-nested-dispatch');
+    const noNested = flags['no-nested-dispatch'] === true;
     const hostIntegration = noNested ? { dispatch: { nested: false, background: true } } : CAPABLE_HOST;
     return { runtimeId, hostIntegration, workflowAvailability };
 }
@@ -252,12 +175,12 @@ function resolveDetectionArgs(args, cwd) {
  * and fails closed to `undefined` (emission then omits the key, i.e. exactly the
  * pre-#2686 output) rather than guessing a model.
  */
-function resolveExecutorModel(args, cwd) {
-    const pinned = argValue(args, '--executor-model');
+function resolveExecutorModel(flags, ctx) {
+    const pinned = given(flags['executor-model']);
     if (pinned !== undefined)
         return pinned;
     try {
-        const resolved = modelResolver.resolveModelInternal(cwd, 'gsd-executor');
+        const resolved = modelResolver.resolveModelInternal(ctx, 'gsd-executor');
         return typeof resolved === 'string' ? resolved : undefined;
     }
     catch {
@@ -293,20 +216,20 @@ function readWavesManifest(wavesPath, error) {
  * runtime. Reads `claude_orchestration.*` from the project config; runtime and
  * SDK version come from flags (the orchestrator already knows these) or env.
  */
-function cmdDetectBackend(args, cwd, raw) {
-    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, cwd);
-    const flatConfig = resolveFlatClaudeOrchestrationConfig(cwd);
+function cmdDetectBackend(flags, ctx, raw) {
+    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(flags, ctx);
+    const flatConfig = resolveFlatClaudeOrchestrationConfig(ctx);
     const result = detectWorkflowBackend({ runtimeId, hostIntegration, config: flatConfig, workflowAvailability });
     output(result, raw);
 }
 /**
  * Emit a Workflow script from a wave/plan manifest file.
  */
-function cmdEmitWorkflow(args, cwd, raw, error) {
-    const wavesPath = argValue(args, '--waves');
-    const runId = argValue(args, '--run-id');
-    const phaseDir = argValue(args, '--phase-dir') || '.planning/phases/current';
-    const budgetRaw = argValue(args, '--budget');
+function cmdEmitWorkflow(flags, ctx, raw, error) {
+    const wavesPath = given(flags['waves']);
+    const runId = given(flags['run-id']);
+    const phaseDir = given(flags['phase-dir']) || '.planning/phases/current';
+    const budgetRaw = given(flags['budget']);
     if (!wavesPath) {
         error('emit-workflow requires --waves <path>');
         return;
@@ -325,7 +248,7 @@ function cmdEmitWorkflow(args, cwd, raw, error) {
         runId,
         waves: read.waves,
         budgetTokens: budget,
-        executorModel: resolveExecutorModel(args, cwd),
+        executorModel: resolveExecutorModel(flags, ctx),
     });
     if (!result.ok) {
         error('emit-workflow: ' + result.reason);
@@ -339,11 +262,11 @@ function cmdEmitWorkflow(args, cwd, raw, error) {
  * ONE call via `resolveWaveDispatch`. Emits
  * `{ backend: 'inline'|'workflow', reason, script?, summary? }`.
  */
-function cmdResolveWaveDispatch(args, cwd, raw, error) {
-    const wavesPath = argValue(args, '--waves');
-    const runId = argValue(args, '--run-id');
-    const phaseDir = argValue(args, '--phase-dir') || '.planning/phases/current';
-    const budgetRaw = argValue(args, '--budget');
+function cmdResolveWaveDispatch(flags, ctx, raw, error) {
+    const wavesPath = given(flags['waves']);
+    const runId = given(flags['run-id']);
+    const phaseDir = given(flags['phase-dir']) || '.planning/phases/current';
+    const budgetRaw = given(flags['budget']);
     if (!wavesPath) {
         error('resolve-wave-dispatch requires --waves <path>');
         return;
@@ -355,8 +278,8 @@ function cmdResolveWaveDispatch(args, cwd, raw, error) {
     const read = readWavesManifest(wavesPath, (msg) => error('resolve-wave-dispatch: ' + msg));
     if (!read.ok)
         return; // read/parse failure — error() already surfaced it loudly above
-    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(args, cwd);
-    const flatConfig = resolveFlatClaudeOrchestrationConfig(cwd);
+    const { runtimeId, hostIntegration, workflowAvailability } = resolveDetectionArgs(flags, ctx);
+    const flatConfig = resolveFlatClaudeOrchestrationConfig(ctx);
     const budgetTokens = budgetRaw !== undefined ? parseInt(budgetRaw, 10) : undefined;
     const budget = (typeof budgetTokens === 'number' && !Number.isNaN(budgetTokens)) ? budgetTokens : undefined;
     const result = resolveWaveDispatch({
@@ -368,25 +291,29 @@ function cmdResolveWaveDispatch(args, cwd, raw, error) {
         runId,
         waves: read.waves,
         budgetTokens: budget,
-        executorModel: resolveExecutorModel(args, cwd),
+        executorModel: resolveExecutorModel(flags, ctx),
     });
     output(result, raw);
 }
 function routeClaudeOrchestrationCommand(opts) {
-    const { args, cwd, raw, error } = opts;
+    const { args, ctx, raw, error } = opts;
     // args[0] is the family ('claude-orchestration'); the subcommand is args[1].
     const subcommand = args[1];
+    const read = (verb) => parseNamedArgsOrExit(args, specFor(`claude-orchestration.${verb}`), error);
     if (subcommand === 'detect-backend') {
-        cmdDetectBackend(args, cwd, raw);
+        cmdDetectBackend(read(subcommand), ctx, raw);
     }
     else if (subcommand === 'emit-workflow') {
-        cmdEmitWorkflow(args, cwd, raw, error);
+        cmdEmitWorkflow(read(subcommand), ctx, raw, error);
     }
     else if (subcommand === 'resolve-wave-dispatch') {
-        cmdResolveWaveDispatch(args, cwd, raw, error);
+        cmdResolveWaveDispatch(read(subcommand), ctx, raw, error);
+    }
+    else if (subcommand === undefined) {
+        usage(error);
     }
     else {
-        usage(error);
+        usage(error, io.ERROR_REASON.SDK_UNKNOWN_COMMAND);
     }
 }
 module.exports = { routeClaudeOrchestrationCommand, readWorkflowSettingsSources, managedSettingsDir };

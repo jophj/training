@@ -16,6 +16,7 @@
  * the prior hand-written .cjs; only types are added.
  */
 const configuration_cjs_1 = require("./configuration.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 // Frozen first-party capability config-schema — the fallback when no project cwd
 // is available (cwd-agnostic call sites).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -24,7 +25,10 @@ const capabilityRegistry = require('./capability-registry.cjs');
 // supplied, compose installed overlay capabilities for THAT project — LAZILY (never
 // at module load: a bare require of this module never scans the filesystem) —
 // falling back to the frozen first-party schema. Without a cwd, first-party only.
-function _capabilityConfigSchema(cwd) {
+function _capabilityConfigSchema(ctx) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, '_capabilityConfigSchema');
+    const cwd = ctx?.projectRoot;
     if (typeof cwd === 'string' && cwd) {
         try {
             // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
@@ -40,10 +44,12 @@ function _capabilityConfigSchema(cwd) {
     const fp = capabilityRegistry.configSchema;
     return fp && typeof fp === 'object' ? fp : {};
 }
-function isCapabilityConfigKey(keyPath, cwd) {
+function isCapabilityConfigKey(keyPath, ctx) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'isCapabilityConfigKey');
     if (typeof keyPath !== 'string')
         return false;
-    return Object.prototype.hasOwnProperty.call(_capabilityConfigSchema(cwd), keyPath);
+    return Object.prototype.hasOwnProperty.call(_capabilityConfigSchema(ctx), keyPath);
 }
 /**
  * Returns true for keys owned by the central schema adapter rather than a
@@ -62,10 +68,12 @@ function isCentralConfigKey(keyPath) {
  * Returns true if keyPath is a valid central, runtime-state, dynamic, or
  * federated Capability config key.
  */
-function isValidConfigKey(keyPath, cwd) {
+function isValidConfigKey(keyPath, ctx) {
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'isValidConfigKey');
     if (isCentralConfigKey(keyPath))
         return true;
-    return isCapabilityConfigKey(keyPath, cwd);
+    return isCapabilityConfigKey(keyPath, ctx);
 }
 module.exports = {
     VALID_CONFIG_KEYS: configuration_cjs_1.VALID_CONFIG_KEYS,

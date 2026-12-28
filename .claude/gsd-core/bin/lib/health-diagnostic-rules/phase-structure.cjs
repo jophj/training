@@ -144,7 +144,7 @@ function checkI001(snapshot) {
             diagnostics.push({
                 code: 'I001',
                 severity: SEVERITY.INFO,
-                message: `Phase ${phase.dir} has ${deficit} plan(s) without a matching summary`,
+                message: `Phase ${phase.dir} has ${deficit} plan(s) without a completion record (no SUMMARY.md, or status: blocked)`,
                 remedy: adviseRemedy('May be in progress'),
             });
         }
@@ -219,7 +219,7 @@ const RULES = [
     {
         code: 'I001',
         severity: SEVERITY.INFO,
-        description: 'Plan without SUMMARY (may be in progress)',
+        description: 'Plan without a completion record: no SUMMARY, or `status: blocked` (may be in progress)',
         repairable: false,
         check: checkI001,
     },

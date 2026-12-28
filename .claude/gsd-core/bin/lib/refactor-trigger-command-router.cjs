@@ -52,6 +52,10 @@ const configLoaderMod = require("./config-loader.cjs");
 const phaseLocatorMod = require("./phase-locator.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspaceMod = require("./planning-workspace.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: command-arg-projection.cts is an export= CommonJS module
+const projection = require("./command-arg-projection.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6089: cli-surface.cts is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
 const { output } = io;
 const { makeInvalidArgs } = commandRoutingHub;
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
@@ -77,46 +81,8 @@ function disabledResponse() {
 // whitespace — matches the router contract's "positive integer or decimal
 // phase id" rule.
 const PHASE_VALUE_RE = /^0*[1-9]\d*(?:\.\d+)*$/;
-/**
- * Reads a `--flag value` or `--flag=value` occurrence from `args`. Repeated
- * occurrences are reported via `duplicated` (the last one wins in `value`,
- * but callers should treat `duplicated` as invalid input). A token
- * immediately following `--flag` that itself starts with `--` (or the flag
- * being the last token) is NOT consumed as a value — `flagShaped` is set and
- * `value` stays `''`, so `--phase --raw` never silently swallows `--raw`.
- */
-function readFlag(args, flag) {
-    let present = false;
-    let value = '';
-    let count = 0;
-    let flagShaped = false;
-    const eqPrefix = `${flag}=`;
-    for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        if (a === flag) {
-            count++;
-            present = true;
-            const next = args[i + 1];
-            if (next === undefined) {
-                value = '';
-            }
-            else if (next.startsWith('--')) {
-                value = '';
-                flagShaped = true;
-            }
-            else {
-                value = next;
-                flagShaped = false;
-            }
-        }
-        else if (a.startsWith(eqPrefix)) {
-            count++;
-            present = true;
-            value = a.slice(eqPrefix.length);
-            flagShaped = false;
-        }
-    }
-    return { present, value, duplicated: count > 1, flagShaped };
+function occurrences(flags, name) {
+    return flags[name] ?? [];
 }
 /**
  * Validate `--phase`: required, and a positive integer or decimal phase id.
@@ -125,16 +91,17 @@ function readFlag(args, flag) {
  * was ever offered); present but invalid -> REFACTOR_INVALID_PHASE (a value
  * was given but rejected). Never throws.
  */
-function requirePhaseArg(args, complexity, usage) {
-    const flag = readFlag(args, '--phase');
-    if (!flag.present) {
+function requirePhaseArg(flags, complexity, usage) {
+    const given = occurrences(flags, 'phase');
+    if (given.length === 0) {
         return { ok: false, result: makeInvalidArgs('phase', usage, complexity.REASON.REFACTOR_USAGE) };
     }
-    const trimmed = flag.value.trim();
-    if (flag.duplicated || flag.flagShaped || trimmed === '' || !PHASE_VALUE_RE.test(trimmed)) {
+    const value = given[given.length - 1];
+    const trimmed = value.trim();
+    if (given.length > 1 || trimmed === '' || !PHASE_VALUE_RE.test(trimmed)) {
         return {
             ok: false,
-            result: makeInvalidArgs('phase', `Invalid --phase value: ${JSON.stringify(flag.value)}. ${usage}`, complexity.REASON.REFACTOR_INVALID_PHASE),
+            result: makeInvalidArgs('phase', `Invalid --phase value: ${JSON.stringify(value)}. ${usage}`, complexity.REASON.REFACTOR_INVALID_PHASE),
         };
     }
     return { ok: true, phase: trimmed };
@@ -147,8 +114,8 @@ function requirePhaseArg(args, complexity, usage) {
  * exist), so callers report REFACTOR_INVALID_PHASE, never
  * REFACTOR_GIT_UNAVAILABLE, for this case.
  */
-function resolvePhaseDirForArg(cwd, phaseArg) {
-    const search = findPhaseInternal(cwd, phaseArg, undefined, phaseDirectoryOptions(cwd));
+function resolvePhaseDirForArg(ctx, phaseArg) {
+    const search = findPhaseInternal(ctx, phaseArg, undefined, phaseDirectoryOptions(ctx));
     if (!search || search.found !== true)
         return null;
     return { phaseDir: search.directory, padded: search.phase_number };
@@ -173,7 +140,8 @@ function resolvePhaseDirForArg(cwd, phaseArg) {
  * propagated — so callers can keep using their existing null-means-skip
  * convention (`REASON.REFACTOR_FILE_UNREADABLE`) uniformly.
  */
-function resolveConfinedPath(cwd, relFile) {
+function resolveConfinedPath(ctx, relFile) {
+    const cwd = ctx.projectRoot;
     const root = node_path_1.default.resolve(cwd);
     // ADR-4650 decision 6: lexical family — resolving the symlink here would
     // undo the refuse-don't-resolve posture documented above; `lstatSync` below
@@ -193,7 +161,8 @@ function resolveConfinedPath(cwd, relFile) {
 function artifactFileName(padded, complexity) {
     return `${padded}${complexity.PROPOSAL_SUFFIX}`;
 }
-function artifactAbsPath(cwd, phaseDir, padded, complexity) {
+function artifactAbsPath(ctx, phaseDir, padded, complexity) {
+    const cwd = ctx.projectRoot;
     return node_path_1.default.join(cwd, phaseDir, artifactFileName(padded, complexity));
 }
 function candidateKey(file, name) {
@@ -233,10 +202,11 @@ function writeTextAtomic(filePath, content) {
  * object — refactor-trigger is first-party, so the overlay/consent machinery
  * has nothing to add here and this avoids the extra indirection.
  */
-function readEvalConfig(cwd) {
+function readEvalConfig(ctx) {
+    const cwd = ctx.projectRoot;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const registry = require('./capability-registry.cjs');
-    const config = loadConfig(cwd);
+    const config = loadConfig(ctx);
     const threshold = resolveConfigKey('refactor.complexity_threshold', { config, cwd, registry }).value;
     const jumpDelta = resolveConfigKey('refactor.complexity_jump_delta', { config, cwd, registry }).value;
     const strict = resolveConfigKey('refactor.trigger_strict', { config, cwd, registry }).value;
@@ -278,11 +248,12 @@ function strictNotEnforcingWarning(complexity, ledgerRecorded, windowsEnforce) {
     return null;
 }
 // ─── Broken-windows integration (strict mode; OPTIONAL) ─────────────────────
-function windowsLedgerPath(cwd, windows) {
+function windowsLedgerPath(ctx, windows) {
+    const cwd = ctx.projectRoot;
     return node_path_1.default.join(cwd, '.planning', windows.LEDGER_FILE_NAME);
 }
-function readLedgerOrEmpty(cwd, windows) {
-    const ledgerPath = windowsLedgerPath(cwd, windows);
+function readLedgerOrEmpty(ctx, windows) {
+    const ledgerPath = windowsLedgerPath(ctx, windows);
     try {
         const raw = node_fs_1.default.readFileSync(ledgerPath, 'utf8');
         return windows.parseLedger(raw);
@@ -310,7 +281,7 @@ function findOpenDeviationEntry(ledger, phase, file, line) {
  * unreadable both degrade to a `{ ok: false, note }` result — never an
  * error, never throws.
  */
-function loadWindowsOrDegrade(cwd, windowsOverride) {
+function loadWindowsOrDegrade(ctx, windowsOverride) {
     let windows;
     try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -319,7 +290,7 @@ function loadWindowsOrDegrade(cwd, windowsOverride) {
     catch {
         return { ok: false, note: 'broken-windows capability unavailable — proposal recorded locally only' };
     }
-    const ledger = readLedgerOrEmpty(cwd, windows);
+    const ledger = readLedgerOrEmpty(ctx, windows);
     if (ledger === null) {
         return { ok: false, note: 'broken-windows ledger unreadable — proposal recorded locally only' };
     }
@@ -333,7 +304,7 @@ function loadWindowsOrDegrade(cwd, windowsOverride) {
  * compiled module, never through the injectable `windowsOverride` seam:
  * the lock is infrastructure, not a parser stand-in.
  */
-function withLedgerLock(cwd, fn) {
+function withLedgerLock(ctx, fn) {
     let lockMod;
     try {
         /* eslint-disable @typescript-eslint/no-require-imports */
@@ -349,7 +320,7 @@ function withLedgerLock(cwd, fn) {
         // ceremony would only rewrite the note the degrade contract pins.
         return fn();
     }
-    return lockMod.withLedgerLock(cwd, fn);
+    return lockMod.withLedgerLock(ctx, fn);
 }
 /**
  * Strict-mode window append (step 9 of `evaluate`). Degrades to
@@ -358,7 +329,7 @@ function withLedgerLock(cwd, fn) {
  * finds the existing OPEN entry (matched structurally on phase + target
  * file/line) and does not append a second one.
  */
-function recordStrictWindow(cwd, padded, target, windowsOverride) {
+function recordStrictWindow(ctx, padded, target, windowsOverride) {
     // #3780: hold the same cross-process ledger lock the windows cmd* writers
     // hold — this site's read-compute-write on WINDOWS.md is otherwise the
     // same lost-update race: a concurrent `gsd_run windows append` (or another
@@ -369,14 +340,14 @@ function recordStrictWindow(cwd, padded, target, windowsOverride) {
     // refusal degrades to `{ recorded: false, note }` like every other
     // failure, it never throws out of this function.
     try {
-        return withLedgerLock(cwd, () => recordStrictWindowLocked(cwd, padded, target, windowsOverride));
+        return withLedgerLock(ctx, () => recordStrictWindowLocked(ctx, padded, target, windowsOverride));
     }
     catch (e) {
         return { recorded: false, note: `failed to record broken-windows entry: ${e instanceof Error ? e.message : String(e)}` };
     }
 }
-function recordStrictWindowLocked(cwd, padded, target, windowsOverride) {
-    const loaded = loadWindowsOrDegrade(cwd, windowsOverride);
+function recordStrictWindowLocked(ctx, padded, target, windowsOverride) {
+    const loaded = loadWindowsOrDegrade(ctx, windowsOverride);
     if (!loaded.ok)
         return { recorded: false, note: loaded.note };
     const { windows, ledger } = loaded;
@@ -389,7 +360,7 @@ function recordStrictWindowLocked(cwd, padded, target, windowsOverride) {
     const now = new Date().toISOString();
     try {
         const result = windows.appendWindow(ledger, { kind: 'deviation', phase: padded, file: target.file, line: target.startLine, description }, { now });
-        writeTextAtomic(windowsLedgerPath(cwd, windows), windows.renderLedger(result.ledger));
+        writeTextAtomic(windowsLedgerPath(ctx, windows), windows.renderLedger(result.ledger));
         return { recorded: true };
     }
     catch (e) {
@@ -403,20 +374,20 @@ function recordStrictWindowLocked(cwd, padded, target, windowsOverride) {
  * `resolved: false` path carries a `note` naming the real reason, so
  * `accept`/`decline` never tell a user "it failed" without saying why.
  */
-function resolveLedgerWindow(cwd, padded, file, line, kind, reasonText, windowsOverride) {
+function resolveLedgerWindow(ctx, padded, file, line, kind, reasonText, windowsOverride) {
     // #3780: same serialization as recordStrictWindow — a concurrent ledger
     // writer holding a stale snapshot would silently revert this resolve (or
     // lose its own write to this one). Same degrade contract: the lock's
     // typed refusal degrades, never throws.
     try {
-        return withLedgerLock(cwd, () => resolveLedgerWindowLocked(cwd, padded, file, line, kind, reasonText, windowsOverride));
+        return withLedgerLock(ctx, () => resolveLedgerWindowLocked(ctx, padded, file, line, kind, reasonText, windowsOverride));
     }
     catch (e) {
         return { resolved: false, note: `failed to resolve broken-windows entry: ${e instanceof Error ? e.message : String(e)}` };
     }
 }
-function resolveLedgerWindowLocked(cwd, padded, file, line, kind, reasonText, windowsOverride) {
-    const loaded = loadWindowsOrDegrade(cwd, windowsOverride);
+function resolveLedgerWindowLocked(ctx, padded, file, line, kind, reasonText, windowsOverride) {
+    const loaded = loadWindowsOrDegrade(ctx, windowsOverride);
     if (!loaded.ok)
         return { resolved: false, note: loaded.note };
     const { windows, ledger } = loaded;
@@ -429,7 +400,7 @@ function resolveLedgerWindowLocked(cwd, padded, file, line, kind, reasonText, wi
         const updated = kind === 'accept'
             ? windows.markFixed(ledger, entry.id, { now })
             : windows.markWaived(ledger, entry.id, reasonText || 'declined', { now });
-        writeTextAtomic(windowsLedgerPath(cwd, windows), windows.renderLedger(updated));
+        writeTextAtomic(windowsLedgerPath(ctx, windows), windows.renderLedger(updated));
         return { resolved: true };
     }
     catch (e) {
@@ -448,13 +419,13 @@ const EVALUATE_USAGE = 'Usage: gsd-tools refactor evaluate --phase <N> [--since 
  * file's baseline history via nextBaseline's "file in analyzedFiles but
  * function missing" prune rule.
  */
-function analyzeTouchedFiles(cwd, touched, complexity) {
+function analyzeTouchedFiles(ctx, touched, complexity) {
     const analyzed = [];
     const successfullyAnalyzedFiles = [];
     for (const relFile of touched) {
         if (!complexity.isAnalyzablePath(relFile))
             continue;
-        const confined = resolveConfinedPath(cwd, relFile);
+        const confined = resolveConfinedPath(ctx, relFile);
         if (confined === null) {
             analyzed.push({ file: relFile, ok: false, reason: complexity.REASON.REFACTOR_FILE_UNREADABLE });
             continue;
@@ -487,7 +458,7 @@ function analyzeTouchedFiles(cwd, touched, complexity) {
  * unavailable) keeps its existing reason code and result shape.
  */
 function finalizeEvaluation(opts) {
-    const { cwd, phaseDir, padded, planningDirPath, complexity, evaluation, evalConfig, baselineRead, analyzed, successfullyAnalyzedFiles, windowsOverride, } = opts;
+    const { ctx, phaseDir, padded, planningDirPath, complexity, evaluation, evalConfig, baselineRead, analyzed, successfullyAnalyzedFiles, windowsOverride, } = opts;
     // Step 7.
     let artifactWritten = false;
     let artifactPath = null;
@@ -509,7 +480,7 @@ function finalizeEvaluation(opts) {
             reason: target.reasons.join(','),
             candidates: evaluation.candidates,
         };
-        artifactPath = artifactAbsPath(cwd, phaseDir, padded, complexity);
+        artifactPath = artifactAbsPath(ctx, phaseDir, padded, complexity);
         try {
             writeTextAtomic(artifactPath, complexity.renderProposal(proposal));
             artifactWritten = true;
@@ -526,7 +497,7 @@ function finalizeEvaluation(opts) {
     let ledgerNote;
     const warnings = [];
     if (evalConfig.strict && evaluation.verdict === complexity.VERDICT.TRIGGERED && evaluation.target) {
-        const strictResult = recordStrictWindow(cwd, padded, evaluation.target, windowsOverride);
+        const strictResult = recordStrictWindow(ctx, padded, evaluation.target, windowsOverride);
         ledgerRecorded = strictResult.recorded;
         ledgerNote = strictResult.note;
         const warning = strictNotEnforcingWarning(complexity, ledgerRecorded, evalConfig.windowsEnforce);
@@ -557,26 +528,24 @@ function finalizeEvaluation(opts) {
         result.warnings = warnings;
     return result;
 }
-function handleEvaluate(args, cwd, raw, c, complexity, git, windowsOverride) {
-    const rest = args.slice(2);
-    const phaseCheck = requirePhaseArg(rest, complexity, EVALUATE_USAGE);
+function handleEvaluate(flags, ctx, raw, c, complexity, git, windowsOverride) {
+    const phaseCheck = requirePhaseArg(flags, complexity, EVALUATE_USAGE);
     if (!phaseCheck.ok)
         return phaseCheck.result;
     // Step 3: resolve PHASE_DIR + anchor (phaseStartCommit, or --since override).
-    const resolved = resolvePhaseDirForArg(cwd, phaseCheck.phase);
+    const resolved = resolvePhaseDirForArg(ctx, phaseCheck.phase);
     if (resolved === null) {
         c.output({ verdict: complexity.VERDICT.SKIPPED, reason: complexity.REASON.REFACTOR_INVALID_PHASE, phase: phaseCheck.phase }, raw);
         return undefined;
     }
     const { phaseDir, padded } = resolved;
-    const sinceFlag = readFlag(rest, '--since');
-    const sinceOverride = sinceFlag.present && !sinceFlag.flagShaped ? sinceFlag.value.trim() : '';
-    const sinceRef = sinceOverride !== '' ? sinceOverride : git.phaseStartCommit(cwd, phaseDir);
+    const sinceOverride = occurrences(flags, 'since').at(-1)?.trim() ?? '';
+    const sinceRef = sinceOverride !== '' ? sinceOverride : git.phaseStartCommit(ctx, phaseDir);
     if (sinceRef === null) {
         c.output({ verdict: complexity.VERDICT.SKIPPED, reason: complexity.REASON.REFACTOR_GIT_UNAVAILABLE, phase: padded }, raw);
         return undefined;
     }
-    const touched = git.changedFilesSince(cwd, sinceRef);
+    const touched = git.changedFilesSince(ctx, sinceRef);
     if (touched === null) {
         c.output({ verdict: complexity.VERDICT.SKIPPED, reason: complexity.REASON.REFACTOR_GIT_UNAVAILABLE, phase: padded }, raw);
         return undefined;
@@ -587,11 +556,11 @@ function handleEvaluate(args, cwd, raw, c, complexity, git, windowsOverride) {
         return undefined;
     }
     // Step 5: filter, read, and classify each touched file.
-    const { analyzed, successfullyAnalyzedFiles } = analyzeTouchedFiles(cwd, touched, complexity);
+    const { analyzed, successfullyAnalyzedFiles } = analyzeTouchedFiles(ctx, touched, complexity);
     // Step 6.
-    const planningDirPath = planningDir(cwd);
+    const planningDirPath = planningDir(ctx);
     const baselineRead = complexity.readBaseline(planningDirPath);
-    const evalConfig = readEvalConfig(cwd);
+    const evalConfig = readEvalConfig(ctx);
     const evaluation = complexity.evaluateCandidates({
         analyzed,
         baseline: baselineRead.baseline,
@@ -600,7 +569,7 @@ function handleEvaluate(args, cwd, raw, c, complexity, git, windowsOverride) {
     });
     // Steps 7-9: artifact write, baseline persistence, strict-mode ledger.
     const result = finalizeEvaluation({
-        cwd, phaseDir, padded, planningDirPath, complexity, evaluation, evalConfig,
+        ctx, phaseDir, padded, planningDirPath, complexity, evaluation, evalConfig,
         baselineRead, analyzed, successfullyAnalyzedFiles, windowsOverride,
     });
     c.output(result, raw);
@@ -608,8 +577,8 @@ function handleEvaluate(args, cwd, raw, c, complexity, git, windowsOverride) {
 }
 // ─── status ──────────────────────────────────────────────────────────────────
 const STATUS_USAGE = 'Usage: gsd-tools refactor status [--phase <N>] [--raw]';
-function scanProposals(cwd, complexity) {
-    const phasesDir = node_path_1.default.join(planningDir(cwd), 'phases');
+function scanProposals(ctx, complexity) {
+    const phasesDir = node_path_1.default.join(planningDir(ctx), 'phases');
     const results = [];
     // #1953 (phase-enumeration-drift guard): phase-directory enumeration has one
     // owner (`listMilestonePhaseDirs`, src/phase-locator.cts). Called unscoped
@@ -651,23 +620,21 @@ function scanProposals(cwd, complexity) {
     }
     return results;
 }
-function handleStatus(args, cwd, raw, c, complexity) {
-    const rest = args.slice(2);
-    const phaseFlag = readFlag(rest, '--phase');
-    if (!phaseFlag.present) {
-        c.output({ proposals: scanProposals(cwd, complexity) }, raw);
+function handleStatus(flags, ctx, raw, c, complexity) {
+    if (occurrences(flags, 'phase').length === 0) {
+        c.output({ proposals: scanProposals(ctx, complexity) }, raw);
         return undefined;
     }
-    const trimmed = phaseFlag.value.trim();
-    if (phaseFlag.duplicated || phaseFlag.flagShaped || trimmed === '' || !PHASE_VALUE_RE.test(trimmed)) {
-        return makeInvalidArgs('phase', `Invalid --phase value: ${JSON.stringify(phaseFlag.value)}. ${STATUS_USAGE}`, complexity.REASON.REFACTOR_INVALID_PHASE);
-    }
-    const resolved = resolvePhaseDirForArg(cwd, trimmed);
+    const phaseCheck = requirePhaseArg(flags, complexity, STATUS_USAGE);
+    if (!phaseCheck.ok)
+        return phaseCheck.result;
+    const trimmed = phaseCheck.phase;
+    const resolved = resolvePhaseDirForArg(ctx, trimmed);
     if (resolved === null) {
         c.output({ found: false, phase: trimmed }, raw);
         return undefined;
     }
-    const artifactPath = artifactAbsPath(cwd, resolved.phaseDir, resolved.padded, complexity);
+    const artifactPath = artifactAbsPath(ctx, resolved.phaseDir, resolved.padded, complexity);
     let text;
     try {
         text = node_fs_1.default.readFileSync(artifactPath, 'utf8');
@@ -695,8 +662,8 @@ function handleStatus(args, cwd, raw, c, complexity) {
  * renamed) — reanchorBaseline always needs *a* number, and the proposal's
  * last-known score is the least-surprising fallback.
  */
-function measureCurrentScore(cwd, proposal, complexity) {
-    const confined = resolveConfinedPath(cwd, proposal.target_file);
+function measureCurrentScore(ctx, proposal, complexity) {
+    const confined = resolveConfinedPath(ctx, proposal.target_file);
     if (confined === null)
         return proposal.score;
     let source;
@@ -717,26 +684,24 @@ function dispositionUsage(kind) {
         ? 'Usage: gsd-tools refactor accept --phase <N> [--raw]'
         : 'Usage: gsd-tools refactor decline --phase <N> --reason "<text>" [--raw]';
 }
-function handleDisposition(kind, args, cwd, raw, c, complexity, windowsOverride) {
-    const rest = args.slice(2);
+function handleDisposition(kind, flags, ctx, raw, c, complexity, windowsOverride) {
     const usage = dispositionUsage(kind);
-    const phaseCheck = requirePhaseArg(rest, complexity, usage);
+    const phaseCheck = requirePhaseArg(flags, complexity, usage);
     if (!phaseCheck.ok)
         return phaseCheck.result;
     let reasonText = '';
     if (kind === 'decline') {
-        const reasonFlag = readFlag(rest, '--reason');
-        const trimmedReason = reasonFlag.value.trim();
-        if (!reasonFlag.present || reasonFlag.flagShaped || trimmedReason === '') {
+        const reason = occurrences(flags, 'reason').at(-1) ?? '';
+        if (reason.trim() === '') {
             return makeInvalidArgs('reason', usage, complexity.REASON.REFACTOR_DECLINE_REASON_EMPTY);
         }
-        reasonText = reasonFlag.value;
+        reasonText = reason;
     }
-    const resolved = resolvePhaseDirForArg(cwd, phaseCheck.phase);
+    const resolved = resolvePhaseDirForArg(ctx, phaseCheck.phase);
     if (resolved === null) {
         return makeInvalidArgs('phase', `No refactor proposal found for phase ${phaseCheck.phase}.`, complexity.REASON.REFACTOR_ARTIFACT_NOT_FOUND);
     }
-    const artifactPath = artifactAbsPath(cwd, resolved.phaseDir, resolved.padded, complexity);
+    const artifactPath = artifactAbsPath(ctx, resolved.phaseDir, resolved.padded, complexity);
     let text;
     try {
         text = node_fs_1.default.readFileSync(artifactPath, 'utf8');
@@ -753,7 +718,7 @@ function handleDisposition(kind, args, cwd, raw, c, complexity, windowsOverride)
     }
     const key = candidateKey(proposal.target_file, proposal.target_function);
     const now = new Date().toISOString();
-    const liveScore = measureCurrentScore(cwd, proposal, complexity);
+    const liveScore = measureCurrentScore(ctx, proposal, complexity);
     const targetCandidate = proposal.candidates.find((cand) => cand.file === proposal.target_file && cand.name === proposal.target_function) ?? proposal.candidates[0] ?? null;
     const updatedProposal = {
         ...proposal,
@@ -762,11 +727,11 @@ function handleDisposition(kind, args, cwd, raw, c, complexity, windowsOverride)
         reason: kind === 'accept' ? proposal.reason : reasonText,
     };
     writeTextAtomic(artifactPath, complexity.renderProposal(updatedProposal));
-    const planningDirPath = planningDir(cwd);
+    const planningDirPath = planningDir(ctx);
     const baselineRead = complexity.readBaseline(planningDirPath);
     const nextBaselineValue = complexity.reanchorBaseline(baselineRead.baseline, key, liveScore, { phase: resolved.padded });
     const baselineWrite = complexity.writeBaseline(planningDirPath, nextBaselineValue);
-    const ledgerResult = resolveLedgerWindow(cwd, resolved.padded, proposal.target_file, targetCandidate ? targetCandidate.startLine : -1, kind, reasonText, windowsOverride);
+    const ledgerResult = resolveLedgerWindow(ctx, resolved.padded, proposal.target_file, targetCandidate ? targetCandidate.startLine : -1, kind, reasonText, windowsOverride);
     const dispositionResult = {
         status: updatedProposal.status,
         phase: resolved.padded,
@@ -788,8 +753,8 @@ function handleDisposition(kind, args, cwd, raw, c, complexity, windowsOverride)
  * the capability is off; otherwise resolves the module (respecting the
  * `_complexity` test seam) and hands it to `run`.
  */
-function withActiveComplexity(cwd, raw, c, complexityOverride, run) {
-    if (!isCapabilityActive(CAPABILITY_ID, cwd)) {
+function withActiveComplexity(ctx, raw, c, complexityOverride, run) {
+    if (!isCapabilityActive(CAPABILITY_ID, ctx)) {
         c.output(disabledResponse(), raw);
         return undefined;
     }
@@ -797,26 +762,35 @@ function withActiveComplexity(cwd, raw, c, complexityOverride, run) {
     const complexity = complexityOverride ?? require('./complexity-trigger.cjs');
     return run(complexity);
 }
-function routeRefactorTriggerCommand({ args, cwd, raw, error, _complexity, _git, _windows, _core }) {
+function routeRefactorTriggerCommand({ args, ctx, raw, error, _complexity, _git, _windows, _core }) {
     const c = _core ?? _defaultCore;
+    /** Read inside the capability gate, so a disabled capability answers `disabled` for any argv. */
+    const read = (verb) => cliSurface.readVerbArgs(args, `refactor.${verb}`, error).flags;
     routeHubCommandFamily({
         family: 'refactor',
         args,
         // Alphabetical for a stable unknown-subcommand message, matching intel/graphify.
         subcommands: ['accept', 'decline', 'evaluate', 'status'],
         handlers: {
-            evaluate: () => withActiveComplexity(cwd, raw, c, _complexity, (complexity) => {
+            evaluate: () => withActiveComplexity(ctx, raw, c, _complexity, (complexity) => {
                 // eslint-disable-next-line @typescript-eslint/no-require-imports
                 const git = _git ?? require('./git-base-branch.cjs');
-                return handleEvaluate(args, cwd, raw, c, complexity, git, _windows);
+                // A declared value-if-given flag without its value takes the handler's reason code, not the seam's.
+                const spec = cliSurface.specFor('refactor.evaluate');
+                const parsed = projection.parseNamedArgs(args, spec);
+                const needValue = (spec.nonEmptyFlags ?? []).map((flag) => `--${flag}`);
+                if (!parsed.ok && needValue.includes(parsed.arg)) {
+                    return makeInvalidArgs(parsed.arg.slice(2), parsed.reason, complexity.REASON.REFACTOR_USAGE);
+                }
+                return handleEvaluate(read('evaluate'), ctx, raw, c, complexity, git, _windows);
             }),
-            status: () => withActiveComplexity(cwd, raw, c, _complexity, (complexity) => handleStatus(args, cwd, raw, c, complexity)),
-            accept: () => withActiveComplexity(cwd, raw, c, _complexity, (complexity) => handleDisposition('accept', args, cwd, raw, c, complexity, _windows)),
-            decline: () => withActiveComplexity(cwd, raw, c, _complexity, (complexity) => handleDisposition('decline', args, cwd, raw, c, complexity, _windows)),
+            status: () => withActiveComplexity(ctx, raw, c, _complexity, (complexity) => handleStatus(read('status'), ctx, raw, c, complexity)),
+            accept: () => withActiveComplexity(ctx, raw, c, _complexity, (complexity) => handleDisposition('accept', read('accept'), ctx, raw, c, complexity, _windows)),
+            decline: () => withActiveComplexity(ctx, raw, c, _complexity, (complexity) => handleDisposition('decline', read('decline'), ctx, raw, c, complexity, _windows)),
         },
         unknownMessage: (subcommand, available) => `Unknown refactor subcommand. Available: ${available.join(', ')}`,
         error,
-        cwd,
+        cwd: ctx.projectRoot,
         raw,
     });
 }

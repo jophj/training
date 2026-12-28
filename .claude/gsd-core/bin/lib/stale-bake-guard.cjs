@@ -10,8 +10,10 @@
  * an inline `model` parameter, so editing `model_overrides` in
  * `.planning/config.json` or `~/.gsd/defaults.json` has NO effect until the
  * user re-runs `gsd install <runtime>` (or `gsd update`). The failure is
- * silent — the sub-agent just uses the prior base model. This module detects
- * that staleness at workflow entry and emits a single stderr warning.
+ * silent — the sub-agent just uses the prior base model. At workflow entry this
+ * module compares file times and emits a single stderr warning when a config
+ * file is newer than the agent files. A newer time is all it knows: a checkout
+ * or a copy gives one too, so the warning says so (#7312).
  *
  * Design: pure decision + formatter (testable, no I/O) backed by fs probes
  * that swallow every error (the guard must never break the CLI). Dedup'd per
@@ -27,7 +29,7 @@ const { resolveConfigHomeFromDescriptor } = require('./runtime-homes.cjs');
 const { resolveActiveRuntime } = require('./runtime-slash.cjs');
 const { readConfigFileBounded } = require('./config-file-read.cjs');
 // #6032: the owner names the layer files; this guard only stats and reads them.
-const { rootConfigPath } = require('./planning-workspace.cjs');
+const { rootConfigPathFrom } = require('./planning-workspace.cjs');
 const { globalDefaultsPath } = require('./config-loader.cjs');
 
 /**
@@ -71,9 +73,10 @@ function formatStaleBakeWarning({ runtime, configPath, configMtimeMs, agentMtime
   const configDate = new Date(configMtimeMs).toISOString();
   const installFlag = `--${runtime}`;
   return [
-    `gsd: model config in ${configPath} changed since agents were last baked (${configDate}).`,
-    `     Static-frontmatter runtime '${runtime}' ignores the new model_overrides`,
-    `     until you re-run:  gsd install ${installFlag}`,
+    `gsd: ${configPath} is newer than the installed ${runtime} agent files (file time ${configDate}).`,
+    `     Only file times were compared: a checkout or a copy also changes them, so it is`,
+    `     not known whether model settings changed. '${runtime}' reads them at install time.`,
+    `     If they changed, re-run:  gsd install ${installFlag}`,
     `     (or 'gsd update')`,
   ].join('\n');
 }
@@ -116,7 +119,7 @@ function findNewestConfigMtime(cwd, { fsStatSync = fs.statSync, homedir = os.hom
   let newest = null;
   let probe = path.resolve(cwd || '.');
   for (let i = 0; i < 8; i += 1) {
-    const projectFile = rootConfigPath(probe);
+    const projectFile = rootConfigPathFrom(probe);
     try {
       const st = fsStatSync(projectFile);
       if (st && typeof st.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
@@ -232,7 +235,7 @@ function warnIfStaleBake(cwd, options = {}) {
 function _readRuntimeConfig(cwd, { fsStatSync = fs.statSync } = {}) {
   let probe = path.resolve(cwd || '.');
   for (let i = 0; i < 8; i += 1) {
-    const candidate = rootConfigPath(probe);
+    const candidate = rootConfigPathFrom(probe);
     try {
       fsStatSync(candidate);
       // Bounded read (#5759): a FIFO/device/oversized config throws and is walked past like a

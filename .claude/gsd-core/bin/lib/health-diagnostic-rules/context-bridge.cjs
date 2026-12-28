@@ -30,6 +30,7 @@ const configLoader = require("../config-loader.cjs");
 const { claudeSettingsLayers } = configLoader;
 const runtime_homes_cjs_1 = require("../runtime-homes.cjs");
 const package_identity_cjs_1 = require("../package-identity.cjs");
+const project_context_cjs_1 = require("../project-context.cjs");
 /** The gsd-core plugin's key in `enabledPlugins` is `<name>@<marketplace>`. */
 const PLUGIN_KEY_RE = /^gsd-core(?:@|$)/;
 /** Bounds for the skills-dir plugin scan: a plugin.json is small, and a skills directory holds a handful of entries. */
@@ -80,7 +81,7 @@ function checkContextBridge(snapshot) {
         const configDir = (0, runtime_homes_cjs_1.getGlobalConfigDir)('claude');
         // Claude Code's precedence, lowest first: user, project, local. A later scope overrides an earlier one per
         // `enabledPlugins` key, and its `statusLine` replaces the earlier one. (Managed settings are not read.)
-        const files = claudeSettingsLayers(snapshot.cwd, configDir).map((layer) => layer.file).reverse();
+        const files = claudeSettingsLayers((0, project_context_cjs_1.resolveProjectContext)(snapshot.cwd, { explicit: snapshot.cwd }), configDir).map((layer) => layer.file).reverse();
         const enabled = new Map();
         let statusLineCommand = null;
         for (const file of files) {

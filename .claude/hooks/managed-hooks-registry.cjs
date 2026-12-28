@@ -17,6 +17,7 @@
  */
 const MANAGED_HOOKS = [
   'gsd-agent-isolation-guard.js',
+  'gsd-antigravity-adapter.js',
   'gsd-check-update-worker.js',
   'gsd-check-update.js',
   'gsd-config-reload.js',
@@ -30,6 +31,8 @@ const MANAGED_HOOKS = [
   'gsd-ensure-canonical-path.js',
   'gsd-graphify-update.sh',
   'gsd-path-export.js',
+  'gsd-pause-hook.js',
+  'gsd-resume-hook.js',
   // #3662: portable node resolver (helper staged in hooks/; managed JS hook
   // commands route through it under --portable-hooks).
   'gsd-node-runner.sh',

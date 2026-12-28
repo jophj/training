@@ -16,7 +16,7 @@ const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs")
 const phase_entry_grammar_cjs_1 = require("./phase-entry-grammar.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
 const configFileReadMod = require("./config-file-read.cjs");
-const { readConfigFileBounded } = configFileReadMod;
+const { readConfigFileForWrite, printablePath, jsonErrorMessage, configShapeError, readFailureReason } = configFileReadMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -43,6 +43,7 @@ const stateMod = require("./state.cjs");
 const phaseIdDisplayMod = require("./phase-id-display.cjs");
 const planning_document_cjs_1 = require("./planning-document.cjs");
 const text_lines_cjs_1 = require("./text-lines.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { planningDir } = planningWorkspace;
 const { renderBracketPhaseDisplay } = phaseIdDisplayMod;
 const { listAllPhaseDirs } = phaseLocatorMod;
@@ -80,7 +81,7 @@ const { scanFencedBlocks, updateBullet, updateHeading } = markdownSectionizerMod
 // ADR-5057 §6 (Phase 13, #5217): every mutation of a planning artifact goes
 // through its seam — headings/bullets through the sectionizer, PROJECT.md
 // prose through PlanningDoc, STATE.md through its own write seam.
-const { readModifyWriteStateMd } = stateMod;
+const { readModifyWriteStateMd, withStateLock } = stateMod;
 // #4144 round 5 follow-up (lint-plan-count-drift): the plan-scan owner's own
 // root-plan-file predicate (src/plan-scan.cts) — reused in
 // computeDependsOnRewrites instead of a private `/-PLAN\.md$/i` filename
@@ -958,8 +959,39 @@ function computeBracketCrossRefs(pDir, projectCode, mappings) {
     }
     return { crossRefEdits, crossRefSkipped };
 }
-function computeBracketPlan(cwd) {
-    const pDir = planningDir(cwd);
+/**
+ * The one reader of config.json for the migration (#7517). A missing file is `{}`. A file that cannot be read, is not
+ * valid UTF-8, does not parse or does not hold a JSON object throws, in the planners and the apply alike, so the stamp
+ * never replaces settings it could not read. #5759: a FIFO, folder or oversized file is refused without being read.
+ * A leading BOM does not parse, as in the config loader.
+ */
+function readMigrationConfig(configPath) {
+    const refuse = (why) => new Error(`config.json cannot be updated: ${why}`);
+    let parsed;
+    try {
+        // Bounded read (#5759): null is an absent file.
+        const raw = readConfigFileForWrite(configPath);
+        if (raw === null)
+            return {};
+        parsed = JSON.parse(raw);
+    }
+    catch (err) {
+        const code = err.code;
+        if (code === 'ENXIO' || code === 'EISDIR' || code === 'EFBIG') {
+            throw refuse(`it is not a regular file within the size limit (${code})`);
+        }
+        // A read error is named by its code, since its message repeats the path unescaped. A parse error has no code and
+        // gets jsonErrorMessage's fixed text (#7417): V8 quotes the source, which in a config.json can be an API key.
+        const why = readFailureReason(err) ?? jsonErrorMessage(err, 'file');
+        throw refuse(`${printablePath(configPath)}: ${why}`);
+    }
+    const shapeError = configShapeError(parsed);
+    if (shapeError !== null)
+        throw refuse(`${printablePath(configPath)}: ${shapeError}`);
+    return parsed;
+}
+function computeBracketPlan(ctx) {
+    const pDir = planningDir(ctx);
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
     const configPath = node_path_1.default.join(pDir, 'config.json');
     const phasesDir = node_path_1.default.join(pDir, 'phases');
@@ -971,14 +1003,7 @@ function computeBracketPlan(cwd) {
         crossRefSkipped: [],
         targetConvention: 'bracket',
     };
-    let configData = {};
-    try {
-        // Bounded read (#5759): a FIFO/device/oversized config is treated like an absent one.
-        const rawConfig = readConfigFileBounded(configPath);
-        if (rawConfig !== null)
-            configData = JSON.parse(rawConfig);
-    }
-    catch { /* config may not exist */ }
+    const configData = readMigrationConfig(configPath);
     const projectCode = typeof configData['project_code'] === 'string' && configData['project_code'].length > 0
         ? configData['project_code']
         : null;
@@ -1705,22 +1730,16 @@ function computeBracketPlan(cwd) {
 /**
  * Compute a migration plan without touching the filesystem.
  */
-function computeMigrationPlan(cwd, options = {}) {
+function computeMigrationPlan(ctx, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'computeMigrationPlan');
     if (options['convention'] === 'bracket')
-        return computeBracketPlan(cwd);
-    const pDir = planningDir(cwd);
+        return computeBracketPlan(ctx);
+    const pDir = planningDir(ctx);
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
     const configPath = node_path_1.default.join(pDir, 'config.json');
     const phasesDir = node_path_1.default.join(pDir, 'phases');
     // ── Check config for existing convention ─────────────────────────────────
-    let configData = {};
-    try {
-        // Bounded read (#5759): a FIFO/device/oversized config is treated like an absent one.
-        const rawConfig = readConfigFileBounded(configPath);
-        if (rawConfig !== null)
-            configData = JSON.parse(rawConfig);
-    }
-    catch { /* config may not exist */ }
+    const configData = readMigrationConfig(configPath);
     if (configData['phase_id_convention'] === 'milestone-prefixed') {
         return { alreadyMigrated: true, phases: [], roadmapEdits: [], crossRefEdits: [] };
     }
@@ -2010,7 +2029,9 @@ function substituteCrossRefs(content, fileName, edits) {
  * @param options
  * @param options.dryRun - Print plan and exit without mutating. (default true)
  */
-function applyMigration(cwd, plan, options = {}) {
+function applyMigration(ctx, plan, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'applyMigration');
+    const cwd = ctx.projectRoot;
     const dryRun = options.dryRun !== false; // default true
     if (plan.alreadyMigrated) {
         return { alreadyMigrated: true };
@@ -2019,6 +2040,14 @@ function applyMigration(cwd, plan, options = {}) {
         process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
         return { dryRun: true };
     }
+    const pDir = planningDir(ctx);
+    const configPath = node_path_1.default.join(pDir, 'config.json');
+    // Step 4 stamps config.json only when the plan converted something.
+    const writesConfig = plan.phases.length > 0 || plan.roadmapEdits.length > 0;
+    // #7517: a config.json the stamp cannot keep, and a lock that cannot be taken for it, are refused before the first
+    // rename or write. Ahead of the tree check, as holding the lock removes what a killed command left in `.planning/`.
+    if (writesConfig)
+        planningWorkspace.withConfigFileLock(configPath, () => { readMigrationConfig(configPath); });
     // ── Real run: verify clean working tree ───────────────────────────────────
     let gitStatus;
     try {
@@ -2068,10 +2097,8 @@ function applyMigration(cwd, plan, options = {}) {
     if (gitStatus.trim().length > 0) {
         throw new Error('Working tree is dirty. Commit or stash changes before migrating.');
     }
-    const pDir = planningDir(cwd);
     const phasesDir = node_path_1.default.join(pDir, 'phases');
     const roadmapPath = node_path_1.default.join(pDir, 'ROADMAP.md');
-    const configPath = node_path_1.default.join(pDir, 'config.json');
     const renamedDirs = [];
     const editedFiles = [];
     // Surgical, git-independent rollback state (#1542). A `git reset --hard` +
@@ -2081,6 +2108,10 @@ function applyMigration(cwd, plan, options = {}) {
     // rewriting it, then undo precisely those on failure — correct whether
     // `.planning/` is git-tracked or ignored.
     const performedRenames = [];
+    // #5120: a snapshot of a file read with readFileSync(path) (STATE.md and the
+    // other files snapshotted that way) is held as bytes, so a restore puts back the
+    // bytes the file had, including a sequence that is not valid UTF-8. The snapshot
+    // of a depends_on phase file is the decoded text, re-encoded as UTF-8.
     const fileBackups = new Map();
     // #6351: what the migration itself wrote to each snapshotted file (keyed like `fileBackups`). Rollback restores a
     // file only while it still holds that; a file another writer changed since is left as found and reported.
@@ -2088,14 +2119,26 @@ function applyMigration(cwd, plan, options = {}) {
     // The files whose migration write has begun and not yet completed. A write that fails partway leaves a torn file
     // that is the migration's own doing, not another writer's, so rollback restores such a path unconditionally.
     const writeInFlight = new Set();
+    const stateMdPath = node_path_1.default.join(pDir, 'STATE.md');
+    // #5120: the bytes STATE.md held right after this migration wrote it, read back
+    // under the STATE.md lock (readModifyWriteStateMd's onWritten),
+    // so the rollback restores STATE.md only while it still holds them.
+    // null: not written, or the read-back failed; ownership is then not proven.
+    let stateMdWrittenBytes = null;
     const snapshotFile = (filePath) => {
         if (fileBackups.has(filePath))
             return;
         try {
-            fileBackups.set(filePath, { existed: true, content: node_fs_1.default.readFileSync(filePath, 'utf8') });
+            fileBackups.set(filePath, { existed: true, content: node_fs_1.default.readFileSync(filePath) });
         }
-        catch {
-            fileBackups.set(filePath, { existed: false, content: '' });
+        catch (err) {
+            // #7517: only an absent file is recorded as absent, since the rollback deletes those. Any other read error
+            // stops the migration before the write.
+            const code = err.code;
+            if (code !== 'ENOENT') {
+                throw new Error(`${(0, shell_command_projection_cjs_1.toPosixPath)(node_path_1.default.relative(pDir, filePath))} could not be read (${code ?? 'unknown'}), so it is not rewritten`);
+            }
+            fileBackups.set(filePath, { existed: false, content: Buffer.alloc(0) });
         }
     };
     try {
@@ -2151,12 +2194,12 @@ function applyMigration(cwd, plan, options = {}) {
                             throw new Error(`${JSON.stringify(node_path_1.default.join('phases', phaseEntry.newDir, rewrite.finalName))} changed since the migration plan was computed`);
                         }
                         if (!fileBackups.has(originalPath)) {
-                            fileBackups.set(originalPath, { existed: true, content: rewrite.from });
+                            fileBackups.set(originalPath, { existed: true, content: Buffer.from(rewrite.from, 'utf8') });
                         }
                         writeInFlight.add(originalPath);
                         node_fs_1.default.writeFileSync(currentPath, rewrite.to, 'utf8');
                         writeInFlight.delete(originalPath);
-                        migrationWrote.set(originalPath, rewrite.to);
+                        migrationWrote.set(originalPath, Buffer.from(rewrite.to, 'utf8'));
                         editedFiles.push(node_path_1.default.join('phases', phaseEntry.newDir, rewrite.finalName));
                     }
                 }
@@ -2170,7 +2213,7 @@ function applyMigration(cwd, plan, options = {}) {
             writeInFlight.add(roadmapPath);
             node_fs_1.default.writeFileSync(roadmapPath, newRoadmapContent, 'utf8');
             writeInFlight.delete(roadmapPath);
-            migrationWrote.set(roadmapPath, newRoadmapContent);
+            migrationWrote.set(roadmapPath, Buffer.from(newRoadmapContent, 'utf8'));
             editedFiles.push('ROADMAP.md');
         }
         // 3. Rewrite cross-refs in STATE.md and PROJECT.md
@@ -2189,22 +2232,38 @@ function applyMigration(cwd, plan, options = {}) {
                 writeInFlight.add(projectPath);
                 node_fs_1.default.writeFileSync(projectPath, rewritten, 'utf8');
                 writeInFlight.delete(projectPath);
-                migrationWrote.set(projectPath, rewritten);
+                migrationWrote.set(projectPath, Buffer.from(rewritten, 'utf8'));
                 editedFiles.push('PROJECT.md');
             }
         }
         const stateEdits = crossRefsFor('STATE.md');
-        const stateMdPath = node_path_1.default.join(pDir, 'STATE.md');
         if (stateEdits.length > 0 && node_fs_1.default.existsSync(stateMdPath)) {
             const original = node_fs_1.default.readFileSync(stateMdPath, 'utf8');
             if (substituteCrossRefs(original, 'STATE.md', stateEdits) !== original) {
-                snapshotFile(stateMdPath);
-                writeInFlight.add(stateMdPath);
-                readModifyWriteStateMd(stateMdPath, (current) => substituteCrossRefs(current, 'STATE.md', stateEdits), cwd, { resync: false });
-                writeInFlight.delete(stateMdPath);
-                // The seam normalises what it writes, so the file is read back to learn what the migration left there.
-                migrationWrote.set(stateMdPath, node_fs_1.default.readFileSync(stateMdPath, 'utf8'));
-                editedFiles.push('STATE.md');
+                let stateWritten = false;
+                try {
+                    stateWritten = readModifyWriteStateMd(stateMdPath, (current) => {
+                        // #5120: snapshotted under the STATE.md lock, from the file this transform
+                        // rewrites, so a writer that landed during the lock wait is in the snapshot.
+                        snapshotFile(stateMdPath);
+                        return substituteCrossRefs(current, 'STATE.md', stateEdits);
+                    }, ctx, 
+                    // #5120: the seam's atomic mode (temp file + rename; the prune precedent, #5831).
+                    { resync: false, atomicWrite: true, onWritten: (written) => { stateMdWrittenBytes = written; } });
+                }
+                finally {
+                    // #5120: the snapshot is kept only for a STATE.md this step wrote. A step
+                    // that wrote nothing (a no-op under the lock, a lock it never acquired, or
+                    // a write that failed: atomicWrite publishes by temp file and rename only,
+                    // never by an in-place write, so a failed write leaves the target's prior
+                    // bytes) has nothing to roll back, and the rollback must never put the
+                    // snapshot over another writer's content.
+                    if (!stateWritten)
+                        fileBackups.delete(stateMdPath);
+                }
+                // #5120: listed only when this migration wrote it.
+                if (stateWritten)
+                    editedFiles.push('STATE.md');
             }
         }
         // 4. Update config.json to the convention named by this plan — but only
@@ -2223,34 +2282,24 @@ function applyMigration(cwd, plan, options = {}) {
         // is fixed) permanently unreachable. Applies identically to both targets
         // — legacy (milestone-prefixed) plans omit targetConvention and retain
         // the historical default.
-        if (plan.phases.length > 0 || plan.roadmapEdits.length > 0) {
-            let configData = {};
-            try {
-                // Bounded read (#5759): the stamp below is written to configPath, so a FIFO/device/
-                // oversized config is refused (and rolled back) rather than read or written blindly.
-                const rawConfig = readConfigFileBounded(configPath);
-                if (rawConfig !== null)
-                    configData = JSON.parse(rawConfig);
-            }
-            catch (err) {
-                const code = err.code;
-                if (code === 'ENXIO' || code === 'EISDIR' || code === 'EFBIG') {
-                    throw new Error(`config.json cannot be updated: it is not a regular file within the size limit (${code})`);
+        if (writesConfig) {
+            // #7517: read and written under the lock config-set holds, so neither drops the other's write.
+            planningWorkspace.withConfigFileLock(configPath, () => {
+                // Read again: the file may have changed since the check before the renames (#7517).
+                const configData = readMigrationConfig(configPath);
+                configData['phase_id_convention'] = plan.targetConvention ?? 'milestone-prefixed';
+                snapshotFile(configPath);
+                const configText = JSON.stringify(configData, null, 2) + '\n';
+                writeInFlight.add(configPath);
+                try {
+                    node_fs_1.default.writeFileSync(configPath, configText, 'utf8');
+                    writeInFlight.delete(configPath);
+                    migrationWrote.set(configPath, Buffer.from(configText, 'utf8'));
                 }
-                /* config may not exist yet, or may not parse */
-            }
-            configData['phase_id_convention'] = plan.targetConvention ?? 'milestone-prefixed';
-            snapshotFile(configPath);
-            const configText = JSON.stringify(configData, null, 2) + '\n';
-            writeInFlight.add(configPath);
-            try {
-                node_fs_1.default.writeFileSync(configPath, configText, 'utf8');
-                writeInFlight.delete(configPath);
-                migrationWrote.set(configPath, configText);
-            }
-            catch (err) {
-                throw new Error(`config.json write phase failed: ${err.message}`);
-            }
+                catch (err) {
+                    throw new Error(`config.json write phase failed: ${err.message}`);
+                }
+            });
             editedFiles.push('config.json');
         }
     }
@@ -2259,53 +2308,152 @@ function applyMigration(cwd, plan, options = {}) {
         // file we snapshotted (deleting files that did not previously exist). This
         // actually restores `.planning/` regardless of git tracking — so the
         // "rolled back" claim is truthful — and never touches anything else.
-        const notReversed = [];
+        // What is named comes from the state each step leaves, checked right after the step, not from which calls
+        // threw (#5120). Names are relative to .planning/.
+        const planningName = (filePath) => (0, shell_command_projection_cjs_1.toPosixPath)(node_path_1.default.relative(pDir, filePath));
+        // An entry gone from both paths is named at its old path, marked missing (#5120).
+        const reversed = [];
+        const leftBehind = [];
         for (let i = performedRenames.length - 1; i >= 0; i--) {
             const { oldPath, newPath } = performedRenames[i];
             try {
-                if (node_fs_1.default.existsSync(newPath))
+                // #5120: never over another writer's entry at the old path; both then stay and it is named.
+                if (node_fs_1.default.existsSync(newPath) && !(0, shell_command_projection_cjs_1.entryTakenByAnother)(newPath, oldPath))
                     (0, shell_command_projection_cjs_1.retryRenameSync)(newPath, oldPath);
             }
-            catch {
-                /* best-effort */
-                notReversed.push((0, shell_command_projection_cjs_1.toPosixPath)(node_path_1.default.relative(pDir, newPath)));
-            }
+            catch { /* checked below */ }
+            if (node_fs_1.default.existsSync(oldPath) && !node_fs_1.default.existsSync(newPath))
+                reversed.push({ oldPath, newPath });
+            else
+                leftBehind.push({ at: node_fs_1.default.existsSync(newPath) ? newPath : oldPath, missing: !node_fs_1.default.existsSync(newPath), oldPath, newPath });
         }
+        const whereNow = (p) => {
+            for (const r of reversed) {
+                if (p.startsWith(r.newPath + node_path_1.default.sep))
+                    p = r.oldPath + p.slice(r.newPath.length); // allow-handrolled-containment: maps a path under a renamed directory back to the directory's old name for the error message; not a containment decision
+            }
+            return p;
+        };
+        const notReversed = leftBehind.map(({ at, missing }) => `${planningName(whereNow(at))}${missing ? ' (missing)' : ''}`);
         // #6351: a file is restored only while it still holds what the migration wrote, was torn by the migration's own
         // failed write, or is already back at its snapshot (which needs no write). Anything else was changed by another
         // writer after the migration touched it: overwriting it with the snapshot would silently destroy that edit, so it
-        // is left as found and named below.
+        // is left as found and named below. A file another writer saved with bytes identical to what the migration
+        // wrote is restored over (#5120).
         const notRestored = [];
-        for (const [filePath, backup] of fileBackups) {
+        // #5120: a restore that was due and failed is named with its reason (#1542).
+        const restoreFailed = [];
+        // #5120: a snapshotted file that a rename left behind is named where it is, not
+        // reported as removed by another writer. Snapshot keys are pre-migration paths, so a file rename's old path is
+        // mapped back through the directory renames before it is compared.
+        const preMigration = (p) => {
+            for (const d of performedRenames) {
+                if (p.startsWith(d.newPath + node_path_1.default.sep))
+                    p = d.oldPath + p.slice(d.newPath.length); // allow-handrolled-containment: maps a path under a renamed directory back to its pre-migration name; not a containment decision
+            }
+            return p;
+        };
+        const stillMoved = (filePath) => {
+            for (const r of leftBehind) {
+                if (!r.missing && preMigration(r.oldPath) === filePath)
+                    return { where: whereNow(r.at), reason: 'its rename was not reversed' };
+            }
+            for (const r of leftBehind) {
+                if (!r.missing && filePath.startsWith(r.oldPath + node_path_1.default.sep))
+                    return { where: r.newPath + filePath.slice(r.oldPath.length), reason: 'its directory was not moved back' }; // allow-handrolled-containment: maps a snapshot key under a renamed directory to where that directory is; not a containment decision
+            }
+            return null;
+        };
+        const readNow = (filePath) => {
             try {
-                let current = null;
-                let readFailure = null;
+                if (filePath === stateMdPath) {
+                    const bytes = (0, shell_command_projection_cjs_1.platformReadBytesSync)(filePath);
+                    return bytes === null ? { current: null, readFailure: 'removed' } : { current: bytes, readFailure: null };
+                }
+                return { current: node_fs_1.default.readFileSync(filePath), readFailure: null };
+            }
+            catch (readErr) {
+                const code = readErr.code;
+                return { current: null, readFailure: code === 'ENOENT' ? 'removed' : `unreadable (${code ?? 'unknown'})` };
+            }
+        };
+        const holdsBackup = (filePath, backup) => {
+            const { current, readFailure } = readNow(filePath);
+            return backup.existed ? current !== null && current.equals(backup.content) : readFailure === 'removed';
+        };
+        for (const [filePath, backup] of fileBackups) {
+            if (backup.existed && filePath === stateMdPath) {
+                // #5120: STATE.md is checked and restored under the STATE.md lock through the seam's byte-exact restore
+                // primitive (platformRestoreFileSync, #5831; ADR-3408 Amendment 4). It is restored only while it holds the
+                // bytes this migration wrote, read back under the lock when it wrote them (onWritten); the outcome is decided
+                // inside the lock (#5120).
+                let outcome = 'failed';
                 try {
-                    current = node_fs_1.default.readFileSync(filePath, 'utf8');
+                    withStateLock(stateMdPath, () => {
+                        const { current, readFailure } = readNow(stateMdPath);
+                        if (current !== null && current.equals(backup.content)) {
+                            outcome = 'restored';
+                            return;
+                        }
+                        const written = stateMdWrittenBytes;
+                        if (current === null || written === null || !current.equals(written)) {
+                            outcome = 'asFound';
+                            notRestored.push(`STATE.md (${readFailure ?? (written === null ? 'unverified' : 'modified')})`);
+                            return;
+                        }
+                        (0, shell_command_projection_cjs_1.platformRestoreFileSync)(stateMdPath, backup.content);
+                        outcome = 'restored';
+                    });
                 }
-                catch (readErr) {
-                    const code = readErr.code;
-                    readFailure = code === 'ENOENT' ? 'removed' : `unreadable (${code ?? 'unknown'})`;
-                }
-                if (backup.existed ? current === backup.content : readFailure === 'removed')
-                    continue;
+                catch { /* outcome stays failed */ }
+                if (outcome === 'failed')
+                    restoreFailed.push('STATE.md (the restore failed)');
+                continue;
+            }
+            const movedTo = stillMoved(filePath);
+            if (movedTo !== null) {
+                restoreFailed.push(`${planningName(movedTo.where)} (${movedTo.reason})`);
+                continue;
+            }
+            if (holdsBackup(filePath, backup))
+                continue;
+            const restore = () => {
+                const { current, readFailure } = readNow(filePath);
                 const wrote = migrationWrote.get(filePath);
                 const torn = writeInFlight.has(filePath);
-                if (!torn && (current === null || wrote === undefined || current !== wrote)) {
-                    notRestored.push(`${(0, shell_command_projection_cjs_1.toPosixPath)(node_path_1.default.relative(pDir, filePath))} (${readFailure ?? 'modified'})`);
-                    continue;
+                if (!torn && (current === null || wrote === undefined || !current.equals(wrote))) {
+                    notRestored.push(`${planningName(filePath)} (${readFailure ?? 'modified'})`);
+                    return;
                 }
-                if (backup.existed)
-                    node_fs_1.default.writeFileSync(filePath, backup.content, 'utf8');
-                else if (node_fs_1.default.existsSync(filePath))
-                    node_fs_1.default.unlinkSync(filePath);
+                try {
+                    if (backup.existed)
+                        node_fs_1.default.writeFileSync(filePath, backup.content);
+                    else if (node_fs_1.default.existsSync(filePath))
+                        node_fs_1.default.unlinkSync(filePath);
+                }
+                catch { /* checked below */ }
+                if (!holdsBackup(filePath, backup))
+                    restoreFailed.push(`${planningName(filePath)} (the restore failed)`);
+            };
+            // #7517: config.json is checked and restored under its file lock, as it was written. Step 4 has released
+            // the lock by the time its error arrives here.
+            if (filePath !== configPath) {
+                restore();
+                continue;
             }
-            catch { /* best-effort */ }
+            try {
+                planningWorkspace.withConfigFileLock(configPath, restore);
+            }
+            catch {
+                restoreFailed.push(`${planningName(filePath)} (the restore failed)`);
+            }
         }
         const conflicts = (notRestored.length > 0
             ? `. NOT restored (changed by another writer after the migration wrote them, left as found): ${notRestored.join(', ')}`
+            : '') + (restoreFailed.length > 0
+            ? `. NOT restored: ${restoreFailed.join(', ')}`
             : '') + (notReversed.length > 0
-            ? `. Directory renames NOT reversed: ${notReversed.join(', ')}`
+            ? `. Renames NOT reversed: ${notReversed.join(', ')}`
             : '');
         throw new Error(`Migration failed and rolled back: ${err.message}${conflicts}`);
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-subagent-stop.js — Cursor subagentStop hook (ADR-1239 / #2089)
 //
 // Cursor invokes this script when a subagent session completes.
@@ -35,7 +35,7 @@ process.stdin.on('end', () => {
   try {
     process.stdout.write(JSON.stringify({
       additional_context:
-        'gsd- Subagent completed — review its output and update .planning/STATE.md if the phase progressed.',
+        'GSD: Subagent completed — review its output and update .planning/STATE.md if the phase progressed.',
     }));
   } catch {
     process.stdout.write(JSON.stringify({}));

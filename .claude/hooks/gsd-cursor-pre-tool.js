@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// gsd-hook-version: 1.24.0
+// gsd-hook-version: 1.26.0
 // gsd-cursor-pre-tool.js — Cursor preToolUse hook (ADR-1239 / #2089)
 //
 // Cursor invokes this script before each tool call executes.
@@ -65,7 +65,7 @@ process.stdin.on('end', () => {
     if (paths.some((p) => PLANNING_PATH_RE.test(p))) {
       process.stdout.write(JSON.stringify({
         additional_context:
-          'gsd- .planning/ write detected — ensure STATE.md reflects the latest phase and progress after this change.',
+          'GSD: .planning/ write detected — ensure STATE.md reflects the latest phase and progress after this change.',
       }));
       return;
     }

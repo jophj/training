@@ -23,7 +23,8 @@
  *                          active bracket project code)
  *   - ./runtime-homes.cjs (resolveGsdHome)
  *   - ./frontmatter.cjs / ./plan-dependency-graph.cjs (plan dependency evidence)
- *   - ./roadmap-parser.cjs / ./planning-scope.cjs (milestone membership/scope)
+ *   - ./roadmap-parser.cjs / ./planning-scope.cjs (milestone membership/scope; the ROADMAP phase entry for phase resolution)
+ *   - ./pattern.cjs (escapeRegex for the foreign-prefix ROADMAP guard)
  *   - ./io.cjs / ./shell-command-projection.cjs (typed write errors and files)
  */
 var __importDefault = (this && this.__importDefault) || function (mod) {
@@ -35,15 +36,18 @@ const node_path_1 = __importDefault(require("node:path"));
 const ioMod = require("./io.cjs");
 const { error, ERROR_REASON } = ioMod;
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
+const pattern_cjs_1 = require("./pattern.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseIdModule = require("./phase-id.cjs");
-const { BRACKET_DIR_PREFIX_SRC, CUSTOM_PHASE_ID_FILE, comparePhaseNum, customPhaseDirectoryParts, customPhaseQuery, foldBracketId, isSentinelPhaseId, matchPhaseDirs, normalizePhaseName, parsePhaseId, phaseDirectoryContext, phaseNumberForMatch, } = phaseIdModule;
+const { BRACKET_DIR_PREFIX_SRC, CUSTOM_PHASE_ID_FILE, comparePhaseNum, customPhaseDirectoryParts, customPhaseQuery, foldBracketId, isForeignPrefixedPhaseQuery, isSentinelPhaseId, matchPhaseDirs, normalizePhaseName, parsePhaseId, phaseDirectoryContext, phaseKeyFromDir, phaseNumberForMatch, PHASE_NUMBER_TOKEN_SOURCE, } = phaseIdModule;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const coreUtilsModule = require("./core-utils.cjs");
-const { readSubdirectories, getPhaseFileStats, extractCanonicalPlanId, toPosixPath, findUnsummarizedPlans } = coreUtilsModule;
+const { readSubdirectories, getPhaseFileStats, extractCanonicalPlanId, toPosixPath } = coreUtilsModule;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-scan.cjs is an export= CommonJS module (#7392)
+const planScanModule = require("./plan-scan.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspace = require("./planning-workspace.cjs");
-const { planningDir, planningRoot, resolvePhaseIdConvention } = planningWorkspace;
+const { planningDir, planningRoot, isPlanningSegment, resolvePhaseIdConvention } = planningWorkspace;
 // Naming readers and writers share the loader's scoped-key precedence and defaults.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configLoaderModule = require("./config-loader.cjs");
@@ -53,15 +57,19 @@ const frontmatterModule = require("./frontmatter.cjs");
 const { extractFrontmatter } = frontmatterModule;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planDependencyGraphModule = require("./plan-dependency-graph.cjs");
-const { computeHaltPropagation, buildSummaryFileIndex, isSummaryFileHalted, isSummaryFileBlocked } = planDependencyGraphModule;
+const { computeHaltPropagation, buildSummaryFileIndex, isSummaryFileHalted } = planDependencyGraphModule;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const roadmapParserModule = require("./roadmap-parser.cjs");
-const { getMilestoneInfo, getMilestonePhaseFilter } = roadmapParserModule;
+const { getMilestoneInfo, getMilestonePhaseFilter, getRoadmapPhaseInternal, sameMilestoneVersion } = roadmapParserModule;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const phaseIdDisplayModule = require("./phase-id-display.cjs");
 const { milestoneToken, phaseToken } = phaseIdDisplayModule;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningScopeMod = require("./planning-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6746: security.cts is a leaf module; the CJS build keeps this require.
+const securityMod = require("./security.cjs");
+const { tryWithinRoot, sanitizeLabel, PathAcceptance } = securityMod;
 const { SCOPE } = planningScopeMod;
 // #4304: result shaping must distinguish a canonical bracket directory from a
 // legacy directory that matchPhaseDirs deliberately still admits during a
@@ -96,9 +104,10 @@ function parsePlanDependsOn(phaseDir, planFile) {
  * normalization and no context. A partially configured bracket repo degrades
  * to the ambiguity-safe unqualified matcher rather than inventing an identity.
  */
-function resolvePhaseDirectoryLookup(cwd, phase, conventionOverride, directoryContext) {
+function resolvePhaseDirectoryLookup(ctx, phase, conventionOverride, directoryContext) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePhaseDirectoryLookup');
     const legacyNormalized = normalizePhaseName(phase);
-    const resolvedConvention = conventionOverride ?? resolvePhaseIdConvention(cwd);
+    const resolvedConvention = conventionOverride ?? resolvePhaseIdConvention(ctx);
     // Custom ids have no padding form: the id is looked up as written.
     if (directoryContext?.phaseNaming === 'custom' && resolvedConvention !== 'bracket') {
         return {
@@ -124,9 +133,9 @@ function resolvePhaseDirectoryLookup(cwd, phase, conventionOverride, directoryCo
     const normalized = phaseToken(legacyNormalized) ?? legacyNormalized;
     let bracketContext;
     try {
-        const config = loadConfig(cwd);
+        const config = loadConfig(ctx);
         const project = typeof config['project_code'] === 'string' ? config['project_code'].trim() : '';
-        const version = getMilestoneInfo(cwd).value?.version ?? '';
+        const version = getMilestoneInfo(ctx).value?.version ?? '';
         const milestone = milestoneToken(version);
         if (project && milestone !== null)
             bracketContext = { project, milestone };
@@ -158,6 +167,88 @@ function matchPhaseDirsForLookup(dirs, lookup, bracketContextOverride, directory
         return primary;
     return matchPhaseDirs(dirs, lookup.legacyNormalized, lookup.convention, bracketContext, directoryContext);
 }
+/**
+ * Find the directories for one phase in `phasesDir`, and nowhere else.
+ * `candidates` says which listed names may answer and in what order (default:
+ * directories as listed). The caller decides what several matches or an
+ * unreadable directory (`readError`) mean.
+ * Names passed as an array are matched as given, without listing `phasesDir`.
+ */
+function lookupPhaseInDir(phasesDir, query, opts = {}) {
+    const { directoryContext, candidates: chosen } = opts;
+    let readError = null;
+    let candidates;
+    if (Array.isArray(chosen)) {
+        candidates = chosen;
+    }
+    else {
+        let entries = [];
+        try {
+            entries = node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true });
+        }
+        catch (err) {
+            readError = err;
+        }
+        candidates = chosen
+            ? chosen(entries)
+            : entries.filter((e) => e.isDirectory()).map((e) => e.name);
+    }
+    let matches = [];
+    if (query !== null) {
+        matches = 'key' in query
+            ? candidates.filter((name) => phaseKeyFromDir(name, query.convention, directoryContext) === query.key)
+            : matchPhaseDirsForLookup(candidates, query, undefined, directoryContext).matches;
+    }
+    return { matches, candidates, readError };
+}
+/**
+ * The first directory for a phase: the current-milestone window, then the whole
+ * of `phasesDir`. Null when neither names it or the listing is incomplete.
+ */
+function lookupPhaseInMilestone(ctx, phasesDir, lookup, opts = {}) {
+    const { directoryContext, phaseIdConvention } = opts;
+    const windowed = listMilestonePhaseDirs(phasesDir, { ctx, phaseIdConvention });
+    const candidateDirs = windowed.scope === SCOPE.COMPLETE ? windowed.value : [];
+    const { matches } = matchPhaseDirsForLookup(candidateDirs, lookup, undefined, directoryContext);
+    if (matches.length > 0)
+        return matches[0];
+    const unscoped = listMilestonePhaseDirs(phasesDir);
+    if (unscoped.scope !== SCOPE.COMPLETE)
+        return null;
+    const retry = matchPhaseDirsForLookup(unscoped.value, lookup, undefined, directoryContext);
+    return retry.matches.length > 0 ? retry.matches[0] : null;
+}
+/** The number a phase folder starts with; a folder without one goes by its own name. */
+function auditPhaseNumber(dir) {
+    const match = dir.match(new RegExp(`^(${PHASE_NUMBER_TOKEN_SOURCE})`, 'i'));
+    return match ? match[1] : dir;
+}
+/**
+ * Gives each audit target the `phase` the audit prints and `selectPhaseTarget`
+ * accepts back: the number, or the folder name when another target of the same
+ * milestone (or of the active scope) has that number (#7419).
+ */
+function labelPhaseTargets(targets) {
+    const keyOf = (target) => JSON.stringify([target.milestone ?? null, auditPhaseNumber(target.dir)]);
+    const count = new Map();
+    for (const target of targets)
+        count.set(keyOf(target), (count.get(keyOf(target)) ?? 0) + 1);
+    return targets.map((target) => ({
+        ...target,
+        phase: count.get(keyOf(target)) > 1 ? target.dir : auditPhaseNumber(target.dir),
+    }));
+}
+/**
+ * The targets `phase` names in the given archived milestone, or outside any when
+ * `archivedMilestone` is empty: the folder of that name, else every folder with
+ * that number. More than one means the number does not say which (#7419).
+ * Both values are compared as the audit prints them (`sanitizeLabel`).
+ */
+function selectPhaseTarget(targets, phase, archivedMilestone) {
+    const inScope = targets.filter((target) => archivedMilestone ? sanitizeLabel(target.milestone) === archivedMilestone : target.milestone === undefined);
+    const named = inScope.filter((target) => sanitizeLabel(target.dir) === phase);
+    return named.length > 0 ? named : inScope.filter((target) => sanitizeLabel(auditPhaseNumber(target.dir)) === phase);
+}
 // ─── Phase search helpers ─────────────────────────────────────────────────────
 /**
  * #2855: single source of truth for resolving and enumerating a project's
@@ -178,8 +269,9 @@ function matchPhaseDirsForLookup(dirs, lookup, bracketContextOverride, directory
  * Never throws: an absent/unreadable milestones/ dir yields [].
  */
 function compareArchiveVersionDesc(aName, bName) {
-    const aParts = (aName.match(/^v([\d.]+)-phases$/)?.[1] ?? '').split('.').map(Number);
-    const bParts = (bName.match(/^v([\d.]+)-phases$/)?.[1] ?? '').split('.').map(Number);
+    // The numeric part alone; a suffixed version (`v1.0-rc1`) sorts with the version it suffixes.
+    const aParts = (aName.match(/^v([\d.]+)/)?.[1] ?? '').split('.').map(Number);
+    const bParts = (bName.match(/^v([\d.]+)/)?.[1] ?? '').split('.').map(Number);
     const len = Math.max(aParts.length, bParts.length);
     for (let i = 0; i < len; i++) {
         const a = aParts[i] ?? 0;
@@ -189,32 +281,37 @@ function compareArchiveVersionDesc(aName, bName) {
     }
     return 0;
 }
-function listArchiveVersionDirs(cwd, wsOverride) {
+const FLAT_ARCHIVE_DIR_RE = /^v\d.*-phases$/;
+function listArchiveVersionDirs(ctx, wsOverride, scopeDir) {
+    const cwd = ctx.projectRoot;
     // #3804: enumerate BOTH archive shapes under the CURRENT SCOPE's milestones
     // tree (planningDir — GSD_WORKSTREAM/GSD_PROJECT-aware, exactly the
-    // #2855 scoping findPhaseInternal and getArchivedPhaseDirs rely on):
+    // #2855 scoping findPhaseInternal and getArchivedPhaseDirs rely on). A null
+    // `wsOverride` is the environment's workstream too (#5186). Only the audit
+    // walk names another folder, in `scopeDir` (#7419).
     //   flat:               <scope>/milestones/vX.Y-phases/<phase-dir>/
     //   workstream archive: <scope>/milestones/ws-<slug>-<date>/phases/<phase-dir>/
     // Pre-#3804 only the flat shape matched, so workstream-archived milestones
     // were invisible (the reporter's repo: 20 hidden phase artifacts). The
     // ws-* shape's phase dirs sit one level deeper (under phases/) and its dir
-    // name fails ^v[\d.]+-phases$ — both the name AND the level are modeled.
+    // name fails the flat grammar — both the name AND the level are modeled.
+    // #7253: the flat grammar admits a suffixed version (`v1.0-rc1-phases`), which
+    // `milestone complete` writes and find-phase has always searched.
     // Version labels: flat keeps the bare vX.Y; ws-* shapes carry the dir name
     // (no numeric version). Flat-newest-first (compareArchiveVersionDesc), then
     // ws dirs by name descending — deterministic. The AUDIT's cross-workstream
-    // enumeration (audit.cts listAuditPhaseTargets) calls this helper once per
-    // tree (root + each workstream) rather than widening this scope — the
-    // #2855 no-leak contract for findPhaseInternal/getArchivedPhaseDirs is
-    // preserved untouched.
-    const milestonesDir = node_path_1.default.join(planningDir(cwd, wsOverride ?? undefined), 'milestones');
+    // enumeration (getAllArchivedPhaseDirs) calls this helper once per tree
+    // (root + each workstream) rather than widening this scope — the #2855
+    // no-leak contract for findPhaseInternal/getArchivedPhaseDirs is preserved.
+    const milestonesDir = node_path_1.default.join(scopeDir ?? planningDir(ctx, wsOverride ?? undefined), 'milestones');
     const out = [];
     const seen = new Set();
-    const pushVersion = (version, archivePath) => {
+    const pushVersion = (version, archivePath, layout) => {
         const rel = toPosixPath(node_path_1.default.relative(cwd, archivePath));
         if (seen.has(rel))
             return;
         seen.add(rel);
-        out.push({ version, archivePath });
+        out.push({ version, archivePath, layout });
     };
     let entries;
     try {
@@ -224,11 +321,11 @@ function listArchiveVersionDirs(cwd, wsOverride) {
         return [];
     }
     const flat = entries
-        .filter(e => e.isDirectory() && /^v[\d.]+-phases$/.test(e.name))
+        .filter(e => e.isDirectory() && FLAT_ARCHIVE_DIR_RE.test(e.name))
         .map(e => e.name)
         .sort(compareArchiveVersionDesc);
     for (const archiveName of flat) {
-        pushVersion(archiveName.match(/^(v[\d.]+)-phases$/)[1], node_path_1.default.join(milestonesDir, archiveName));
+        pushVersion(archiveName.slice(0, -'-phases'.length), node_path_1.default.join(milestonesDir, archiveName), 'flat');
     }
     const wsDirs = entries
         .filter(e => e.isDirectory() && /^ws-/.test(e.name))
@@ -236,12 +333,13 @@ function listArchiveVersionDirs(cwd, wsOverride) {
         .sort()
         .reverse();
     for (const wsName of wsDirs) {
-        pushVersion(wsName, node_path_1.default.join(milestonesDir, wsName, 'phases'));
+        pushVersion(wsName, node_path_1.default.join(milestonesDir, wsName, 'phases'), 'workstream');
     }
     return out;
 }
 /** Effective naming is a silent projection; roadmap and marker reads are bounded. */
-function phaseDirectoryOptions(cwd, config, roadmap, ws) {
+function phaseDirectoryOptions(ctx, config, roadmap, ws, mode = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'phaseDirectoryOptions');
     // These two flat keys have no legacy aliases and are not inherited from
     // global defaults by loadConfig. Mirror only its file-selection branches,
     // reusing its merge, value and default owners without warnings or write-back.
@@ -251,7 +349,7 @@ function phaseDirectoryOptions(cwd, config, roadmap, ws) {
     let configError;
     if (naming === undefined) {
         // The loader owns file selection (#6032); this asks it without warnings or write-back.
-        const read = configLoaderModule.readConfigFilesQuiet(cwd, ws);
+        const read = configLoaderModule.readConfigFilesQuiet(ctx, ws);
         configError = read.configError;
         naming = {
             phase_naming: _getConfigValue(read.config ?? {}, 'phase_naming') ?? CONFIG_DEFAULTS.phase_naming,
@@ -269,12 +367,22 @@ function phaseDirectoryOptions(cwd, config, roadmap, ws) {
     context.directoryIdsByRoot = Object.create(null);
     const unmarkedDirectories = [];
     context.unmarkedDirectories = unmarkedDirectories;
-    const roots = [node_path_1.default.join(planningDir(cwd, ws), 'phases'), ...listArchiveVersionDirs(cwd, ws).map(entry => entry.archivePath)];
+    const scopePlanningDir = planningDir(ctx, ws);
+    const roots = [node_path_1.default.join(scopePlanningDir, 'phases'), ...listArchiveVersionDirs(ctx, ws).map(entry => entry.archivePath)];
     for (const root of roots) {
         const ids = Object.create(null);
         context.directoryIdsByRoot[root] = ids;
         const directories = readSubdirectories(root, true);
-        for (const dir of directories) {
+        // #6746 (opt-in, `planning inspect` only): a root whose real path is outside
+        // this scope's planning directory (a phases/ or milestones/ symlinked
+        // elsewhere) supplies no ownership proof: its directories are listed as
+        // unmarked and no marker is opened, so outside content cannot choose a phase
+        // id or move a directory in or out of the milestone window. An unresolvable
+        // root is read as before (it has no readable subdirectories, so there is
+        // nothing to mark). Without `mode.skipEscapedMarkerRoots` every root is read.
+        const rootEscapes = mode.skipEscapedMarkerRoots === true && directories.length > 0
+            && tryWithinRoot(root, scopePlanningDir, PathAcceptance.AbsoluteInsideRoot) === null;
+        for (const dir of rootEscapes ? [] : directories) {
             let identityFd;
             try {
                 const markerPath = node_path_1.default.join(root, dir, CUSTOM_PHASE_ID_FILE);
@@ -314,7 +422,7 @@ function phaseDirectoryOptions(cwd, config, roadmap, ws) {
         return context;
     let fd;
     try {
-        fd = node_fs_1.default.openSync(node_path_1.default.join(planningDir(cwd, ws), 'ROADMAP.md'), 'r');
+        fd = node_fs_1.default.openSync(node_path_1.default.join(planningDir(ctx, ws), 'ROADMAP.md'), 'r');
         const buffer = Buffer.alloc(Math.min(node_fs_1.default.fstatSync(fd).size, 1024 * 1024));
         const count = node_fs_1.default.readSync(fd, buffer, 0, buffer.length, 0);
         return { ...context, roadmap: buffer.toString('utf8', 0, count) };
@@ -346,7 +454,8 @@ function phaseDirectoryContextForRoot(context, root) {
     return selected;
 }
 /** Usage guidance for every custom-ID writer, using the resolved naming policy. */
-function customPhaseNamingUsage(cwd, context) {
+function customPhaseNamingUsage(ctx, context) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'customPhaseNamingUsage');
     if (context.phaseNaming === 'custom')
         return null;
     if (context.configError)
@@ -355,7 +464,7 @@ function customPhaseNamingUsage(cwd, context) {
     try {
         const defaultsPath = configLoaderModule.globalDefaultsPath();
         const defaults = JSON.parse(node_fs_1.default.readFileSync(defaultsPath, 'utf8'));
-        if (typeof defaults.phase_naming === 'string' && defaults.phase_naming.toLowerCase() === 'custom' && node_fs_1.default.existsSync(planningWorkspace.projectConfigPath(cwd))) {
+        if (typeof defaults.phase_naming === 'string' && defaults.phase_naming.toLowerCase() === 'custom' && node_fs_1.default.existsSync(planningWorkspace.projectConfigPath(ctx))) {
             message += `; project config shadows phase_naming from ${defaultsPath}`;
         }
     }
@@ -363,8 +472,9 @@ function customPhaseNamingUsage(cwd, context) {
     return message;
 }
 /** Preflight the complete write set, then create directories and identity records. */
-function createPhaseDirectories(cwd, entries, context, gitkeep = true) {
-    const phasesRoot = node_path_1.default.resolve(planningDir(cwd), 'phases');
+function createPhaseDirectories(ctx, entries, context, gitkeep = true) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'createPhaseDirectories');
+    const phasesRoot = node_path_1.default.resolve(planningDir(ctx), 'phases');
     let prepared;
     try {
         const recorded = entries.filter(entry => entry.recordIdentity ?? context.phaseNaming === 'custom');
@@ -473,10 +583,12 @@ function searchPhaseInDir(baseDir, relBase, normalized, convention, bracketConte
         // #3183 (ADR-3180 Decision 2): the summary→plan pairing used to be a
         // bespoke rule local to this function (a third pairing rule alongside
         // scanPhasePlans's completion check and countMatchedSummaries). Routed
-        // through the canonical core-utils.findUnsummarizedPlans instead, which
+        // through plan-scan's planCompletion (core-utils.findUnsummarizedPlans), which
         // shares its `summaryCandidates` matching rule with countMatchedSummaries
         // so the count and this named list can never disagree.
-        const incompletePlans = findUnsummarizedPlans(plans, summaries);
+        // #3345/#7392: a `status: blocked` SUMMARY is a failure record, so its plan stays incomplete, as in
+        // cmdPhasePlanIndex. This one filtered list is also the readiness evidence below.
+        const { completionSummaries: countableSummaries, incompletePlans } = planScanModule.planCompletion(phaseDir, plans, summaries);
         // #2830: reverse lookup from a completed plan's id (exact or canonical) to
         // its actual summary filename. Shared builder (also used by phase.cts's
         // cmdPhasePlanIndex) so the two can never disagree about which summary
@@ -497,7 +609,7 @@ function searchPhaseInDir(baseDir, relBase, normalized, convention, bracketConte
         const rawDeps = plans.map((p) => parsePlanDependsOn(phaseDir, p));
         // #4628: completion evidence excludes status:blocked summaries (#3345) —
         // a failure record is not completion, matching cmdPhasePlanIndex's count.
-        const completionEvidence = buildSummaryFileIndex(summaries.filter((f) => !isSummaryFileBlocked(node_path_1.default.join(phaseDir, f))), extractCanonicalPlanId);
+        const completionEvidence = buildSummaryFileIndex(countableSummaries, extractCanonicalPlanId);
         const haltNodes = plans.map((p, i) => {
             const planId = planIds[i];
             const canonical = extractCanonicalPlanId(p);
@@ -563,36 +675,187 @@ function searchPhaseInDir(baseDir, relBase, normalized, convention, bracketConte
         return null;
     }
 }
-function findPhaseInternal(cwd, phase, convention, context) {
-    if (!phase)
+/**
+ * #2056/#2104 (moved from init.cts roadmapPhaseMatchesExactPrefix, #7252): a
+ * foreign-prefixed reference keeps a ROADMAP entry only when its heading names
+ * that exact reference.
+ */
+function roadmapSectionNamesPhase(section, phase) {
+    // phase-id-owner: deliberately unmigrated (#4984 revert) — moved verbatim from init.cts (#7252).
+    return new RegExp(`^#{2,4}\\s*Phase\\s+${(0, pattern_cjs_1.escapeRegex)(phase)}(?:\\b|\\s|:)`, 'i').test(section);
+}
+function guardedRoadmapPhase(ctx, phase, ref, foreign) {
+    const entry = getRoadmapPhaseInternal(ctx, phase);
+    if (!entry || !entry.found)
         return null;
+    if (foreign && !roadmapSectionNamesPhase(typeof entry.section === 'string' ? entry.section : '', ref))
+        return null;
+    return entry;
+}
+function notYetCreatedPhase(entry) {
+    const phaseName = typeof entry.phase_name === 'string' && entry.phase_name !== '' ? entry.phase_name : null;
+    return {
+        found: true,
+        directory: null,
+        phase_number: entry.phase_number,
+        phase_name: phaseName,
+        // #3883 (ADR-3473 §8.3): canonical slug formula, untruncated.
+        phase_slug: phaseName ? coreUtilsModule.generateSlugInternal(phaseName, null) : null,
+        plans: [],
+        summaries: [],
+        incomplete_plans: [],
+        has_research: false,
+        has_context: false,
+        has_verification: false,
+        has_reviews: false,
+        halted_plans: [],
+        blocked_by: {},
+        runnable_plans: [],
+        ready_plans: [],
+    };
+}
+function resolvePhaseRecord(ctx, phase, opts, readRoadmap) {
+    const empty = {
+        status: 'absent', phase: null, location: null, archive: null, roadmap: null,
+        foreignPrefix: false, displayName: null, diskName: null, slug: null, candidates: [],
+        normalized: '', searched: [],
+    };
+    const ref = typeof phase === 'string' ? phase : String(phase);
+    if (!phase)
+        return empty;
+    const cwd = ctx.projectRoot;
     // Existing callers may omit context; multi-phase readers supply one reusable context.
-    context ??= phaseDirectoryOptions(cwd);
-    const phasesDir = node_path_1.default.join(planningDir(cwd), 'phases');
-    const { normalized, legacyNormalized, convention: lookupConvention, bracketContext, } = resolvePhaseDirectoryLookup(cwd, phase, convention, context);
+    const context = opts.context ?? phaseDirectoryOptions(ctx);
+    const foreign = isForeignPrefixedPhaseQuery(ref, context.projectCode);
+    // Rule 3 (#2056): a foreign-prefixed reference keeps only a match naming it exactly.
+    const passesPrefixGuard = (result) => !foreign || String(result.phase_number).toUpperCase() === ref.toUpperCase();
+    const phasesDir = node_path_1.default.join(planningDir(ctx), 'phases');
+    const { normalized, legacyNormalized, convention: lookupConvention, bracketContext } = resolvePhaseDirectoryLookup(ctx, phase, opts.convention, context);
     const relPhasesDir = toPosixPath(node_path_1.default.relative(cwd, phasesDir));
+    // Rule 6: a named milestone is an exact scope. The active directory and the current ROADMAP belong to it only when it
+    // is the current milestone (an unresolvable current milestone matches none), and the only archive that does is its own
+    // `v<version>-phases`: a workstream archive carries no version, so it matches no named milestone.
+    const milestone = opts.milestone ?? null;
+    const inScope = (version) => milestone === null || (version != null && sameMilestoneVersion(version, milestone));
+    const activeInScope = milestone === null || inScope(getMilestoneInfo(ctx).value?.version);
+    const archivesInScope = () => listArchiveVersionDirs(ctx)
+        .filter(({ version, layout }) => milestone === null || (layout === 'flat' && inScope(version)));
+    let selected = null;
+    let candidates = [];
+    let location = null;
+    let archive = null;
+    let foreignRejected = false;
     // #4801: convention threaded through to the matcher (see searchPhaseInDir).
-    const current = searchPhaseInDir(phasesDir, relPhasesDir, normalized, lookupConvention, bracketContext, legacyNormalized, context);
-    if (current)
-        return current;
-    // #2855: scope the archived-milestone fallback to the SAME workstream as the
-    // active-phase search above (planningDir(cwd) resolves GSD_WORKSTREAM/GSD_PROJECT
-    // the identical way both places), not the hardcoded project-root tree. Archived
-    // phases genuinely live under a workstream's own `.planning/workstreams/<ws>/
-    // milestones/` — that is where archivePhaseDirectories (milestone.cts) writes
-    // them via the same planningDir(cwd) resolution. Hardcoding root here let a
-    // pending workstream phase resolve to an unrelated workstream's (or a flat-mode
-    // project's) archived phase that merely shares a phase number. Shared with
-    // getArchivedPhaseDirs via listArchiveVersionDirs (see its doc comment).
-    for (const { version, archivePath } of listArchiveVersionDirs(cwd)) {
-        const relBase = toPosixPath(node_path_1.default.relative(cwd, archivePath));
-        const result = searchPhaseInDir(archivePath, relBase, normalized, lookupConvention, null, legacyNormalized, context);
-        if (result) {
-            result.archived = version;
-            return result;
+    const active = activeInScope
+        ? searchPhaseInDir(phasesDir, relPhasesDir, normalized, lookupConvention, bracketContext, legacyNormalized, context)
+        : null;
+    if (active && !passesPrefixGuard(active)) {
+        foreignRejected = true;
+    }
+    else if (active) {
+        // Rule 1: an active match wins; more than one active directory is refused (#2237).
+        location = 'active';
+        if (active.ambiguous_matches)
+            candidates = [...active.ambiguous_matches];
+        else
+            selected = active;
+    }
+    else {
+        // Rules 2 and 4: every archive of the current scope (#2855: flat vX.Y-phases
+        // and ws-*/phases, shared with getArchivedPhaseDirs via listArchiveVersionDirs)
+        // is searched, and the set is resolved together; newest never wins.
+        const hits = [];
+        for (const { version, archivePath } of archivesInScope()) {
+            const relBase = toPosixPath(node_path_1.default.relative(cwd, archivePath));
+            const result = searchPhaseInDir(archivePath, relBase, normalized, lookupConvention, null, legacyNormalized, context);
+            if (result)
+                hits.push({ version, relBase, result });
+        }
+        const kept = hits.filter((hit) => passesPrefixGuard(hit.result));
+        if (hits.length > 0 && kept.length === 0)
+            foreignRejected = true;
+        const archiveCandidates = kept.flatMap(({ relBase, result }) => (result.ambiguous_matches
+            ? result.ambiguous_matches.map((match) => toPosixPath(node_path_1.default.join(relBase, match)))
+            : [result.directory]));
+        if (archiveCandidates.length === 1) {
+            selected = kept[0].result;
+            selected.archived = kept[0].version;
+            archive = kept[0].version;
+            location = 'archived';
+        }
+        else if (archiveCandidates.length > 1) {
+            candidates = archiveCandidates;
+            location = 'archived';
         }
     }
-    return null;
+    // Rule 5 (resolvePhase only, owner ruling 2026-12-17): the ROADMAP fallback.
+    // findPhaseInternal resolves under rules 1-4, so an archived directory the
+    // current ROADMAP lists still resolves for its callers (#4801).
+    const roadmap = readRoadmap && activeInScope ? guardedRoadmapPhase(ctx, phase, ref, foreign) : null;
+    let status;
+    let record = null;
+    if (location === 'active' || (location === 'archived' && !roadmap)) {
+        status = selected ? 'directory' : 'ambiguous';
+        record = selected;
+    }
+    else if (roadmap) {
+        status = 'roadmap_only';
+        record = notYetCreatedPhase(roadmap);
+    }
+    else {
+        status = foreignRejected ? 'foreign_prefix' : 'absent';
+    }
+    const diskName = status === 'directory' && selected ? selected.phase_name : null;
+    const roadmapName = roadmap && typeof roadmap.phase_name === 'string' && roadmap.phase_name !== ''
+        ? roadmap.phase_name
+        : null;
+    return {
+        status,
+        phase: record,
+        location: status === 'directory' || status === 'ambiguous' ? location : null,
+        archive: status === 'directory' ? archive : null,
+        roadmap,
+        foreignPrefix: foreign,
+        displayName: roadmapName || diskName || null,
+        diskName,
+        slug: record ? record.phase_slug : null,
+        candidates: status === 'ambiguous' ? candidates : [],
+        normalized,
+        searched: status === 'directory' ? [] : [
+            ...(activeInScope && node_fs_1.default.existsSync(phasesDir) ? [relPhasesDir] : []),
+            ...archivesInScope()
+                .filter(({ archivePath }) => node_fs_1.default.existsSync(archivePath))
+                .map(({ archivePath }) => toPosixPath(node_path_1.default.relative(cwd, archivePath)))
+                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+        ],
+    };
+}
+/** ADR-7241 §1: resolve one phase reference to its phase resolution record (rules 1-6). */
+function resolvePhase(ctx, phase, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePhase');
+    return resolvePhaseRecord(ctx, phase, opts, true);
+}
+/**
+ * ADR-7241 §2: the same record without rule 5. The ROADMAP is not read, so `status` is never 'roadmap_only' and a
+ * directory is named whenever exactly one exists. This is what a caller asking "does a directory exist" needs:
+ * findPhaseInternal, and `find-phase`, whose `found` means that (ADR-7241 §3).
+ */
+function resolvePhaseDirectory(ctx, phase, opts = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolvePhaseDirectory');
+    return resolvePhaseRecord(ctx, phase, opts, false);
+}
+/**
+ * The directory projection of the phase resolution record (ADR-7241 §1) under
+ * rules 1-4: the directory facts when exactly one directory resolves, else
+ * null. An ambiguous, foreign-prefixed or absent phase is null here, so no
+ * caller can act on a placeholder directory. The ROADMAP is not read: rule 5
+ * belongs to resolvePhase, and an archived directory the current ROADMAP lists
+ * still resolves here (#4801, owner ruling 2026-12-17).
+ */
+function findPhaseInternal(ctx, phase, convention, context) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'findPhaseInternal');
+    const resolution = resolvePhaseDirectory(ctx, phase, { convention, context });
+    return resolution.status === 'directory' ? resolution.phase : null;
 }
 /**
  * #3185 (epic #3180 Phase 3, ADR-3180 Decision 1 row "Phase enumeration"):
@@ -644,16 +907,19 @@ function listMilestonePhaseDirs(phasesDir, opts = {}) {
     // from different scoped sets (ADR-3180 §7.6 rule 3 violation). That is what
     // made `--ws <name> progress` read `phase_scope: "unreadable"` and withhold
     // `percent` once `workstream create` migrated the root ROADMAP away.
-    const { cwd, ws, versionOverride = null, phaseIdConvention = null } = opts;
-    // Without a cwd there is nothing to scope AGAINST — the caller asked for an
+    const { ctx, ws, versionOverride = null, phaseIdConvention = null, skipEscapedMarkerRoots = false } = opts;
+    // The scoping root is the resolved context; an absent one stays the unscoped read, a present non-context fails loud.
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'listMilestonePhaseDirs');
+    // Without a context there is nothing to scope AGAINST — the caller asked for an
     // unscoped read, which is a real answer (mirrors extractCurrentMilestoneScoped's
     // row 1). Sentinels are still refused: they are never milestone phases.
     let directoryContext;
     let inWindow = () => true;
     let scope = SCOPE.COMPLETE;
-    if (cwd) {
-        directoryContext = phaseDirectoryOptions(cwd, undefined, undefined, ws);
-        const filter = getMilestonePhaseFilter(cwd, versionOverride, phaseIdConvention, ws, directoryContext);
+    if (ctx) {
+        directoryContext = phaseDirectoryOptions(ctx, undefined, undefined, ws, { skipEscapedMarkerRoots });
+        const filter = getMilestonePhaseFilter(ctx, versionOverride, phaseIdConvention, ws, directoryContext);
         inWindow = filter;
         scope = filter.scope;
     }
@@ -664,7 +930,7 @@ function listMilestonePhaseDirs(phasesDir, opts = {}) {
         return { value: [], scope };
     let names;
     try {
-        names = node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true })
+        names = readPhasesDirEntries(phasesDir)
             .filter((e) => e.isDirectory())
             .map((e) => e.name);
     }
@@ -676,6 +942,62 @@ function listMilestonePhaseDirs(phasesDir, opts = {}) {
     }
     const value = names
         .filter((name) => inWindow(name) && !isSentinelPhaseId(name, phaseIdConvention ?? undefined))
+        .sort((a, b) => comparePhaseNum(a, b, directoryContext));
+    return { value, scope };
+}
+/**
+ * #6746: the one `readdirSync` shared by the milestone/all enumerators
+ * (`listMilestonePhaseDirs`, `listMilestoneSymlinkedPhaseDirs` and
+ * `listAllPhaseDirs`), so a change to how those three list `phases/` (and the
+ * unreadable answer a throw becomes) happens once. Throws as `readdirSync`
+ * does; each of those callers turns that into `SCOPE.UNREADABLE`. It is not the
+ * only listing of `phases/` in this module: `phaseDirectoryOptions` and
+ * `searchPhaseInDir` list it through `readSubdirectories` (core-utils), a
+ * separate `readdirSync` that returns `[]` on a throw and never reports
+ * unreadable.
+ */
+function readPhasesDirEntries(phasesDir) {
+    return node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true });
+}
+/**
+ * #6746: the SYMLINKED twin of `listMilestonePhaseDirs` — the entries directly
+ * under `phasesDir` that are symbolic links, which `listMilestonePhaseDirs`
+ * omits because `Dirent.isDirectory()` is false for a link. Same options,
+ * window, sort and absent/unreadable answers as that owner, so a consumer can
+ * name a phase directory it will not read instead of silently dropping it.
+ * Every link whose name matches is reported whatever its target is (directory,
+ * file, dangling, looping); the target is never stat'd. Sentinels are refused
+ * unless `includeSentinels: true` (the `listAllPhaseDirs` axis, for orphans).
+ * The two lists are disjoint.
+ */
+function listMilestoneSymlinkedPhaseDirs(phasesDir, opts = {}) {
+    const { ctx, ws, versionOverride = null, phaseIdConvention = null, includeSentinels = false } = opts;
+    if (ctx !== undefined)
+        (0, project_context_cjs_1.requireProjectContext)(ctx, 'listMilestoneSymlinkedPhaseDirs');
+    let directoryContext;
+    let inWindow = () => true;
+    let scope = SCOPE.COMPLETE;
+    if (ctx) {
+        directoryContext = opts.directoryContext ?? phaseDirectoryOptions(ctx, undefined, undefined, ws);
+        const filter = getMilestonePhaseFilter(ctx, versionOverride, phaseIdConvention, ws, directoryContext);
+        inWindow = filter;
+        scope = filter.scope;
+    }
+    if (!node_fs_1.default.existsSync(phasesDir))
+        return { value: [], scope };
+    let names;
+    try {
+        // Decided by the entry's own type only: the link's target is never stat'd,
+        // so the answer cannot depend on (or reveal) what lies outside the root.
+        names = readPhasesDirEntries(phasesDir)
+            .filter((e) => e.isSymbolicLink())
+            .map((e) => e.name);
+    }
+    catch {
+        return { value: [], scope: SCOPE.UNREADABLE };
+    }
+    const value = names
+        .filter((name) => inWindow(name) && (includeSentinels || !isSentinelPhaseId(name, phaseIdConvention ?? undefined)))
         .sort((a, b) => comparePhaseNum(a, b, directoryContext));
     return { value, scope };
 }
@@ -710,7 +1032,7 @@ function listAllPhaseDirs(phasesDir, opts) {
         return { value: [], scope: SCOPE.COMPLETE };
     let names;
     try {
-        names = node_fs_1.default.readdirSync(phasesDir, { withFileTypes: true })
+        names = readPhasesDirEntries(phasesDir)
             .filter((e) => e.isDirectory())
             .map((e) => e.name);
     }
@@ -722,13 +1044,25 @@ function listAllPhaseDirs(phasesDir, opts) {
         .sort((a, b) => comparePhaseNum(a, b));
     return { value, scope: SCOPE.COMPLETE };
 }
-function getArchivedPhaseDirs(cwd, wsOverride) {
+/**
+ * The archived phase directories of ONE scope. An empty `wsOverride` (undefined
+ * or null) is the environment's workstream (#5186). The audit walk passes the
+ * scope's planning folder as `auditScopeDir`, which then decides the scope, the
+ * root included, and lists every version (#7419).
+ */
+function getArchivedPhaseDirs(ctx, wsOverride, auditScopeDir) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'getArchivedPhaseDirs');
+    const cwd = ctx.projectRoot;
     // #2855: same workstream-scoped resolution as findPhaseInternal above, via
     // the shared listArchiveVersionDirs helper. `phase.list --include-archived`
     // (the primary non-init consumer) must not leak a different workstream's
     // archive either.
     const results = [];
-    for (const { version, archivePath } of listArchiveVersionDirs(cwd, wsOverride)) {
+    for (const { version, archivePath, layout } of listArchiveVersionDirs(ctx, wsOverride, auditScopeDir)) {
+        // #7253 widened the flat grammar for resolution; `phases list` keeps the numeric
+        // versions it always listed, and the audit walk takes every one (#7419).
+        if (auditScopeDir === undefined && layout === 'flat' && !/^v[\d.]+$/.test(version))
+            continue;
         const dirs = readSubdirectories(archivePath, true);
         for (const dir of dirs) {
             results.push({
@@ -746,39 +1080,186 @@ function getArchivedPhaseDirs(cwd, wsOverride) {
  * getArchivedPhaseDirs above is deliberately #2855-SCOPED (an ambient
  * workstream must not leak other trees' phases to findPhaseInternal), but
  * audit-uat's charter (#2766: outstanding items do not stop mattering) is
- * cross-workstream: enumerate the project root plus every workstream's own
+ * cross-workstream: enumerate the planning root plus every workstream's own
  * milestones tree, labeling workstream entries '<ws>/<version>' so
- * acknowledge-by-label stays unambiguous. Deduped by full path (the same
- * tree cannot be reached twice, but the guard keeps the invariant explicit).
+ * acknowledge-by-label stays unambiguous. The result does not depend on the
+ * active workstream (#7419): the root is `planningDir(ctx, null)`, which
+ * GSD_PROJECT still scopes. No link below that root is followed, wherever it
+ * points: each is skipped and named on stderr. `.planning` itself may be a link,
+ * as ADR-4908 does for the git-boundary walk, where only that link is a hop.
+ * A folder of the walk that exists and cannot be listed goes to `onUnreadable`,
+ * which throws unless the caller passes its own.
  */
-function getAllArchivedPhaseDirs(cwd) {
+function getAllArchivedPhaseDirs(ctx, onUnreadable = (err) => { throw err; }) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'getAllArchivedPhaseDirs');
     const out = [];
-    const seen = new Set();
-    const collect = (labelPrefix, wsOverride) => {
-        for (const archived of getArchivedPhaseDirs(cwd, wsOverride)) {
-            const rel = toPosixPath(node_path_1.default.relative(cwd, archived.fullPath));
-            if (seen.has(rel))
-                continue;
-            seen.add(rel);
-            out.push({ ...archived, milestone: `${labelPrefix}${archived.milestone}` });
+    // A caller that records the failure still gets every folder that can be listed.
+    const attempt = (step) => {
+        try {
+            step();
+        }
+        catch (err) {
+            onUnreadable(err);
         }
     };
+    // `wsOverride` null is the root here: `planningDir` reads it so, and the two
+    // helpers below are given the folder itself.
+    const collect = (labelPrefix, wsOverride) => attempt(() => {
+        const scopeDir = planningDir(ctx, wsOverride);
+        const milestonesDir = node_path_1.default.join(scopeDir, 'milestones');
+        if (!isRealFolder(ctx, milestonesDir))
+            return;
+        // The listings below leave links out; these calls name them.
+        reportLinks(ctx, milestonesDir, (name) => FLAT_ARCHIVE_DIR_RE.test(name) || /^ws-/.test(name));
+        for (const { archivePath } of listArchiveVersionDirs(ctx, wsOverride, scopeDir)) {
+            attempt(() => {
+                if (isRealFolder(ctx, archivePath))
+                    reportLinks(ctx, archivePath, () => true);
+            });
+        }
+        for (const archived of getArchivedPhaseDirs(ctx, wsOverride, scopeDir)) {
+            // A real `ws-*` folder can still hold a linked `phases/`.
+            attempt(() => {
+                if (isRealFolder(ctx, node_path_1.default.dirname(archived.fullPath)))
+                    out.push({ ...archived, milestone: `${labelPrefix}${archived.milestone}` });
+            });
+        }
+    });
     collect('', null);
-    const workstreamsDir = node_path_1.default.join(planningRoot(cwd), 'workstreams');
-    try {
-        const wsEntries = node_fs_1.default.readdirSync(workstreamsDir, { withFileTypes: true })
-            .filter((e) => e.isDirectory())
+    // The folder the workstream archives below are read from (GSD_PROJECT aware).
+    attempt(() => {
+        const workstreamsDir = node_path_1.default.join(planningDir(ctx, null), 'workstreams');
+        if (!isRealFolder(ctx, workstreamsDir))
+            return;
+        const wsEntries = listFolder(workstreamsDir)
+            .filter((e) => e.isDirectory() || e.isSymbolicLink())
             .map((e) => e.name)
+            // planningDir throws on a name such as `a..b`, which no command can select; it must not end the walk for the rest.
+            .filter(isPlanningSegment)
             .sort()
             .reverse();
         for (const ws of wsEntries) {
-            collect(`${ws}/`, ws);
+            attempt(() => {
+                if (isRealFolder(ctx, node_path_1.default.join(workstreamsDir, ws)))
+                    collect(`${ws}/`, ws);
+            });
         }
+    });
+    return out;
+}
+// One command shares one context, so each path is named once per command.
+const reportedPaths = new WeakMap();
+/**
+ * Names on stderr, once per command, a path the audit leaves out because of a
+ * link (#7419). A path with nothing there is silent; a dangling link is named.
+ */
+function warnLeftOut(ctx, target, why) {
+    try {
+        node_fs_1.default.lstatSync(target);
     }
     catch {
-        /* no workstreams dir — the root pass above already ran */
+        return;
     }
-    return out;
+    const reported = reportedPaths.get(ctx) ?? new Set();
+    reportedPaths.set(ctx, reported);
+    if (reported.has(target))
+        return;
+    reported.add(target);
+    const reason = node_fs_1.default.existsSync(target) ? why : 'it is a link';
+    process.stderr.write(`[gsd-tools] WARNING: not reading ${ioMod.formatDiagnosticToken(target)}: ${reason}\n`);
+}
+/** The warning for a path that resolves outside the folder it must stay in. */
+function warnLinkedOutside(ctx, target) {
+    warnLeftOut(ctx, target, 'it links outside the folder it must stay in');
+}
+/**
+ * The entries of the folder `dir`: none when nothing is there. Any other failure
+ * is thrown, a folder that cannot be searched included, so that a folder which
+ * cannot be listed is never read as an empty one (#7419).
+ */
+function listFolder(dir) {
+    try {
+        const entries = node_fs_1.default.readdirSync(dir, { withFileTypes: true });
+        // Without search permission the names are listed and none of them opens.
+        node_fs_1.default.accessSync(dir, node_fs_1.default.constants.X_OK);
+        return entries;
+    }
+    catch (err) {
+        if (err.code === 'ENOENT')
+            return [];
+        throw err;
+    }
+}
+/**
+ * Names the links among the entries of `dir` that `include` selects, or `dir`
+ * itself when it is a dangling link. With `foldersOnly`, for a folder whose
+ * files are not read, a link to a file is not named.
+ */
+function warnLinkedEntries(ctx, dir, include, foldersOnly = false) {
+    let entries;
+    try {
+        entries = node_fs_1.default.readdirSync(dir, { withFileTypes: true });
+    }
+    catch {
+        if (!node_fs_1.default.existsSync(dir))
+            warnLeftOut(ctx, dir, 'it is a link');
+        return;
+    }
+    for (const entry of entries) {
+        if (!entry.isSymbolicLink() || !include(entry.name))
+            continue;
+        const linked = node_path_1.default.join(dir, entry.name);
+        if (foldersOnly && node_fs_1.default.existsSync(linked) && node_fs_1.default.statSync(linked).isFile())
+            continue;
+        warnLeftOut(ctx, linked, 'it is a link');
+    }
+}
+/**
+ * True for a folder that is not a link. A missing one is false and silent; a
+ * link to a folder, or a dangling one, is false and named on stderr (#7419).
+ * A folder that cannot be looked at is thrown, as `listFolder` does.
+ */
+function isRealFolder(ctx, folder) {
+    try {
+        const stats = node_fs_1.default.lstatSync(folder);
+        if (!stats.isSymbolicLink())
+            return stats.isDirectory();
+    }
+    catch (err) {
+        if (err.code === 'ENOENT')
+            return false;
+        throw err;
+    }
+    try {
+        if (!node_fs_1.default.statSync(folder).isDirectory())
+            return false;
+    }
+    catch {
+        /* dangling: named below */
+    }
+    warnLeftOut(ctx, folder, 'it is a link');
+    return false;
+}
+/** Names the links among the entries of `dir` that `include` selects. */
+function reportLinks(ctx, dir, include) {
+    for (const entry of listFolder(dir)) {
+        if (entry.isSymbolicLink() && include(entry.name))
+            isRealFolder(ctx, node_path_1.default.join(dir, entry.name));
+    }
+}
+/**
+ * The audit commands' one entry check (#7419): the active planning scope, the
+ * project folder above it and its `phases/`, where they exist, resolve inside
+ * `.planning`, which may itself be a link. Otherwise the command ends here:
+ * nothing is read, listed or written.
+ */
+function assertActiveScopeInside(ctx) {
+    const scope = planningDir(ctx);
+    for (const folder of [planningDir(ctx, null), scope, node_path_1.default.join(scope, 'phases')]) {
+        if (node_fs_1.default.existsSync(folder) && tryWithinRoot(folder, planningRoot(ctx), PathAcceptance.AbsoluteInsideRoot) === null) {
+            ioMod.error(`refusing to audit: ${ioMod.formatDiagnosticToken(folder)} links outside the planning folder`);
+        }
+    }
 }
 module.exports = {
     createPhaseDirectories,
@@ -788,9 +1269,21 @@ module.exports = {
     searchPhaseInDir,
     resolvePhaseDirectoryLookup,
     matchPhaseDirsForLookup,
+    lookupPhaseInDir,
+    lookupPhaseInMilestone,
+    labelPhaseTargets,
+    selectPhaseTarget,
+    assertActiveScopeInside,
+    warnLeftOut,
+    warnLinkedOutside,
+    warnLinkedEntries,
+    listFolder,
+    resolvePhase,
+    resolvePhaseDirectory,
     findPhaseInternal,
     getArchivedPhaseDirs,
     getAllArchivedPhaseDirs,
     listMilestonePhaseDirs,
+    listMilestoneSymlinkedPhaseDirs,
     listAllPhaseDirs,
 };

@@ -53,6 +53,7 @@ const shellCommandProjection = require("./shell-command-projection.cjs");
 // header), so importing it here directly cannot introduce a cycle.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningScopeMod = require("./planning-scope.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { SCOPE } = planningScopeMod;
 // ─── Line-ending normalization ─────────────────────────────────────────────────
 /**
@@ -116,7 +117,9 @@ function toPosixPath(p) {
  * Returns a sorted array of directory names that have their own `.git`.
  * Excludes hidden directories and node_modules.
  */
-function detectSubRepos(cwd) {
+function detectSubRepos(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'detectSubRepos');
+    const cwd = ctx.projectRoot;
     const results = [];
     try {
         const entries = node_fs_1.default.readdirSync(cwd, { withFileTypes: true });
@@ -173,7 +176,9 @@ function extractOneLinerFromBody(content) {
     return null;
 }
 // ─── Misc utilities ───────────────────────────────────────────────────────────
-function pathExistsInternal(cwd, targetPath) {
+function pathExistsInternal(ctx, targetPath) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'pathExistsInternal');
+    const cwd = ctx.projectRoot;
     const fullPath = node_path_1.default.isAbsolute(targetPath) ? targetPath : node_path_1.default.join(cwd, targetPath);
     try {
         node_fs_1.default.statSync(fullPath);

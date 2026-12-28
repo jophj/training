@@ -26,6 +26,7 @@ const gate_exit_cjs_1 = require("./gate-exit.cjs");
 const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_decision_coverage_plan_cjs_1 = require("./gate-decision-coverage-plan.cjs");
 const gate_decision_coverage_verify_cjs_1 = require("./gate-decision-coverage-verify.cjs");
+const gate_decision_format_cjs_1 = require("./gate-decision-format.cjs");
 const gate_evaluation_scope_cjs_1 = require("./gate-evaluation-scope.cjs");
 const gate_ui_plan_cjs_1 = require("./gate-ui-plan.cjs");
 const gate_ui_safety_cjs_1 = require("./gate-ui-safety.cjs");
@@ -61,59 +62,67 @@ function emitGateResult(result, raw) {
     (0, gate_exit_cjs_1.declareGateExit)(result, 'payload');
 }
 // ─── Thin wrappers: argv[0]='check', argv[1]=verb — a gate takes the argv AFTER the verb ──────────
-function cmdAutoMode(projectDir, raw) {
-    emitGateResult((0, gate_verdict_cjs_1.gateVerdict)('pass', false, { ...(0, check_auto_mode_cjs_1.readAutoModeState)(projectDir) }), raw);
+function cmdAutoMode(ctx, args, raw) {
+    // No gate module reads this verb's argv, so it is judged here.
+    const read = (0, gate_args_cjs_1.readGateArgs)('auto-mode', args.slice(2));
+    if ('failure' in read) {
+        failGate(read);
+    }
+    emitGateResult((0, gate_verdict_cjs_1.gateVerdict)('pass', false, { ...(0, check_auto_mode_cjs_1.readAutoModeState)(ctx) }), raw);
 }
-function cmdDecisionCoveragePlan(projectDir, args, raw) {
-    emitGateResult((0, gate_decision_coverage_plan_cjs_1.evaluateDecisionCoveragePlan)({ projectDir, args: args.slice(2) }), raw);
+function cmdDecisionCoveragePlan(ctx, args, raw) {
+    emitGateResult((0, gate_decision_coverage_plan_cjs_1.evaluateDecisionCoveragePlan)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdDecisionCoverageVerify(projectDir, args, raw) {
-    emitGateResult((0, gate_decision_coverage_verify_cjs_1.evaluateDecisionCoverageVerify)({ projectDir, args: args.slice(2) }), raw);
+function cmdDecisionCoverageVerify(ctx, args, raw) {
+    emitGateResult((0, gate_decision_coverage_verify_cjs_1.evaluateDecisionCoverageVerify)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdEvaluationScope(projectDir, args, raw) {
-    emitGateResult((0, gate_evaluation_scope_cjs_1.evaluateEvaluationScope)({ projectDir, args: args.slice(2) }), raw);
+function cmdDecisionFormat(ctx, args, raw) {
+    emitGateResult((0, gate_decision_format_cjs_1.evaluateDecisionFormat)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdUiPlanGate(projectDir, args, raw) {
-    emitGateResult((0, gate_ui_plan_cjs_1.evaluateUiPlanGate)({ projectDir, args: args.slice(2) }), raw);
+function cmdEvaluationScope(ctx, args, raw) {
+    emitGateResult((0, gate_evaluation_scope_cjs_1.evaluateEvaluationScope)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdUiSafetyGate(projectDir, args, raw) {
-    emitGateResult((0, gate_ui_safety_cjs_1.evaluateUiSafetyGate)({ projectDir, args: args.slice(2) }), raw);
+function cmdUiPlanGate(ctx, args, raw) {
+    emitGateResult((0, gate_ui_plan_cjs_1.evaluateUiPlanGate)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdTddReviewCheckpoint(projectDir, args, raw) {
-    emitGateResult((0, gate_tdd_review_checkpoint_cjs_1.evaluateTddReviewCheckpoint)({ projectDir, args: args.slice(2) }), raw);
+function cmdUiSafetyGate(ctx, args, raw) {
+    emitGateResult((0, gate_ui_safety_cjs_1.evaluateUiSafetyGate)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdTddRedEvidence(projectDir, args, raw) {
-    emitGateResult((0, gate_tdd_red_evidence_cjs_1.evaluateTddRedEvidence)({ projectDir, args: args.slice(2) }), raw);
+function cmdTddReviewCheckpoint(ctx, args, raw) {
+    emitGateResult((0, gate_tdd_review_checkpoint_cjs_1.evaluateTddReviewCheckpoint)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdVerifyCommandPaths(projectDir, args, raw) {
-    emitGateResult((0, gate_verify_command_paths_cjs_1.evaluateVerifyCommandPaths)({ projectDir, args: args.slice(2) }), raw);
+function cmdTddRedEvidence(ctx, args, raw) {
+    emitGateResult((0, gate_tdd_red_evidence_cjs_1.evaluateTddRedEvidence)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdVerifyFailureDirections(projectDir, args, raw) {
-    emitGateResult((0, gate_verify_failure_directions_cjs_1.evaluateVerifyFailureDirections)({ projectDir, args: args.slice(2) }), raw);
+function cmdVerifyCommandPaths(ctx, args, raw) {
+    emitGateResult((0, gate_verify_command_paths_cjs_1.evaluateVerifyCommandPaths)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdGapAnalysisPlanPost(projectDir, args, raw) {
-    emitGateResult((0, gate_gap_analysis_plan_post_cjs_1.evaluateGapAnalysisPlanPost)({ projectDir, args: args.slice(2) }), raw);
+function cmdVerifyFailureDirections(ctx, args, raw) {
+    emitGateResult((0, gate_verify_failure_directions_cjs_1.evaluateVerifyFailureDirections)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdCheckPredicate(projectDir, args, raw) {
-    emitGateResult((0, gate_predicate_cjs_1.evaluateCheckPredicate)({ projectDir, args: args.slice(2) }), raw);
+function cmdGapAnalysisPlanPost(ctx, args, raw) {
+    emitGateResult((0, gate_gap_analysis_plan_post_cjs_1.evaluateGapAnalysisPlanPost)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdApiCoverageVerifyPre(projectDir, args, raw) {
-    emitGateResult((0, gate_api_coverage_verify_pre_cjs_1.evaluateApiCoverageVerifyPre)({ projectDir, args: args.slice(2) }), raw);
+function cmdCheckPredicate(ctx, args, raw) {
+    emitGateResult((0, gate_predicate_cjs_1.evaluateCheckPredicate)({ ctx, args: args.slice(2) }), raw);
+}
+function cmdApiCoverageVerifyPre(ctx, args, raw) {
+    emitGateResult((0, gate_api_coverage_verify_pre_cjs_1.evaluateApiCoverageVerifyPre)({ ctx, args: args.slice(2) }), raw);
 }
 /** `GSD_SKIP_SCHEMA_CHECK` is the schema-drift bypass: it arrives as `env`, read here, never by the gate. */
-function cmdSchemaDriftGate(projectDir, args, raw, env) {
-    emitGateResult((0, gate_schema_drift_cjs_1.evaluateSchemaDriftGate)({ projectDir, args: args.slice(2), env }), raw);
+function cmdSchemaDriftGate(ctx, args, raw, env) {
+    emitGateResult((0, gate_schema_drift_cjs_1.evaluateSchemaDriftGate)({ ctx, args: args.slice(2), env }), raw);
 }
 function cmdCodebaseDriftGate(ctx, args, raw) {
     emitGateResult((0, gate_codebase_drift_cjs_1.evaluateCodebaseDriftGate)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdContextDriftGate(projectDir, args, raw) {
-    emitGateResult((0, gate_context_drift_cjs_1.evaluateContextDriftGate)({ projectDir, args: args.slice(2) }), raw);
+function cmdContextDriftGate(ctx, args, raw) {
+    emitGateResult((0, gate_context_drift_cjs_1.evaluateContextDriftGate)({ ctx, args: args.slice(2) }), raw);
 }
-function cmdProhibitionEnforcement(projectDir, args, raw) {
-    emitGateResult((0, gate_prohibition_enforcement_cjs_1.evaluateProhibitionEnforcementGate)({ projectDir, args: args.slice(2) }), raw);
+function cmdProhibitionEnforcement(ctx, args, raw) {
+    emitGateResult((0, gate_prohibition_enforcement_cjs_1.evaluateProhibitionEnforcementGate)({ ctx, args: args.slice(2) }), raw);
 }
-function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
+function routeCheckCommand({ args, raw, env = process.env, ctx }) {
     // Normalize dots to hyphens in the subcommand so both forms are accepted.
     // This makes `check.query = "ui.plan-gate"` (dotted form in capability.json gates)
     // directly runnable as `gsd_run check ui.plan-gate` — the dot is normalized to
@@ -124,56 +133,60 @@ function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
     const subcommand = typeof rawSubcommand === 'string' ? rawSubcommand.replace(/\./g, '-') : rawSubcommand;
     switch (subcommand) {
         case 'auto-mode':
-            cmdAutoMode(cwd, raw);
+            cmdAutoMode(ctx, args, raw);
             return;
         case 'decision-coverage-plan':
-            cmdDecisionCoveragePlan(cwd, args, raw);
+            cmdDecisionCoveragePlan(ctx, args, raw);
             return;
         case 'decision-coverage-verify':
-            cmdDecisionCoverageVerify(cwd, args, raw);
+            cmdDecisionCoverageVerify(ctx, args, raw);
+            return;
+        case 'decision-format':
+            // #4882: the write-time check discuss-phase runs on the CONTEXT.md it just wrote.
+            cmdDecisionFormat(ctx, args, raw);
             return;
         case 'evaluation-scope':
             // ADR-5057 §4 / #5164: the one resolver for which commits and files a gate or
             // workflow step evaluates (`--phase N`, `--plan P-N` or `--quick ID`).
-            cmdEvaluationScope(cwd, args, raw);
+            cmdEvaluationScope(ctx, args, raw);
             return;
         case 'ui-plan-gate':
-            cmdUiPlanGate(cwd, args, raw);
+            cmdUiPlanGate(ctx, args, raw);
             return;
         case 'gap-analysis-plan-post':
-            cmdGapAnalysisPlanPost(cwd, args, raw);
+            cmdGapAnalysisPlanPost(ctx, args, raw);
             return;
         case 'verify-command-paths':
             // Deterministic filesystem probe for <automated> verify commands (#2401) —
             // never executes anything; see verify-command-grounding.cjs.
-            cmdVerifyCommandPaths(cwd, args, raw);
+            cmdVerifyCommandPaths(ctx, args, raw);
             return;
         case 'verify-failure-directions':
             // Presence probe for a stated <fails_when> per <automated> command
             // (#3172) — never executes anything; see verify-command-grounding.cjs.
-            cmdVerifyFailureDirections(cwd, args, raw);
+            cmdVerifyFailureDirections(ctx, args, raw);
             return;
         case 'api-coverage-verify-pre':
             // ai-integration capability blocking gate at verify:pre (#1562). Dot-to-
             // hyphen normalization means query "api-coverage.verify-pre" routes here.
-            cmdApiCoverageVerifyPre(cwd, args, raw);
+            cmdApiCoverageVerifyPre(ctx, args, raw);
             return;
         case 'tdd-review-checkpoint':
-            cmdTddReviewCheckpoint(cwd, args, raw);
+            cmdTddReviewCheckpoint(ctx, args, raw);
             return;
         case 'tdd-red-evidence':
             // #3770: intentional-RED evidence gate — only a target-test failure may
             // authorize GREEN. Validates the persisted record; never executes anything.
-            cmdTddRedEvidence(cwd, args, raw);
+            cmdTddRedEvidence(ctx, args, raw);
             return;
         case 'ui-safety-gate':
-            cmdUiSafetyGate(cwd, args, raw);
+            cmdUiSafetyGate(ctx, args, raw);
             return;
         case 'verify-schema-drift':
             // The drift capability's gate at execute:wave:post (blocking; src/gate-schema-drift.cts).
             // Dot-to-hyphen normalization means query "verify.schema-drift" routes here.
             // GSD_SKIP_SCHEMA_CHECK=true bypasses the gate: read from `env` here, passed to the gate.
-            cmdSchemaDriftGate(cwd, args, raw, env);
+            cmdSchemaDriftGate(ctx, args, raw, env);
             return;
         case 'verify-codebase-drift':
             // The drift capability's gate at execute:wave:post (non-blocking; src/gate-codebase-drift.cts).
@@ -183,7 +196,7 @@ function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
         case 'verify-context-drift':
             // The drift capability's gate at plan:pre (non-blocking; src/gate-context-drift.cts).
             // Dot-to-hyphen normalization means query "verify.context-drift" routes here.
-            cmdContextDriftGate(cwd, args, raw);
+            cmdContextDriftGate(ctx, args, raw);
             return;
         case 'predicate':
             // Generic gate-predicate evaluator (#2008). The workflow gate-dispatch calls
@@ -191,9 +204,9 @@ function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
             // passing the predicate object as --predicate '<json>'. NOTE: unlike the
             // `check.query` subcommands above (which take positional phase args), this
             // subcommand is flag-driven. `decision-coverage-plan` above now ALSO accepts
-            // `--context <path>` (its positionals still work) — both share
-            // partitionPredicateArgs, the one flag parser.
-            cmdCheckPredicate(cwd, args, raw);
+            // `--context <path>` (its positionals still work) — every gate reads its argv
+            // through readGateArgs.
+            cmdCheckPredicate(ctx, args, raw);
             return;
         case 'prohibition-enforcement':
             // The deterministic test-tier prohibition PRODUCER/gate (#1259, ADR-550 D5d). Locates the
@@ -201,10 +214,10 @@ function routeCheckCommand({ args, cwd, raw, env = process.env, ctx }) {
             // enforcementEvidence, and emits the dispositionForProhibition verdict
             // (src/gate-prohibition-enforcement.cts). Invocable as
             // `gsd_run check prohibition-enforcement <request.json>`.
-            cmdProhibitionEnforcement(cwd, args, raw);
+            cmdProhibitionEnforcement(ctx, args, raw);
             return;
         default:
-            error('Unknown check subcommand. Available: api-coverage-verify-pre, auto-mode, decision-coverage-plan, decision-coverage-verify, evaluation-scope, gap-analysis-plan-post, predicate, prohibition-enforcement, tdd-red-evidence, tdd-review-checkpoint, ui-plan-gate, ui-safety-gate, verify-command-paths, verify-failure-directions, verify-schema-drift, verify-codebase-drift, verify-context-drift', ERROR_REASON.SDK_UNKNOWN_COMMAND);
+            error('Unknown check subcommand. Available: api-coverage-verify-pre, auto-mode, decision-coverage-plan, decision-coverage-verify, decision-format, evaluation-scope, gap-analysis-plan-post, predicate, prohibition-enforcement, tdd-red-evidence, tdd-review-checkpoint, ui-plan-gate, ui-safety-gate, verify-command-paths, verify-failure-directions, verify-schema-drift, verify-codebase-drift, verify-context-drift', ERROR_REASON.SDK_UNKNOWN_COMMAND);
     }
 }
 module.exports = {
@@ -220,8 +233,6 @@ module.exports = {
     cmdTddRedEvidence,
     cmdCheckPredicate,
     buildPredicateDeps: gate_predicate_cjs_1.buildPredicateDeps,
-    parsePredicateFlags: gate_args_cjs_1.parsePredicateFlags,
-    partitionPredicateArgs: gate_args_cjs_1.partitionPredicateArgs,
     // Fail-closed phase-scope reader for the api-coverage gate — exported for
     // in-process failure-injection tests (#2365 review).
     readPhaseScope: gate_api_coverage_verify_pre_cjs_1.readPhaseScope,

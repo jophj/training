@@ -29,18 +29,46 @@ exports.indentWidth = indentWidth;
  * double-quoted spans taken as one token each. No escape handling, no
  * brace/variable expansion — matches `hooks/lib/git-cmd.js`'s original
  * `tokenize()` exactly (parity-asserted in tests/token-scanner.test.cjs).
+ *
+ * `{ splitOperators: true }` (#6242) additionally emits each UNQUOTED `;`, `&&`,
+ * `||`, `|`, `&` as its own token, even when glued to a word, and a newline as
+ * `;`. Operators inside quotes stay part of their word. Default behavior is
+ * unchanged; only statement-level scanners (the force-add guard) opt in.
  */
-function tokenizeShellLike(cmd) {
+function tokenizeShellLike(cmd, opts) {
+    const splitOperators = opts?.splitOperators === true;
+    // #6242: a backslash-newline is a line continuation, not a statement break.
+    if (splitOperators)
+        cmd = cmd.replace(/\\\r?\n/g, ' ');
     const tokens = [];
     let i = 0;
     const len = cmd.length;
     while (i < len) {
-        while (i < len && /\s/.test(cmd[i]))
+        while (i < len && /\s/.test(cmd[i])) {
+            // #6242: a newline ends a statement. Emitted as ';' so one separator set covers it.
+            if (splitOperators && cmd[i] === '\n')
+                tokens.push(';');
             i++;
+        }
         if (i >= len)
             break;
+        if (splitOperators && isOperatorChar(cmd[i])) {
+            const two = cmd.slice(i, i + 2);
+            const op = two === '&&' || two === '||' ? two : cmd[i];
+            tokens.push(op);
+            i += op.length;
+            continue;
+        }
         let token = '';
         while (i < len && !/\s/.test(cmd[i])) {
+            if (splitOperators && isOperatorChar(cmd[i]))
+                break;
+            // #6242: an escaped operator (`\;`) is a literal character of the word.
+            if (splitOperators && cmd[i] === '\\' && i + 1 < len && isOperatorChar(cmd[i + 1])) {
+                token += cmd[i] + cmd[i + 1];
+                i += 2;
+                continue;
+            }
             if (cmd[i] === "'") {
                 i++;
                 while (i < len && cmd[i] !== "'")
@@ -63,6 +91,10 @@ function tokenizeShellLike(cmd) {
             tokens.push(token);
     }
     return tokens;
+}
+/** Unquoted shell statement-operator characters: `;`, `|` (also `||`), `&` (also `&&`). */
+function isOperatorChar(ch) {
+    return ch === ';' || ch === '|' || ch === '&';
 }
 /**
  * Count a line's leading whitespace width. Tabs count as one column each

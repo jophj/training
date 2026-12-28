@@ -50,7 +50,9 @@ const GRAPHIFY_REASON = Object.freeze({
 /**
  * Execute graphify CLI as a subprocess with proper env and timeout handling.
  */
-function execGraphify(cwd, args, options = {}) {
+function execGraphify(ctx, args, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'execGraphify');
+    const cwd = ctx.projectRoot;
     const timeout = options.timeout ?? 30000;
     const result = (0, shell_command_projection_cjs_1.execTool)('graphify', args, {
         cwd,
@@ -407,7 +409,8 @@ const SNAPSHOT_FILENAME = '.last-build-snapshot.json';
  * config.json (resolved relative to the project root, `cwd`); falls back to the
  * default `<planningDir>/graphs/graph.json` when unset/blank/non-string.
  */
-function resolveGraphLocation(cwd, planningDir) {
+function resolveGraphLocation(ctx, planningDir) {
+    const cwd = ctx.projectRoot;
     const config = safeReadConfigJson(planningDir);
     const graphify = (config && config['graphify']);
     const configuredValue = graphify && graphify['graph_path'];
@@ -420,11 +423,13 @@ function resolveGraphLocation(cwd, planningDir) {
  * Query the knowledge graph for nodes matching a term, with optional budget cap.
  * Uses seed-then-expand BFS traversal (D-01).
  */
-function graphifyQuery(cwd, term, options = {}) {
+function graphifyQuery(ctx, term, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'graphifyQuery');
+    const cwd = ctx.projectRoot;
     const planningDir = node_path_1.default.join(cwd, '.planning');
-    if (!isCapabilityActive('graphify', cwd))
+    if (!isCapabilityActive('graphify', ctx))
         return disabledResponse();
-    const { graphPath, configured } = resolveGraphLocation(cwd, planningDir);
+    const { graphPath, configured } = resolveGraphLocation(ctx, planningDir);
     if (!node_fs_1.default.existsSync(graphPath)) {
         return { error: configured
                 ? `Configured graph not found at ${graphPath}. Set graphify.graph_path or run ${(0, runtime_slash_cjs_1.runtimeCommand)(cwd, 'graphify build')}.`
@@ -465,9 +470,9 @@ function graphifyStatus(ctx) {
     const cwd = ctx.projectRoot;
     const gitCwd = ctx.worktreeRoot;
     const planningDir = node_path_1.default.join(cwd, '.planning');
-    if (!isCapabilityActive('graphify', cwd))
+    if (!isCapabilityActive('graphify', ctx))
         return disabledResponse();
-    const { graphPath, configured } = resolveGraphLocation(cwd, planningDir);
+    const { graphPath, configured } = resolveGraphLocation(ctx, planningDir);
     if (!node_fs_1.default.existsSync(graphPath)) {
         return { exists: false, graph_path: graphPath, message: configured
                 ? `Configured graph not found at ${graphPath}. Set graphify.graph_path or run ${(0, runtime_slash_cjs_1.runtimeCommand)(cwd, 'graphify build')}.`
@@ -530,11 +535,13 @@ function graphifyStatus(ctx) {
 /**
  * Compute topology-level diff between current graph and last build snapshot (D-07, D-08, D-09).
  */
-function graphifyDiff(cwd) {
+function graphifyDiff(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'graphifyDiff');
+    const cwd = ctx.projectRoot;
     const planningDir = node_path_1.default.join(cwd, '.planning');
-    if (!isCapabilityActive('graphify', cwd))
+    if (!isCapabilityActive('graphify', ctx))
         return disabledResponse();
-    const { graphPath } = resolveGraphLocation(cwd, planningDir);
+    const { graphPath } = resolveGraphLocation(ctx, planningDir);
     const snapshotPath = node_path_1.default.join(node_path_1.default.dirname(graphPath), SNAPSHOT_FILENAME);
     if (!node_fs_1.default.existsSync(snapshotPath)) {
         return { no_baseline: true, message: 'No previous snapshot. Run graphify build first, then build again to generate a diff baseline.' };
@@ -571,9 +578,11 @@ function graphifyDiff(cwd) {
  * Pre-flight checks for graphify build (BUILD-01, BUILD-02, D-09).
  * Does NOT invoke graphify -- returns structured JSON for the builder agent.
  */
-function graphifyBuild(cwd) {
+function graphifyBuild(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'graphifyBuild');
+    const cwd = ctx.projectRoot;
     const planningDir = node_path_1.default.join(cwd, '.planning');
-    if (!isCapabilityActive('graphify', cwd))
+    if (!isCapabilityActive('graphify', ctx))
         return disabledResponse();
     const installed = checkGraphifyInstalled();
     if (!installed.installed)
@@ -605,9 +614,11 @@ function graphifyBuild(cwd) {
  * Reads graph.json from .planning/graphs/ and writes .last-build-snapshot.json
  * using platformWriteSync for crash safety.
  */
-function writeSnapshot(cwd) {
+function writeSnapshot(ctx) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'writeSnapshot');
+    const cwd = ctx.projectRoot;
     const planningDir = node_path_1.default.join(cwd, '.planning');
-    const { graphPath } = resolveGraphLocation(cwd, planningDir);
+    const { graphPath } = resolveGraphLocation(ctx, planningDir);
     const graph = safeReadJson(graphPath);
     if (!graph)
         return { error: 'Cannot write snapshot: graph.json not parseable' };

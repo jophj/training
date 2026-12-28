@@ -23,7 +23,15 @@
  * cycle — can depend on it.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.FRONTMATTER_PARSE_CAP_BYTES = void 0;
 exports.locateFrontmatterFence = locateFrontmatterFence;
+/**
+ * The most UTF-8 bytes of an unterminated or untrusted frontmatter region the readers spend per-prefix retries on. The reader
+ * re-parses a growing prefix when a region fails to parse, which is quadratic in the region's size; a region within this
+ * size keeps the exact result, a larger one is read without the retries. Callers that parse REVIEWS.md text apply the
+ * same bound to what they hand the parser.
+ */
+exports.FRONTMATTER_PARSE_CAP_BYTES = 64 * 1024;
 /** A closing fence is a WHOLE line: three dashes, then only spaces or tabs. */
 const CLOSING_FENCE_LINE = /^---[ \t]*$/;
 /**

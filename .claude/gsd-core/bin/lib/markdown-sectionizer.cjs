@@ -14,8 +14,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.XML_DECISION_TAG_NAMES = void 0;
 exports.matchFenceDelimiter = matchFenceDelimiter;
 exports.stripFencedCode = stripFencedCode;
+exports.fenceFreeLines = fenceFreeLines;
 exports.stripInlineCode = stripInlineCode;
 exports.scanInlineCodeSpans = scanInlineCodeSpans;
+exports.listFenceStart = listFenceStart;
 exports.scanFencedBlocks = scanFencedBlocks;
 exports.extractFencedBlock = extractFencedBlock;
 exports.tokenizeHeadings = tokenizeHeadings;
@@ -86,34 +88,45 @@ function stripFencedCode(content) {
         return { text: '', unterminatedFence: false };
     }
     const lines = content.split('\n');
+    const { kept, fences } = fenceFreeLines(lines);
+    return { text: kept.map((i) => lines[i]).join('\n'), unterminatedFence: fences.some((f) => f.close === null) };
+}
+/**
+ * The indices of the lines `stripFencedCode` keeps, and of the opening and closing lines of each fence
+ * (`close` is `null` for one still open at the end). The offset-mapping caller (#7291) needs both.
+ */
+function fenceFreeLines(lines) {
     const kept = [];
+    const fences = [];
     let openFence = null;
-    for (const rawLine of lines) {
+    for (const [i, rawLine] of lines.entries()) {
         const m = matchFenceDelimiter(rawLine);
         if (m) {
             if (openFence === null) {
                 // CommonMark §4.5: backtick fence info string must not contain a backtick.
                 // If it does, this line is NOT a valid fence opener (treat as ordinary content).
                 if (!m.canOpen) {
-                    kept.push(rawLine);
+                    kept.push(i);
                     continue;
                 }
                 // Opening delimiter — record fence state, drop this line
                 openFence = { char: m.char, len: m.len };
+                fences.push({ open: i, close: null });
             }
             else if (m.closes(openFence)) {
                 // Closing delimiter (same char, sufficient length, no trailing content) — close and drop
                 openFence = null;
+                fences[fences.length - 1].close = i;
             }
             // else: mismatched delimiter inside fence — treat as content, still drop (it's a fence line)
             continue; // all delimiter lines are dropped
         }
         if (openFence === null) {
-            kept.push(rawLine); // non-fence content: keep as-is (preserve original \r if any)
+            kept.push(i); // non-fence content: keep as-is (preserve original \r if any)
         }
         // Lines inside a fence are silently dropped
     }
-    return { text: kept.join('\n'), unterminatedFence: openFence !== null };
+    return { kept, fences };
 }
 // ─── stripInlineCode ──────────────────────────────────────────────────────────
 /**
@@ -220,6 +233,20 @@ function stripInlineCodeLine(line) {
     }
     return out + line.slice(prev);
 }
+/** One list marker and its padding, directly before a fence run. */
+const LIST_MARKER_BEFORE_FENCE_RE = /^ {0,3}(?:[-*+]|\d{1,9}[.)]) {1,4}(?=[`~])/;
+/**
+ * Where a delimiter may start on `line`, with list-marker openers. Outside a block (`markerWidth` null): past one list
+ * marker. Inside one: past up to `markerWidth` spaces, the marker width of its opening line.
+ */
+function listFenceStart(line, markerWidth) {
+    if (markerWidth === null)
+        return LIST_MARKER_BEFORE_FENCE_RE.exec(line)?.[0].length ?? 0;
+    let start = 0;
+    while (start < markerWidth && line[start] === ' ')
+        start++;
+    return start;
+}
 /**
  * Shared low-level fence-scanning engine. Walks `lines` and returns every
  * fenced block found, applying the EXACT SAME CommonMark delimiter rules as
@@ -239,12 +266,22 @@ function stripInlineCodeLine(line) {
  * line-preserving fenced-line skip detection, instead of carrying a third
  * independent copy of the fence state machine (see that module's doc
  * comment).
+ *
+ * `listMarkerOpeners` (default off, #7119) also lets a line outside any open block
+ * open a fence after one list marker (`- `, `1. `). The marker width then counts as
+ * indentation for that block's closing line.
  */
-function scanFencedBlocks(lines) {
+function scanFencedBlocks(lines, { listMarkerOpeners = false } = {}) {
     const blocks = [];
     let open = null;
+    let markerWidth = 0; // of the open block's opening line
     for (let i = 0; i < lines.length; i++) {
-        const m = matchFenceDelimiter(lines[i]);
+        let start = 0;
+        if (open !== null)
+            start = listFenceStart(lines[i], markerWidth);
+        else if (listMarkerOpeners)
+            start = listFenceStart(lines[i], null);
+        const m = matchFenceDelimiter(lines[i].slice(start));
         if (!m)
             continue;
         if (open === null) {
@@ -252,6 +289,7 @@ function scanFencedBlocks(lines) {
             if (!m.canOpen)
                 continue; // not a valid opener — ordinary content
             open = { char: m.char, len: m.len, infoString: m.trailing.trim(), openLineIdx: i };
+            markerWidth = start;
         }
         else if (m.closes(open)) {
             blocks.push({
@@ -814,12 +852,12 @@ function updateHeading(content, match, transform) {
  * Generalises `decisions.cts`'s bespoke `matchAll(/<decisions>([\s\S]*?)<\/decisions>/g)`
  * so tier T1 can drop its own copy (tracked duplication until T1 lands).
  */
-function extractTaggedBlocks(content, tagName, allowAttributes = false) {
+function extractTaggedBlocks(content, tagName, allowAttributes = false, caseSensitive = true) {
     if (typeof content !== 'string' || content.length === 0)
         return [];
     if (typeof tagName !== 'string' || tagName.length === 0)
         return [];
-    const pattern = taggedBlockPattern(tagName, 'g', allowAttributes);
+    const pattern = taggedBlockPattern(tagName, caseSensitive ? 'g' : 'gi', allowAttributes);
     const results = [];
     let match;
     while ((match = pattern.exec(content)) !== null) {

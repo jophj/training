@@ -33,7 +33,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_COMMITS_CEILING = exports.SCOPE_EXCLUSION_PATHSPECS = void 0;
+exports.MAX_COMMITS_CEILING = exports.SCOPE_EXCLUSION_PATHSPECS = exports.MESSAGE_VALUE_MAX = void 0;
+exports.toMessageText = toMessageText;
+exports.unreadCommitsNote = unreadCommitsNote;
 exports.extractTaskCommitRefs = extractTaskCommitRefs;
 exports.qualifiedPlanSubjectPattern = qualifiedPlanSubjectPattern;
 exports.planSubjectPattern = planSubjectPattern;
@@ -48,6 +50,7 @@ const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const pattern_cjs_1 = require("./pattern.cjs");
 const security_cjs_1 = require("./security.cjs");
@@ -55,6 +58,29 @@ const security_cjs_1 = require("./security.cjs");
 const planningWorkspaceMod = require("./planning-workspace.cjs");
 const { readScopedConfigValue } = planningWorkspaceMod;
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
+/** The most code points `toMessageText` returns. */
+exports.MESSAGE_VALUE_MAX = 200;
+/**
+ * A configured `sub_repos` name or a file name as it may stand inside a gate `message` (#7317): every run of control
+ * characters, format characters (bidirectional controls and tags included), line and paragraph separators, variation
+ * selectors and spaces is one space, and the text is cut to `MESSAGE_VALUE_MAX`. The structured fields of a payload
+ * keep the value as it is.
+ */
+function toMessageText(value) {
+    const flat = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]+/gu, ' ');
+    const points = Array.from(flat);
+    return points.length > exports.MESSAGE_VALUE_MAX ? `${points.slice(0, exports.MESSAGE_VALUE_MAX - 1).join('')}\u2026` : flat;
+}
+/**
+ * The sentence a phase-scoped gate adds to a finding made without the phase's commits (#7317): its
+ * verdict stands, but what only a commit could show was not seen. "Could not be determined" covers
+ * both a failed git call and a phase whose history has no start point (`…:no-phase-start-anchor`),
+ * where git did answer.
+ */
+function unreadCommitsNote(reason) {
+    return `The phase's commits could not be determined (${toMessageText(reason)}), so evidence in them was not seen.`;
+}
 // ─── Constants ────────────────────────────────────────────────────────────────
 /** Paths that are never part of a code-review or UI scope (planning artifacts, lockfiles). */
 exports.SCOPE_EXCLUSION_PATHSPECS = Object.freeze([
@@ -294,8 +320,8 @@ function isUsableProjectCode(code) {
  * spelling, which is never WIDER than the pre-#5271 pattern, since a literal id can only match a
  * subject naming that exact id.
  */
-function configuredProjectCode(projectDir) {
-    const { present, value } = readScopedConfigValue(projectDir, ['project_code']);
+function configuredProjectCode(ctx) {
+    const { present, value } = readScopedConfigValue(ctx, ['project_code']);
     if (!present || typeof value !== 'string')
         return null;
     return isUsableProjectCode(value) ? value : null;
@@ -303,7 +329,7 @@ function configuredProjectCode(projectDir) {
 // ─── Git plumbing ─────────────────────────────────────────────────────────────
 class ScopeUnreadable extends Error {
     reason;
-    /** git's exit status when the failure was a plain non-zero exit (not a timeout or a missing git). */
+    /** git's exit status when the failure was a plain non-zero exit (not a timeout, a missing git or a call that did not finish). */
     exitCode;
     constructor(reason, exitCode = null) {
         super(reason);
@@ -340,22 +366,31 @@ const SUB_REPO_GIT_HARDENING = [
  * paths, which the repo-root join then reports as missing (a config, not an option, so every git version accepts it).
  */
 const NO_SHOW_SIGNATURE = '--no-show-signature';
-function makeGit(projectDir, runner, leading = []) {
-    return (args, cwd = projectDir) => {
-        const result = runner([...leading, ...args], { cwd });
-        if (result.timedOut)
-            throw new ScopeUnreadable('git-timeout');
-        if (result.exitCode === 127)
-            throw new ScopeUnreadable('git-unavailable');
-        if (result.exitCode !== 0)
-            throw new ScopeUnreadable(`git-failed:${gitSubcommand(args)}`, result.exitCode);
-        return result.stdout;
-    };
+// `dir` is a directory per call (the project root, or one sub-repo of a `planning.sub_repos` workspace), not a project root.
+function stdoutOrThrow(result, args) {
+    if (result.timedOut)
+        throw new ScopeUnreadable('git-timeout');
+    if (result.exitCode === 127)
+        throw new ScopeUnreadable('git-unavailable');
+    // A spawn error or a signal kill: `execGit` reports exit 1 for it, which is also git's "no". It carries no exit
+    // status here, so no caller can read it as an answer (#7317).
+    if (result.error || result.signal)
+        throw new ScopeUnreadable(`git-failed:${gitSubcommand(args)}:did-not-finish`);
+    if (result.exitCode !== 0)
+        throw new ScopeUnreadable(`git-failed:${gitSubcommand(args)}`, result.exitCode);
+    return result.stdout;
+}
+function makeGit(dir, runner, leading = []) {
+    return (args, cwd = dir) => stdoutOrThrow(runner([...leading, ...args], { cwd }), args);
+}
+/** The top level of the work tree that owns `dir`, asked through the seam's probe (ADR-4908 §6) and judged like every other git answer here. */
+function topLevelOf(dir, runner, leading = []) {
+    return stdoutOrThrow((0, project_context_cjs_1.probeGitTopLevel)(dir, runner, { leading }), ['rev-parse']);
 }
 /**
  * Run a git question whose exit status 1 is a legitimate "no" (`merge-base --is-ancestor`,
  * `rev-parse --verify --quiet`). Exit 1 returns `null`; every other failure — a timeout, a missing
- * git, a bad object (exit 128) — still rethrows, so a hung or broken git is `unresolvable`, never a
+ * git, a call that did not finish, a bad object (exit 128) — still rethrows, so a hung or broken git is `unresolvable`, never a
  * silent "no".
  */
 function gitOrNo(git, args, cwd) {
@@ -396,23 +431,25 @@ function isAncestor(git, sha, of) {
  * date, so a history merged from worktree branches is judged by what it descends from. `null` means
  * git could not answer (missing, hung, a bad object): the caller must not read that as "no".
  */
-function commitIsAncestor(projectDir, sha, of, execGit) {
+function commitIsAncestor(ctx, sha, of, execGit) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'commitIsAncestor');
+    const projectDir = ctx.projectRoot;
     if (!isSafeRefArgument(sha) || !isSafeRefArgument(of))
         return null;
     const runner = execGit ?? shell_command_projection_cjs_1.execGit;
     try {
-        const names = readSubRepoNames(projectDir);
+        const names = readSubRepoNames(ctx);
         if (names.length === 0)
-            return isAncestor(makeGit(projectDir, runner), sha, of);
+            return isAncestor(makeGit(ctx.projectRoot, runner), sha, of);
         // #5867: the commits of a `planning.sub_repos` workspace live in the sub-repos (and the
         // workspace root, when it is a repo itself). A repo that does not hold the commit cannot answer
         // (exit 128 -> unanswered). The first repo that holds both commits is authoritative (a clone's
         // answer is the same).
         let rootGit = null;
         try {
-            const rootTop = makeGit(projectDir, runner, SUB_REPO_GIT_HARDENING)(['rev-parse', '--show-toplevel']);
+            const rootTop = topLevelOf(ctx.projectRoot, runner, SUB_REPO_GIT_HARDENING);
             if (realDir(rootTop) === realDir(projectDir))
-                rootGit = makeGit(projectDir, runner, SUB_REPO_GIT_HARDENING);
+                rootGit = makeGit(ctx.projectRoot, runner, SUB_REPO_GIT_HARDENING);
         }
         catch (error) {
             if (!(error instanceof ScopeUnreadable && error.exitCode === 128))
@@ -420,7 +457,7 @@ function commitIsAncestor(projectDir, sha, of, execGit) {
         }
         const gits = [
             ...(rootGit === null ? [] : [rootGit]),
-            ...names.map((name) => makeGit(containedSubRepoDir(projectDir, name), runner, SUB_REPO_GIT_HARDENING)),
+            ...names.map((name) => makeGit(containedSubRepoDir(ctx, name), runner, SUB_REPO_GIT_HARDENING)),
         ];
         for (const git of gits) {
             try {
@@ -456,9 +493,9 @@ function emptyScope(unit) {
  * spawns git). A blank string is dropped like `detectSubRepos` drops it; any other non-string is
  * `unresolvable`, never silently skipped, because a skipped repo narrows the scope.
  */
-function readSubRepoNames(projectDir) {
-    const nested = readScopedConfigValue(projectDir, ['planning', 'sub_repos']);
-    const raw = nested.present ? nested.value : readScopedConfigValue(projectDir, ['sub_repos']).value;
+function readSubRepoNames(ctx) {
+    const nested = readScopedConfigValue(ctx, ['planning', 'sub_repos']);
+    const raw = nested.present ? nested.value : readScopedConfigValue(ctx, ['sub_repos']).value;
     if (!Array.isArray(raw))
         return [];
     // Each repo costs several bounded git spawns; refuse rather than amplify.
@@ -479,7 +516,8 @@ function readSubRepoNames(projectDir) {
     return names;
 }
 /** A sub-repo's directory, which must stay inside the project (realpath containment, symlinks included). */
-function containedSubRepoDir(projectDir, name) {
+function containedSubRepoDir(ctx, name) {
+    const projectDir = ctx.projectRoot;
     const contained = (0, security_cjs_1.tryWithinRoot)(name, projectDir, security_cjs_1.PathAcceptance.RelativeOnly);
     if (contained === null)
         throw new ScopeUnreadable(`sub-repo-escapes-root:${name}`);
@@ -494,33 +532,88 @@ function realDir(dir) {
         throw new ScopeUnreadable('sub-repo-realpath-failed');
     }
 }
+/** Git's "no" for a question it answers with exit 0 or fails with 1 or 128. A timeout or a call that did not finish rethrows. */
+function gitRefuses(error) {
+    return error instanceof ScopeUnreadable && (error.exitCode === 1 || error.exitCode === 128);
+}
+/** Whether `.git` at a root without a work tree is a bare repository (the `.bare` plus worktrees layout). */
+function isBareRepository(git) {
+    try {
+        return git(['rev-parse', '--is-bare-repository']) === 'true';
+    }
+    catch (error) {
+        if (gitRefuses(error))
+            return false;
+        throw error;
+    }
+}
+/**
+ * Whether HEAD names a branch that does not exist yet. `rev-parse --verify HEAD^{commit}` also exits 1 for a detached
+ * HEAD or a branch whose ref file is garbage or whose object is missing: those repositories have history (#7317).
+ */
+function headIsUnborn(git, dir) {
+    let branch;
+    try {
+        branch = git(['symbolic-ref', '--quiet', 'HEAD']);
+    }
+    catch (error) {
+        if (gitRefuses(error))
+            return false; // detached (1), or a ref git cannot read (128)
+        throw error;
+    }
+    if (!isSafeRefArgument(branch) || gitOrNo(git, ['rev-parse', '--verify', '--quiet', branch]) !== null)
+        return false;
+    // A directory there is no ref either: `feature` while `feature/x` exists, or an empty leftover.
+    const entry = (0, gate_evidence_cjs_1.lstatEvidence)(node_path_1.default.resolve(dir, git(['rev-parse', '--git-path', branch])));
+    return entry.kind === 'none' || (entry.kind === 'found' && entry.value.isDirectory());
+}
+/** False when the repo lacks `ref` and so holds nothing to scope; a HEAD that is broken rather than unborn throws. */
+function holdsRef(git, dir, ref) {
+    if (gitOrNo(git, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) !== null)
+        return true;
+    if (ref === 'HEAD' && !headIsUnborn(git, dir))
+        throw new ScopeUnreadable('broken-head');
+    return false;
+}
 /**
  * Every repo a `planning.sub_repos` workspace's history lives in: the workspace root when it is
  * itself a repo (its own toplevel), then each configured sub-repo. A configured sub-repo that
  * cannot be read, or is not the root of its own repo (git would otherwise answer from a parent),
  * makes the whole scope `unresolvable` and names the repo.
  */
-function openSources(projectDir, names, runner, ref) {
+function openSources(ctx, names, runner, ref) {
+    const projectDir = ctx.projectRoot;
     const sources = [];
     const seen = new Set();
-    const rootGit = makeGit(projectDir, runner, SUB_REPO_GIT_HARDENING);
+    const rootGit = makeGit(ctx.projectRoot, runner, SUB_REPO_GIT_HARDENING);
+    let rootTop = null;
     try {
-        const top = rootGit(['rev-parse', '--show-toplevel']);
-        if (realDir(top) === realDir(projectDir)) {
-            seen.add(realDir(projectDir));
-            rootGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-            sources.push({ prefix: '', git: rootGit, repoRoot: top });
-        }
+        rootTop = topLevelOf(ctx.projectRoot, runner, SUB_REPO_GIT_HARDENING);
     }
     catch (error) {
-        // Not a repo (128) or no such commit yet (1): the workspace root contributes nothing. A timeout
-        // or a missing git still rethrows.
-        if (!(error instanceof ScopeUnreadable && (error.exitCode === 128 || error.exitCode === 1)))
+        // Exit 128 with no `.git` entry: the root is not a repo and contributes nothing, as does a bare one, which has
+        // no work tree. Otherwise git refuses the repository (dubious ownership) or its `.git` is broken (#7317).
+        if (!(error instanceof ScopeUnreadable && error.exitCode === 128))
             throw error;
+        if ((0, gate_evidence_cjs_1.lstatEvidence)(node_path_1.default.join(projectDir, '.git')).kind !== 'none' && !isBareRepository(rootGit)) {
+            throw new ScopeUnreadable(`workspace-root-unreadable:${error.reason}`, error.exitCode);
+        }
+    }
+    if (rootTop !== null && realDir(rootTop) === realDir(projectDir)) {
+        seen.add(realDir(projectDir));
+        try {
+            if (holdsRef(rootGit, projectDir, ref))
+                sources.push({ prefix: '', git: rootGit, repoRoot: rootTop });
+        }
+        catch (error) {
+            if (error instanceof ScopeUnreadable && error.reason === 'broken-head')
+                throw new ScopeUnreadable(`workspace-root-unreadable:${error.reason}`);
+            throw error;
+        }
     }
     const rootCovers = seen.has(realDir(projectDir));
     for (const name of names) {
-        const dir = containedSubRepoDir(projectDir, name);
+        const dir = containedSubRepoDir(ctx, name);
         const stat = (0, gate_evidence_cjs_1.statEvidence)(dir);
         if (stat.kind === 'unreadable')
             throw new ScopeUnreadable(`sub-repo-unreadable:${name}:${stat.reason}`);
@@ -529,7 +622,7 @@ function openSources(projectDir, names, runner, ref) {
         const git = makeGit(dir, runner, SUB_REPO_GIT_HARDENING);
         let top;
         try {
-            top = git(['rev-parse', '--show-toplevel']);
+            top = topLevelOf(dir, runner, SUB_REPO_GIT_HARDENING);
         }
         catch (error) {
             if (error instanceof ScopeUnreadable)
@@ -546,14 +639,12 @@ function openSources(projectDir, names, runner, ref) {
         if (seen.has(realDir(dir)))
             continue;
         seen.add(realDir(dir));
+        // An empty repo, or a ref only another repo has, holds nothing to scope.
         try {
-            git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+            if (!holdsRef(git, dir, ref))
+                continue;
         }
         catch (error) {
-            // No such commit in this repo (an empty repo, or a ref only another repo has): it holds nothing
-            // to scope. A timeout or a missing git still rethrows.
-            if (error instanceof ScopeUnreadable && error.exitCode === 1)
-                continue;
             if (error instanceof ScopeUnreadable)
                 throw new ScopeUnreadable(`sub-repo-unreadable:${name}:${error.reason}`, error.exitCode);
             throw error;
@@ -607,15 +698,15 @@ function optionsForSource(options, source, split) {
 function withSourcePrefix(commit, prefix) {
     return commit.files === undefined ? commit : { ...commit, files: commit.files.map((f) => withPrefix(prefix, f)) };
 }
-function resolveAcrossSources(projectDir, unit, options, sources, ref) {
+function resolveAcrossSources(ctx, unit, options, sources, ref) {
     if (unit.kind === 'phase')
-        return resolvePhaseAcrossSources(projectDir, unit, options, sources, ref);
+        return resolvePhaseAcrossSources(ctx, unit, options, sources, ref);
     const scope = emptyScope(unit);
     const max = clampMaxCommits(options.maxCommits);
     const split = splitSince(options, sources);
     const found = sources.map((source) => {
         const opts = optionsForSource(options, source, split);
-        const lookup = lookupSubjectCommits(projectDir, unit, emptyScope(unit), source.git, ref, opts);
+        const lookup = lookupSubjectCommits(ctx, unit, emptyScope(unit), source.git, ref, opts);
         const times = commitTimes(source.git, lookup.commits.map((c) => c.sha));
         if (split.time !== null && !split.holders.has(source)) {
             const boundary = split.time;
@@ -690,8 +781,8 @@ function resolveAcrossSources(projectDir, unit, options, sources, ref) {
     }
     return scope;
 }
-function resolvePhaseAcrossSources(projectDir, unit, options, sources, ref) {
-    const gathered = gatherPhase(projectDir, unit);
+function resolvePhaseAcrossSources(ctx, unit, options, sources, ref) {
+    const gathered = gatherPhase(ctx, unit);
     const primary = sources[0];
     if (primary === undefined)
         throw new ScopeUnreadable('no-sources');
@@ -729,7 +820,7 @@ function resolvePhaseAcrossSources(projectDir, unit, options, sources, ref) {
         const part = emptyScope(unit);
         const subset = { ...gathered, refs: assigned.get(source) ?? (active.length === 0 ? gathered.refs : []) };
         const notAfter = split.time !== null && !split.holders.has(source) ? split.time : undefined;
-        resolvePhase(projectDir, unit, part, source.git, ref, optionsForSource(options, source, split), source.repoRoot, subset, source.prefix === '', true, notAfter);
+        resolvePhase(ctx, unit, part, source.git, ref, optionsForSource(options, source, split), source.repoRoot, subset, source.prefix === '', true, notAfter);
         return { source, part };
     });
     const merged = emptyScope(unit);
@@ -769,10 +860,11 @@ function resolvePhaseAcrossSources(projectDir, unit, options, sources, ref) {
     merged.unparsedSummaries = uniqueSorted(pick.flatMap(({ part }) => part.unparsedSummaries));
     return merged;
 }
-function resolveEvaluationScope(projectDir, unit, options = {}) {
+function resolveEvaluationScope(ctx, unit, options = {}) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveEvaluationScope');
     const scope = emptyScope(unit);
     const runner = options.execGit ?? shell_command_projection_cjs_1.execGit;
-    const git = makeGit(projectDir, runner);
+    const git = makeGit(ctx.projectRoot, runner);
     const ref = options.ref ?? 'HEAD';
     try {
         if (!isSafeRefArgument(ref))
@@ -783,15 +875,15 @@ function resolveEvaluationScope(projectDir, unit, options = {}) {
         if (options.allBranches === true && unit.kind === 'phase')
             throw new ScopeUnreadable('all-branches-needs-plan-or-quick');
         // #5867: a `planning.sub_repos` workspace keeps its history in the sub-repos, not at the root.
-        const subRepoNames = readSubRepoNames(projectDir);
+        const subRepoNames = readSubRepoNames(ctx);
         if (subRepoNames.length > 0)
-            return resolveAcrossSources(projectDir, unit, options, openSources(projectDir, subRepoNames, runner, ref), ref);
+            return resolveAcrossSources(ctx, unit, options, openSources(ctx, subRepoNames, runner, ref), ref);
         git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
-        const repoRoot = git(['rev-parse', '--show-toplevel']);
+        const repoRoot = topLevelOf(ctx.projectRoot, runner);
         if (unit.kind === 'phase')
-            resolvePhase(projectDir, unit, scope, git, ref, options, repoRoot);
+            resolvePhase(ctx, unit, scope, git, ref, options, repoRoot);
         else
-            resolveBySubject(projectDir, unit, scope, git, ref, options, repoRoot);
+            resolveBySubject(ctx, unit, scope, git, ref, options, repoRoot);
         return scope;
     }
     catch (error) {
@@ -822,8 +914,8 @@ const remergeSupportCache = new WeakMap();
 /**
  * Whether this git can report a merge's own changes (`--remerge-diff`, git >= 2.36). Detected from
  * `git --version`, never from error output: an unknown option exits 128 or 129 depending on where
- * it is parsed. An unparseable version reads as unsupported, the safe side. A timeout still
- * rethrows (unresolvable); any other probe failure reads as unsupported.
+ * it is parsed. An unparseable version reads as unsupported, the safe side. A probe that
+ * timed out or did not finish rethrows (unresolvable); any other probe failure reads as unsupported.
  */
 function supportsRemergeDiff(git) {
     const cached = remergeSupportCache.get(git);
@@ -834,7 +926,7 @@ function supportsRemergeDiff(git) {
         supported = remergeDiffSupported(git(['--version']));
     }
     catch (error) {
-        if (error instanceof ScopeUnreadable && error.reason === 'git-timeout')
+        if (error instanceof ScopeUnreadable && (error.reason === 'git-timeout' || error.reason.endsWith(':did-not-finish')))
             throw error;
     }
     remergeSupportCache.set(git, supported);
@@ -1025,10 +1117,10 @@ function phaseRangeBase(git, phaseDir, ref) {
         return null;
     return gitOrNo(git, ['rev-parse', '--verify', '--quiet', `${first}^`]) ?? EMPTY_TREE;
 }
-function gatherPhase(projectDir, unit) {
+function gatherPhase(ctx, unit) {
     let phaseDir = unit.phaseDir ?? '';
     if (unit.phaseDir === undefined) {
-        const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(projectDir, unit.phase);
+        const located = (0, gate_phase_context_cjs_1.resolvePhaseDir)(ctx, unit.phase);
         if (located.kind === 'unreadable')
             throw new ScopeUnreadable(`phase-dir-lookup-failed:${located.reason}`);
         if (located.kind === 'found')
@@ -1067,8 +1159,8 @@ function gatherPhase(projectDir, unit) {
  * a repo whose own ids add nothing returns an empty `none` scope instead of degrading (`partial`),
  * because another repo may have the phase's files.
  */
-function resolvePhase(projectDir, unit, scope, git, ref, options, repoRoot, gathered, anchored = true, partial = false, notAfter) {
-    const { phaseDir, refs, summaryCount, unparsed } = gathered ?? gatherPhase(projectDir, unit);
+function resolvePhase(ctx, unit, scope, git, ref, options, repoRoot, gathered, anchored = true, partial = false, notAfter) {
+    const { phaseDir, refs, summaryCount, unparsed } = gathered ?? gatherPhase(ctx, unit);
     scope.unparsedSummaries = [...unparsed].sort();
     // Resolve each listed id to a full sha reachable from the ref (and, for wave scoping, newer than `since`).
     const shas = [];
@@ -1158,7 +1250,7 @@ function resolvePhase(projectDir, unit, scope, git, ref, options, repoRoot, gath
     finalizeFiles(scope, repoRoot, rangeFiles(git, scope.rangeBase, ref));
 }
 /** The plan/quick unit's matching commits (newest first, subject-anchored, `since` applied). */
-function lookupSubjectCommits(projectDir, unit, scope, git, ref, options) {
+function lookupSubjectCommits(ctx, unit, scope, git, ref, options) {
     const withBody = options.includeBody === true;
     // Refuse rather than truncate: a silently dropped positive pathspec narrows the match.
     const pathspecs = options.pathspecs ?? [];
@@ -1182,7 +1274,7 @@ function lookupSubjectCommits(projectDir, unit, scope, git, ref, options) {
     const grepArgs = [];
     let anchored = null;
     if (unit.kind === 'plan') {
-        const pattern = planSubjectPattern(unit.planId, configuredProjectCode(projectDir));
+        const pattern = planSubjectPattern(unit.planId, configuredProjectCode(ctx));
         if (pattern === null)
             throw new ScopeUnreadable('invalid-plan-id');
         grepArgs.push('--extended-regexp', `--grep=${pattern}`);
@@ -1251,35 +1343,25 @@ function finishSubjectScope(scope, git, commits, parentsOf, options, repoRoot) {
     else if (scope.changedFiles.length === 0)
         scope.reason = mergeCount === result.length ? 'merge-only' : 'empty-after-exclusions';
 }
-function resolveBySubject(projectDir, unit, scope, git, ref, options, repoRoot) {
-    const { commits, parentsOf } = lookupSubjectCommits(projectDir, unit, scope, git, ref, options);
+function resolveBySubject(ctx, unit, scope, git, ref, options, repoRoot) {
+    const { commits, parentsOf } = lookupSubjectCommits(ctx, unit, scope, git, ref, options);
     finishSubjectScope(scope, git, commits, parentsOf, options, repoRoot);
 }
 // ─── The `check evaluation-scope` verb ────────────────────────────────────────
-const VALUE_FLAGS = new Set(['--phase', '--phase-dir', '--plan', '--quick', '--since', '--ref', '--pathspec', '--committed-since', '--max-commits']);
-const BOOLEAN_FLAGS = new Set(['--milestone-bound', '--include-body', '--include-files', '--commits-only', '--all-branches']);
 function parseScopeArgs(args) {
-    const values = new Map();
-    const flags = new Set();
-    for (let i = 0; i < args.length; i += 1) {
-        const arg = args[i] ?? '';
-        if (BOOLEAN_FLAGS.has(arg)) {
-            flags.add(arg);
-            continue;
-        }
-        if (!VALUE_FLAGS.has(arg))
-            return `unknown argument: ${arg}`;
-        const value = args[i + 1];
-        if (value === undefined)
-            return `${arg} requires a value`;
-        i += 1;
-        values.set(arg, [...(values.get(arg) ?? []), value]);
-    }
-    const one = (flag) => values.get(flag)?.[0];
-    const phase = one('--phase');
-    const phaseDir = one('--phase-dir');
-    const plan = one('--plan');
-    const quick = one('--quick');
+    const read = (0, gate_args_cjs_1.readGateArgs)('evaluation-scope', args);
+    if ('failure' in read)
+        return read.failure.message;
+    const { flags } = read;
+    // The first value of a repeated flag wins; --pathspec is the one that collects them all.
+    const one = (name) => {
+        const value = flags[name];
+        return typeof value === 'string' ? value : undefined;
+    };
+    const phase = one('phase');
+    const phaseDir = one('phase-dir');
+    const plan = one('plan');
+    const quick = one('quick');
     const given = [phase, phaseDir, plan, quick].filter((v) => v !== undefined).length;
     if (given !== 1)
         return 'exactly one of --phase <phase>, --phase-dir <dir>, --plan <phase>-<plan> or --quick <id> is required';
@@ -1293,37 +1375,37 @@ function parseScopeArgs(args) {
     else
         unit = { kind: 'phase', phase: phase ?? '' };
     const options = {};
-    const ref = one('--ref');
-    const since = one('--since');
-    const pathspecs = values.get('--pathspec');
+    const ref = one('ref');
+    const since = one('since');
+    const pathspecs = flags['pathspec'];
     if (ref !== undefined)
         options.ref = ref;
     if (since !== undefined)
         options.since = since;
-    if (pathspecs !== undefined)
+    if (pathspecs.length > 0)
         options.pathspecs = pathspecs;
-    const committedSince = one('--committed-since');
+    const committedSince = one('committed-since');
     if (committedSince !== undefined)
         options.committedSince = committedSince;
-    const maxCommits = one('--max-commits');
+    const maxCommits = one('max-commits');
     if (maxCommits !== undefined) {
         if (!/^[1-9][0-9]{0,3}$/.test(maxCommits) || Number(maxCommits) > exports.MAX_COMMITS_CEILING) {
             return `--max-commits must be an integer from 1 to ${exports.MAX_COMMITS_CEILING}, got: ${maxCommits}`;
         }
         options.maxCommits = Number(maxCommits);
     }
-    if (flags.has('--milestone-bound'))
+    if (flags['milestone-bound'] === true)
         options.milestoneBound = true;
-    if (flags.has('--include-body'))
+    if (flags['include-body'] === true)
         options.includeBody = true;
-    if (flags.has('--include-files'))
+    if (flags['include-files'] === true)
         options.includeFiles = true;
-    if (flags.has('--commits-only'))
+    if (flags['commits-only'] === true)
         options.commitsOnly = true;
-    if (flags.has('--all-branches')) {
+    if (flags['all-branches'] === true) {
         if (unit.kind === 'phase')
             return '--all-branches applies to --plan and --quick units only';
-        if (flags.has('--milestone-bound'))
+        if (flags['milestone-bound'] === true)
             return '--all-branches and --milestone-bound cannot be combined: the milestone range is a range of one ref';
         options.allBranches = true;
     }
@@ -1331,6 +1413,8 @@ function parseScopeArgs(args) {
 }
 /** `check evaluation-scope` — argv after the verb. A resolver, not a policy: it never blocks. */
 function evaluateEvaluationScope(input) {
+    (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateEvaluationScope');
+    const ctx = input.ctx;
     const parsed = parseScopeArgs(input.args);
     if (typeof parsed === 'string') {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.USAGE, `check evaluation-scope: ${parsed}`);
@@ -1339,12 +1423,12 @@ function evaluateEvaluationScope(input) {
     let unit = parsed.unit;
     if (unit.kind === 'phase' && unit.phaseDir !== undefined) {
         // `--phase-dir` is caller-supplied: it must stay inside the project (realpath containment).
-        const contained = (0, gate_phase_context_cjs_1.resolveContainedPath)(unit.phaseDir, input.projectDir);
+        const contained = (0, gate_phase_context_cjs_1.resolveContainedPath)(unit.phaseDir, ctx);
         if ((0, gate_verdict_cjs_1.isGateUsageFailure)(contained))
             return contained;
         unit = { kind: 'phase', phase: '', phaseDir: contained };
     }
-    const scope = resolveEvaluationScope(input.projectDir, unit, options);
+    const scope = resolveEvaluationScope(ctx, unit, options);
     // An unresolvable scope is "could not look" (a missing git, a timeout): outcome `unreadable`, exit
     // UNAVAILABLE, never a pass-shaped exit 0 (#5170). The payload is unchanged.
     if (scope.status === 'unresolvable')

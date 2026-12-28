@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 const PROVIDER_WATERFALL = {
     docs: ['context7', 'ref', 'jina', 'websearch'],
-    web: ['exa', 'tavily', 'perplexity', 'brave', 'serply', 'websearch'],
+    web: ['exa', 'tavily', 'perplexity', 'brave', 'serply', 'keenable', 'webrouter', 'websearch'],
     scrape: ['firecrawl', 'jina'],
 };
 function authorityOf(provider) {
@@ -30,6 +30,8 @@ function authorityOf(provider) {
         case 'perplexity':
         case 'brave':
         case 'serply':
+        case 'keenable':
+        case 'webrouter':
         case 'websearch':
             return 'web';
         default:
@@ -87,6 +89,8 @@ function providerAvailability(config) {
         ref: Boolean(cfg.ref_search),
         perplexity: Boolean(cfg.perplexity),
         serply: Boolean(cfg.serply_search),
+        keenable: Boolean(cfg.keenable_search),
+        webrouter: Boolean(cfg.webrouter_search),
     };
 }
 // ---------------------------------------------------------------------------
@@ -104,7 +108,7 @@ function getDefaultStore() {
 // Cycle 1–3, 5, 7: planResearch
 // ---------------------------------------------------------------------------
 function planResearch(options) {
-    const { questions, ecosystem = '', cwd, config, clock = Date, homeDir, store = getDefaultStore(), } = options;
+    const { questions, ecosystem = '', ctx, config, clock = Date, homeDir, store = getDefaultStore(), } = options;
     const availability = providerAvailability(config);
     const items = questions.flatMap((q) => {
         const { text, kind, library, version } = q;
@@ -114,7 +118,7 @@ function planResearch(options) {
             return [];
         }
         const key = store.researchKey({ ecosystem, library, version, query: text, kind });
-        const res = store.getResearch(cwd, key, { clock, homeDir, kind });
+        const res = store.getResearch(ctx, key, { clock, homeDir, kind });
         // Fresh cache hit — no fetch needed
         if (res.hit && !res.stale) {
             return { question: text, key, cache: { hit: true, stale: false } };

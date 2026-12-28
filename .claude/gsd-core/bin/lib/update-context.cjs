@@ -113,8 +113,6 @@ function envRuntimeDirs({ env, home }) {
         out.push(['kilo', node_path_1.default.join(ex(env['XDG_CONFIG_HOME']), 'kilo')]);
     if (env['OPENCODE_CONFIG_DIR'])
         out.push(['opencode', ex(env['OPENCODE_CONFIG_DIR'])]);
-    else if (env['OPENCODE_CONFIG'])
-        out.push(['opencode', node_path_1.default.dirname(ex(env['OPENCODE_CONFIG']))]);
     else if (env['XDG_CONFIG_HOME'])
         out.push(['opencode', node_path_1.default.join(ex(env['XDG_CONFIG_HOME']), 'opencode')]);
     if (env['CODEX_HOME'])
@@ -133,14 +131,21 @@ function preferFirst(entries, preferred) {
 // so both compare against the global dir the resolution would actually select —
 // an env-directed candidate, not necessarily the $HOME-relative pathname.
 function resolveGlobalCandidate(fs, env, home, preferred) {
-    for (const [rt, absdir] of preferFirst(envRuntimeDirs({ env, home }), preferred)) {
+    const envDirs = envRuntimeDirs({ env, home });
+    const homeDirs = exports.RUNTIME_DIRS.map(([rt, reldir]) => [rt, node_path_1.default.resolve(home, reldir)]);
+    // #7019: installs made before this sit beside the OPENCODE_CONFIG file, which is not
+    // OpenCode's home, so that folder is probed only after ~/.config/opencode.
+    if (!env['OPENCODE_CONFIG_DIR'] && env['OPENCODE_CONFIG']) {
+        const old = ['opencode', node_path_1.default.dirname(expandHome(env['OPENCODE_CONFIG'], home))];
+        // Preferred OpenCode keeps both folders ahead of other runtimes' homes.
+        if (preferred === 'opencode')
+            envDirs.push(['opencode', node_path_1.default.resolve(home, '.config/opencode')], old);
+        else
+            homeDirs.splice(homeDirs.findIndex(([rt]) => rt === 'opencode') + 1, 0, old);
+    }
+    for (const [rt, absdir] of [...preferFirst(envDirs, preferred), ...preferFirst(homeDirs, preferred)]) {
         if (hasInstall(fs, absdir))
             return { runtime: rt, dir: node_path_1.default.resolve(absdir) };
-    }
-    for (const [rt, reldir] of preferFirst(exports.RUNTIME_DIRS, preferred)) {
-        const cand = node_path_1.default.resolve(home, reldir);
-        if (hasInstall(fs, cand))
-            return { runtime: rt, dir: cand };
     }
     return { runtime: '', dir: '' };
 }

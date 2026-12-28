@@ -36,6 +36,7 @@ const { toPosixPath } = coreUtils;
 const security_cjs_1 = require("./security.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
 const frontmatter_fence_cjs_1 = require("./frontmatter-fence.cjs");
+const markdown_sectionizer_cjs_1 = require("./markdown-sectionizer.cjs");
 // ─── Frozen typed-IR surface ────────────────────────────────────────────────
 const MODE = Object.freeze({
     COVERAGE: 'coverage',
@@ -372,7 +373,7 @@ function entryView(entry) {
         view.rationale = (0, security_cjs_1.sanitizeForDisplay)(entry.rationale);
     return view;
 }
-function legacyResult(summaryFile, errors) {
+function legacyResult(summaryFile, errors, missingBlock = false) {
     return {
         mode: MODE.LEGACY,
         summary_file: summaryFile,
@@ -381,13 +382,27 @@ function legacyResult(summaryFile, errors) {
         auto_passed: [],
         present: [],
         errors,
+        missing_block: missingBlock,
     };
+}
+/**
+ * #6658: true when `## Accomplishments` lists at least one item. Fenced code and HTML comments
+ * are ignored (an unclosed comment hides the rest); quoted, 4-space and empty items do not count.
+ */
+function listsAccomplishments(content) {
+    const fence = (0, frontmatter_fence_cjs_1.locateFrontmatterFence)(content);
+    const body = (fence !== null && fence.closed ? content.slice(fence.closingFenceEnd) : content).replace(/^\uFEFF/, '');
+    // Each chunk after a `<!--` shows only what follows its first `-->`; one linear pass.
+    const [head, ...chunks] = (0, markdown_sectionizer_cjs_1.stripFencedCode)(body).text.split('<!--');
+    const visible = head + chunks.map((c) => (c.includes('-->') ? c.slice(c.indexOf('-->') + 3) : '')).join('');
+    const section = (0, markdown_sectionizer_cjs_1.collectSection)(visible, (h) => h.level === 2 && h.text.toLowerCase() === 'accomplishments');
+    return (section?.body.split('\n') ?? []).some((line) => /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+\S/.test(line) && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}\s*$/.test(line));
 }
 /** Pure classification core — no I/O. Testable in isolation. */
 function classifyContent(content, summaryFile) {
     const { found, entries, malformed } = parseCoverage(content);
     if (!found)
-        return legacyResult(summaryFile, []);
+        return legacyResult(summaryFile, [], listsAccomplishments(content));
     if (malformed) {
         // A coverage block is present but unparseable. Fail-safe: fall back to the
         // prose `## Accomplishments` path (the human still gets UAT) and surface the
@@ -422,10 +437,13 @@ function classifyContent(content, summaryFile) {
         auto_passed: autoPassed,
         present,
         errors: allErrors,
+        missing_block: false,
     };
 }
 // ─── CLI command ────────────────────────────────────────────────────────────
-function cmdClassify(cwd, options = {}, raw) {
+function cmdClassify(ctx, options = {}, raw) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdClassify');
+    const cwd = ctx.projectRoot;
     const filePath = options.summary || options.file;
     if (!filePath) {
         error('SUMMARY file required: use uat classify-coverage --summary <path>');

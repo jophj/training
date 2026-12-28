@@ -25,6 +25,7 @@ const capabilityStateMod = require("./capability-state.cjs");
 const { isCapabilityActive } = capabilityStateMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { formatDiagnosticToken } = ioMod;
 // ─── Constants ───────────────────────────────────────────────────────────────
 const INTEL_DIR = '.planning/intel';
@@ -68,7 +69,7 @@ function ensureIntelDir(planningDir) {
  * were ever passed here, the dirname would be wrong — but no caller does that.
  */
 function isIntelCapabilityActive(planningDir) {
-    return isCapabilityActive('intel', node_path_1.default.dirname(planningDir));
+    return isCapabilityActive('intel', (0, project_context_cjs_1.resolveProjectContext)(node_path_1.default.dirname(planningDir), { explicit: node_path_1.default.dirname(planningDir) }));
 }
 /**
  * Return the standard disabled response object.

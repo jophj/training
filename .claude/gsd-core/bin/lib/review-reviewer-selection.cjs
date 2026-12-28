@@ -123,6 +123,7 @@ function laneSlugForAlias(name, lanes) {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const roster = lanes ?? require('./review-lane-descriptor.cjs').REVIEWER_LANES;
         // `l.slug !== name`: an undetected canonical slug (`--codex` flag) is not an alias.
+        // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: a lane's declared flag, not argv
         return roster.find((l) => l.slug !== name && l.flags.includes(`--${name}`))?.slug;
     }
     catch {

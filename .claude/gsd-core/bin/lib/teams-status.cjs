@@ -33,6 +33,7 @@ const ioMod = require("./io.cjs");
 const { output: coreOutput } = ioMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const cliExitModule = require("./cli-exit.cjs");
+const project_context_cjs_1 = require("./project-context.cjs");
 const { ExitError } = cliExitModule;
 // ─── Pure core ────────────────────────────────────────────────────────────────
 /**
@@ -60,7 +61,9 @@ function resolveTeamsStatus(opts) {
  * @param opts      Command options
  * @param opts.active  When true: print nothing, exit 0 if active, exit 1 otherwise
  */
-function cmdTeamsStatus(cwd, opts) {
+function cmdTeamsStatus(ctx, opts) {
+    (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdTeamsStatus');
+    const cwd = ctx.projectRoot;
     // Resolve runtime via the canonical precedence:
     //   GSD_RUNTIME → config.runtime → 'claude'
     // Reuses resolveRuntime from runtime-slash.cjs — no reimplementation.
