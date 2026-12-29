@@ -6,12 +6,12 @@ import { SectionCard } from '../components/SectionCard';
 import { SettingsRow } from '../components/SettingsRow';
 import { settingsCopy } from '../copy/settings';
 import { FAILED, LOADING, useLiveData } from '../data/liveData';
+import { useLeave } from '../hooks/useTrackedHashLocation';
 import { BackupSection } from '../settings/BackupSection';
 import { BodyweightSection } from '../settings/BodyweightSection';
 import { DataSection } from '../settings/DataSection';
 import { SessionSettingsSection } from '../settings/SessionSettingsSection';
 import { StatsSettingsSection } from '../settings/StatsSettingsSection';
-import { useLeave } from '../hooks/useTrackedHashLocation';
 import { type SettingsData, settingsQuery } from '../settings/settingsData';
 import { insetTop } from '../theme/insets';
 
