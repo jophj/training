@@ -1,14 +1,13 @@
 import { Badge, Flex, Heading, HStack, Stack, Text } from '@chakra-ui/react';
-import type { ReactNode } from 'react';
 import { formatEyebrowDate } from '../../domain/time';
 import { shellCopy } from '../copy/shell';
+import { SettingsLink } from './SettingsLink';
 
 export interface ScreenHeaderProps {
   title: string;
-  right?: ReactNode;
 }
 
-export function ScreenHeader({ title, right }: ScreenHeaderProps) {
+export function ScreenHeader({ title }: ScreenHeaderProps) {
   const eyebrow = (
     <Text fontSize="13px" color="fg.muted" textTransform="uppercase" letterSpacing="0.08em">
       {formatEyebrowDate(Date.now())}
@@ -41,7 +40,7 @@ export function ScreenHeader({ title, right }: ScreenHeaderProps) {
           {title}
         </Heading>
       </Stack>
-      {right}
+      <SettingsLink />
     </Flex>
   );
 }

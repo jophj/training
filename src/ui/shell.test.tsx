@@ -175,6 +175,29 @@ describe('bottom-nav shell', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
+  it.each([
+    ['#/workouts', shellCopy.workouts.title],
+    ['#/history', shellCopy.workouts.title],
+    ['#/stats', shellCopy.stats.title],
+  ])('opens Settings from the %s gear and returns there', async (hash, title) => {
+    window.location.hash = hash;
+    // happy-dom does not replay hash history on back(), so back() performs the hash step.
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.location.hash = hash;
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole('link', { name: shellCopy.train.settingsLabel }));
+    await screen.findByRole('heading', { name: settingsCopy.title });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: settingsCopy.backLabel }));
+    });
+
+    await screen.findByRole('heading', { name: title, level: 1 });
+    expect(window.location.hash).toBe(hash);
+    back.mockRestore();
+  });
+
   it('shows Settings without the nav when opened directly at #/settings', async () => {
     window.location.hash = '#/settings';
     render(<App />);

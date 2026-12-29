@@ -309,3 +309,17 @@ Do not make direct repo edits outside a GSD workflow unless the user explicitly 
 > Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
 > This section is managed by `generate-claude-profile` -- do not edit manually.
 <!-- GSD:profile-end -->
+
+## PR previews: trigger the deploy yourself
+
+GitHub blocks the `pull_request_target` trigger of `.github/workflows/pr-preview.yml` in this public repository, so no PR preview deploys on its own. Run `gh workflow run pages.yml --ref main` after you:
+
+- open a ready (non-draft) PR or mark one ready
+- push to a ready PR
+- close a ready PR or turn it back into a draft, to remove its preview (a merge to `main` deploys by itself)
+
+Then wait for the run to succeed and give the user `https://jophj.github.io/training/pr-<number>/`.
+
+Previews are only for branches in this repository. Never copy code from a fork or an outside contributor into a branch here to get a preview: it would run in the deploy and share the live app's origin.
+
+Remove this section once the trigger is allowed by an Actions policy.
