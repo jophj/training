@@ -7,9 +7,10 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-// Release signing (D-14). The keystore and its passwords live outside the repo; the path is
-// taken from TRAINING_KEYSTORE_PROPERTIES, defaulting to ~/.training-signing/keystore.properties.
-def keystorePropertiesFile = new File(System.getenv('TRAINING_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/.training-signing/keystore.properties")
+// Release signing (D-14). The keystore and its passwords are never committed; the path is taken
+// from TRAINING_KEYSTORE_PROPERTIES, defaulting to the gitignored
+// .ignored/.training-signing/keystore.properties at the repo root.
+def keystorePropertiesFile = new File(System.getenv('TRAINING_KEYSTORE_PROPERTIES') ?: "${rootProject.projectDir.parentFile}/.ignored/.training-signing/keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }

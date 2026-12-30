@@ -39,7 +39,7 @@ if [ ! -d "$ANDROID_HOME/platforms/android-37" ] && [ ! -d "$ANDROID_HOME/platfo
 fi
 
 # --- signing properties (existence and mode only) -------------------------------------------
-PROPS="${TRAINING_KEYSTORE_PROPERTIES:-$HOME/.training-signing/keystore.properties}"
+PROPS="${TRAINING_KEYSTORE_PROPERTIES:-$ROOT/.ignored/.training-signing/keystore.properties}"
 if [ ! -f "$PROPS" ]; then
   echo "Keystore properties file not found; set TRAINING_KEYSTORE_PROPERTIES or create the default file" >&2
   exit 1

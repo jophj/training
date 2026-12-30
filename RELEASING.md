@@ -11,33 +11,37 @@ is kept out of the real app. The PWA is deployed separately by GitHub Actions (s
 - The Android SDK with platform 37 (installed as `platforms/android-37` or `platforms/android-37.0`)
   and build-tools (for `apksigner` and `aapt2`). Set `ANDROID_HOME` to the SDK directory
   (`ANDROID_SDK_ROOT` is accepted too).
-- The release keystore under `~/.training-signing/`, never in the repository (see "Signing key").
+- The release keystore under `.ignored/.training-signing/`, never committed (see "Signing key").
 
 Both scripts read `JAVA_HOME` and `ANDROID_HOME` and contain no install path. Export the two
 variables in your shell before a build; do not write machine paths into the repository.
 
 ## Signing key
 
-Layout, outside the repository:
+Layout, at the repository root, in the gitignored `.ignored/` directory:
 
 ```
-~/.training-signing/            directory, mode 700
+.ignored/.training-signing/     directory, mode 700
   training-release.jks          the release keystore, mode 600
   keystore.properties           mode 600: storeFile, storePassword, keyAlias, keyPassword
 ```
 
 - `android/app/build.gradle` loads `keystore.properties` from `TRAINING_KEYSTORE_PROPERTIES`, or from
-  `~/.training-signing/keystore.properties` when the variable is unset.
+  `.ignored/.training-signing/keystore.properties` at the repository root when the variable is unset.
+- `storeFile` in `keystore.properties` is the absolute path of `training-release.jks`; update it if
+  the repository moves.
+- `git clean -x` and deleting the checkout remove these files, so keep the backups below. Other
+  checkouts and worktrees do not have them: set `TRAINING_KEYSTORE_PROPERTIES` there.
 - A release build without the file fails with "refusing to fall back to the debug key". There is no
   debug-key fallback: a debug-signed APK on the phone could only be replaced by uninstalling, which
   deletes the app's data.
 - `release/CERT_SHA256.txt` holds the public SHA-256 fingerprint of the release certificate.
   `scripts/verify-apk.sh` compares every built APK against it before the APK leaves the build.
-- `.gitignore` excludes `*.jks`, `*.keystore` and `keystore.properties`. Before every push, this must
+- `.gitignore` excludes `.ignored/`, `*.jks`, `*.keystore` and `keystore.properties`. Before every push, this must
   print nothing:
 
   ```
-  git ls-files -- '*.jks' '*.keystore' '*keystore.properties'
+  git ls-files -- '.ignored' '*.jks' '*.keystore' '*keystore.properties'
   ```
 
 ## Version numbers

@@ -21,3 +21,6 @@ spikes/*/dist-spike/
 
 # GSD review run diagnostics (local only)
 .planning/**/.review-diagnostics/
+
+# Local-only files, including release signing material. Never commit.
+.ignored/
